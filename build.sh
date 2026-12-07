@@ -18,8 +18,8 @@ CARGO_BIN=${CARGO_HOME:-/workspace/.cargo}/bin
 NDK_CLANG="$SDK/ndk/aarch64-linux-android26-clang.sh"
 HOST_LINKER=/workspace/toolchain/cc-gnu.sh
 
-VERSION=1.0.0
-VCODE=1
+VERSION=1.0.1
+VCODE=2
 KS=app/mdir.keystore
 KS_PASS=mdir2026
 KS_ALIAS=mdir

@@ -42,7 +42,7 @@ class DirPanelView extends View {
         setFocusable(false);
         setClickable(true);
         pText.setTypeface(Dos.mono());
-        textSize = Dos.sp(c, 12.5f);
+        textSize = Dos.sp(c, 13.5f);
         pText.setTextSize(textSize);
         pText.setAntiAlias(true);
         pLine.setStyle(Paint.Style.STROKE);
@@ -77,7 +77,7 @@ class DirPanelView extends View {
 
     private void measureRows() {
         Paint.FontMetrics fm = pText.getFontMetrics();
-        rowH = (int) Math.ceil(fm.descent - fm.ascent) + Dos.dp(getContext(), 2);
+        rowH = (int) Math.ceil(fm.descent - fm.ascent) + Dos.dp(getContext(), 7);
         headerH = rowH + Dos.dp(getContext(), 2);
     }
 

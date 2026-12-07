@@ -172,7 +172,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             v.setPanel(panels[i], i == active);
             v.setListener(this);
             views[i] = v;
-            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, -1, weightOf(i));
+            LinearLayout.LayoutParams plp = wide
+                    ? new LinearLayout.LayoutParams(0, -1, weightOf(i))
+                    : new LinearLayout.LayoutParams(-1, 0, weightOf(i));
             panelsBox.addView(v, plp);
         }
         col.addView(panelsBox, lp(-1, 0, 1));
@@ -214,7 +216,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         int px = Dos.dp(this, 5);
         row.setPadding(px, Dos.dp(this, 2), px, Dos.dp(this, 2));
 
-        TextView title = Dos.label(this, "MDIR v1.0.0", Dos.CYAN, 12.5f);
+        TextView title = Dos.label(this, "MDIR v1.0.1", Dos.CYAN, 13.5f);
         row.addView(title, lp(-2, -2, 0));
 
         TextView sub = Dos.label(this, wide ? "  2-PANEL (좌·우)" : "  2-PANEL (상·하)", Dos.PALE, 10.5f);

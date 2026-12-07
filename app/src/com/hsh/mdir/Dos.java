@@ -76,11 +76,13 @@ final class Dos {
 
     /** 도스 기능키 모양 버튼. */
     static TextView key(Context c, String text, final Runnable action) {
-        TextView t = label(c, text, YELLOW, 11.5f);
+        TextView t = label(c, text, YELLOW, 13.5f);
         t.setBackground(box(c, YELLOW, BG, 1f));
-        int px = dp(c, 5);
-        int py = dp(c, 3);
+        int px = dp(c, 10);
+        int py = dp(c, 7);
         t.setPadding(px, py, px, py);
+        t.setMinimumHeight(dp(c, 38));
+        t.setMinimumWidth(dp(c, 42));
         t.setGravity(Gravity.CENTER);
         t.setClickable(true);
         t.setOnClickListener(new View.OnClickListener() {
