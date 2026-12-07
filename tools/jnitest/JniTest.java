@@ -1,0 +1,141 @@
+import com.hsh.mdir.MdirCore;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+/**
+ * 호스트(JVM)에서 libmdir.so 를 실제로 불러 JNI 다리와 엔진을 함께 시험한다.
+ * Android 기기 없이도 Java↔Rust 경계(문자열, 배열, JSON)를 검증할 수 있다.
+ */
+public class JniTest {
+
+    static int pass = 0;
+    static int fail = 0;
+
+    static void check(String name, boolean ok, String detail) {
+        if (ok) {
+            pass++;
+            System.out.println("  OK   " + name);
+        } else {
+            fail++;
+            System.out.println("  FAIL " + name + "  " + detail);
+        }
+    }
+
+    static File tmp;
+
+    public static void main(String[] args) throws Exception {
+        tmp = Files.createTempDirectory("mdir-jni").toFile();
+        System.out.println("임시폴더: " + tmp);
+
+        System.out.println("[1] version");
+        String v = MdirCore.version();
+        check("version == 1.0.0", "1.0.0".equals(v), v);
+
+        System.out.println("[2] list");
+        File a = new File(tmp, "한글 폴더");
+        check("mkdir", a.mkdir(), "");
+        write(new File(a, "보고서.txt"), "첫 줄\n둘째 줄\n".getBytes(StandardCharsets.UTF_8));
+        write(new File(a, "사진.jpg"), new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0, 1, 2});
+        new File(a, "하위").mkdir();
+        write(new File(tmp, ".숨김.txt"), "x".getBytes(StandardCharsets.UTF_8));
+
+        String json = MdirCore.list(tmp.getAbsolutePath(), MdirCore.SORT_NAME, false, false);
+        check("list ok", json.contains("\"ok\":true"), json);
+        check("list has ..", json.contains("\"n\":\"..\""), json);
+        check("list korean", json.contains("한글 폴더"), json);
+        check("hidden excluded", !json.contains(".숨김"), json);
+        String jsonH = MdirCore.list(tmp.getAbsolutePath(), MdirCore.SORT_NAME, false, true);
+        check("hidden included", jsonH.contains(".숨김"), jsonH);
+        write(new File(tmp, "z.txt"), "z".getBytes(StandardCharsets.UTF_8));
+        String json2 = MdirCore.list(tmp.getAbsolutePath(), MdirCore.SORT_NAME, false, false);
+        check("dir before file", json2.indexOf("한글 폴더") < json2.indexOf("z.txt"), json2);
+
+        String bad = MdirCore.list("/no/such/dir", MdirCore.SORT_NAME, false, false);
+        check("list error json", bad.contains("\"ok\":false") && bad.contains("\"err\""), bad);
+
+        System.out.println("[3] readText");
+        String t = MdirCore.readText(new File(a, "보고서.txt").getAbsolutePath(), 65536);
+        check("readText korean", t.contains("첫 줄") && t.contains("\\n"), t);
+        check("readText lines", t.contains("\"lines\":3"), t);
+        String bin = MdirCore.readText(new File(a, "사진.jpg").getAbsolutePath(), 65536);
+        check("binary flag", bin.contains("\"binary\":true"), bin);
+
+        System.out.println("[4] copy / move");
+        File dst = new File(tmp, "도착");
+        check("mkdir dst", dst.mkdir(), "");
+        String cp = MdirCore.copy(new String[]{a.getAbsolutePath()},
+                dst.getAbsolutePath(), true);
+        check("copy ok", cp.contains("\"ok\":true") && cp.contains("\"done\":1"), cp);
+        check("copied korean file",
+                new File(dst, "한글 폴더/보고서.txt").exists(), cp);
+
+        File single = new File(tmp, "하나.txt");
+        write(single, "1".getBytes(StandardCharsets.UTF_8));
+        String mv = MdirCore.moveItems(new String[]{single.getAbsolutePath()},
+                dst.getAbsolutePath(), true);
+        check("move ok", mv.contains("\"done\":1"), mv);
+        check("move removed src", !single.exists(), mv);
+        check("move arrived", new File(dst, "하나.txt").exists(), mv);
+
+        System.out.println("[5] rename / mkdir / delete");
+        String rn = MdirCore.renameItem(new File(dst, "하나.txt").getAbsolutePath(), "둘.txt");
+        check("rename ok", rn.contains("\"ok\":true") && rn.contains("둘.txt"), rn);
+        String md = MdirCore.makeDir(tmp.getAbsolutePath(), "새 폴더");
+        check("mkdir ok", md.contains("\"ok\":true"), md);
+        String md2 = MdirCore.makeDir(tmp.getAbsolutePath(), "새 폴더");
+        check("mkdir dup fails", md2.contains("\"ok\":false"), md2);
+
+        String del = MdirCore.deleteItems(new String[]{dst.getAbsolutePath()});
+        check("delete ok", del.contains("\"done\":1") && !dst.exists(), del);
+        String delRoot = MdirCore.deleteItems(new String[]{"/"});
+        check("delete / refused", delRoot.contains("\"done\":0"), delRoot);
+
+        System.out.println("[6] search");
+        String se = MdirCore.searchFiles(tmp.getAbsolutePath(), "*.txt", 100, false);
+        check("search finds txt", se.contains("보고서.txt"), se);
+        check("search root echo", se.contains("\"ok\":true"), se);
+
+        System.out.println("[7] zip");
+        File zdir = new File(tmp, "묶음");
+        check("mkdir zdir", zdir.mkdir(), "");
+        write(new File(zdir, "가.txt"), "가나다".getBytes(StandardCharsets.UTF_8));
+        File zpath = new File(tmp, "묶음.zip");
+        String zc = MdirCore.zipCreate(new String[]{zdir.getAbsolutePath()},
+                tmp.getAbsolutePath(), zpath.getAbsolutePath(), 540);
+        check("zip create", zc.contains("\"ok\":true") && zpath.exists(), zc);
+        String zl = MdirCore.zipList(zpath.getAbsolutePath());
+        check("zip list", zl.contains("묶음/가.txt"), zl);
+        File zout = new File(tmp, "풀기");
+        String ze = MdirCore.zipExtract(zpath.getAbsolutePath(), zout.getAbsolutePath());
+        check("zip extract", ze.contains("\"ok\":true") && ze.contains("\"items\":1"), ze);
+        check("zip content",
+                new File(zout, "묶음/가.txt").exists(), ze);
+
+        System.out.println("[8] 다중 선택(배열) 처리");
+        File m1 = new File(tmp, "m1.txt");
+        File m2 = new File(tmp, "m2.txt");
+        write(m1, "a".getBytes(StandardCharsets.UTF_8));
+        write(m2, "b".getBytes(StandardCharsets.UTF_8));
+        File mdir = new File(tmp, "모음");
+        check("mkdir 모음", mdir.mkdir(), "");
+        String many = MdirCore.copy(new String[]{m1.getAbsolutePath(), m2.getAbsolutePath()},
+                mdir.getAbsolutePath(), true);
+        check("multi copy 2", many.contains("\"done\":2"), many);
+
+        System.out.println();
+        System.out.println("결과: " + pass + " 통과, " + fail + " 실패");
+        if (fail > 0) System.exit(1);
+    }
+
+    static void write(File f, byte[] data) throws Exception {
+        FileOutputStream o = new FileOutputStream(f);
+        try {
+            o.write(data);
+        } finally {
+            o.close();
+        }
+    }
+}

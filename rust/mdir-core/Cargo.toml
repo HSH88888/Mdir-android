@@ -1,0 +1,20 @@
+[package]
+name = "mdir-core"
+version = "1.0.0"
+edition = "2021"
+description = "MDIR III 스타일 2패널 파일 관리자 파일 엔진 (순수 Rust, 외부 crate 없음)"
+license = "MIT"
+
+[lib]
+name = "mdir_core"
+path = "src/lib.rs"
+
+[dependencies]
+
+[[example]]
+name = "mkzip"
+path = "examples/mkzip.rs"
+
+[[example]]
+name = "unzipit"
+path = "examples/unzipit.rs"

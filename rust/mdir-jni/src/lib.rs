@@ -1,0 +1,261 @@
+//! Java(`com.hsh.mdir.MdirCore`) ↔ Rust(`mdir-core`) 다리.
+//!
+//! 모든 함수는 JSON 문자열 하나를 돌려준다:
+//!   성공 {"ok":true, ...}
+//!   실패 {"ok":false,"err":"사람이 읽을 수 있는 한국어 메시지"}
+//!
+//! panic=abort 로 빌드하므로 여기서는 절대 panic 이 나면 안 된다.
+//! 모든 실패는 Result 로 받아 문자열로 바꾼다.
+
+use jni::objects::{JClass, JObjectArray, JString};
+use jni::sys::{jboolean, jint, jstring};
+use jni::JNIEnv;
+
+use mdir_core::json;
+use mdir_core::list::{list_dir, ListOptions};
+use mdir_core::ops;
+use mdir_core::search;
+use mdir_core::text;
+use mdir_core::zip;
+use mdir_core::{normalize_path, SortKey};
+
+fn jstr(env: &mut JNIEnv, s: &JString) -> String {
+    match env.get_string(s) {
+        Ok(v) => v.to_string_lossy().into_owned(),
+        Err(_) => String::new(),
+    }
+}
+
+fn jstrs(env: &mut JNIEnv, a: &JObjectArray) -> Vec<String> {
+    let n = env.get_array_length(a).unwrap_or(0);
+    let mut out = Vec::with_capacity(n.max(0) as usize);
+    for i in 0..n {
+        if let Ok(o) = env.get_object_array_element(a, i) {
+            let js = JString::from(o);
+            out.push(jstr(env, &js));
+        }
+    }
+    out
+}
+
+fn reply(env: &mut JNIEnv, body: String) -> jstring {
+    match env.new_string(body) {
+        Ok(s) => s.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+fn fail(env: &mut JNIEnv, msg: &str) -> jstring {
+    reply(env, json::err_object(msg))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_version(
+    mut env: JNIEnv,
+    _c: JClass,
+) -> jstring {
+    reply(&mut env, mdir_core::VERSION.to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_list(
+    mut env: JNIEnv,
+    _c: JClass,
+    path: JString,
+    sort: jint,
+    desc: jboolean,
+    hidden: jboolean,
+) -> jstring {
+    let p = jstr(&mut env, &path);
+    let opt = ListOptions {
+        sort: SortKey::from_i32(sort),
+        desc: desc != 0,
+        show_hidden: hidden != 0,
+    };
+    match list_dir(&p, &opt) {
+        Ok(l) => reply(&mut env, l.to_json()),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_copy(
+    mut env: JNIEnv,
+    _c: JClass,
+    srcs: JObjectArray,
+    dst: JString,
+    overwrite: jboolean,
+) -> jstring {
+    let list = jstrs(&mut env, &srcs);
+    let d = jstr(&mut env, &dst);
+    if list.is_empty() {
+        return fail(&mut env, "복사할 항목이 없습니다");
+    }
+    let rep = ops::copy_many(&list, &d, overwrite != 0);
+    reply(&mut env, rep.to_json("복사"))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_moveItems(
+    mut env: JNIEnv,
+    _c: JClass,
+    srcs: JObjectArray,
+    dst: JString,
+    overwrite: jboolean,
+) -> jstring {
+    let list = jstrs(&mut env, &srcs);
+    let d = jstr(&mut env, &dst);
+    if list.is_empty() {
+        return fail(&mut env, "이동할 항목이 없습니다");
+    }
+    let rep = ops::move_many(&list, &d, overwrite != 0);
+    reply(&mut env, rep.to_json("이동"))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_deleteItems(
+    mut env: JNIEnv,
+    _c: JClass,
+    paths: JObjectArray,
+) -> jstring {
+    let list = jstrs(&mut env, &paths);
+    if list.is_empty() {
+        return fail(&mut env, "삭제할 항목이 없습니다");
+    }
+    let rep = ops::delete_many(&list);
+    reply(&mut env, rep.to_json("삭제"))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_renameItem(
+    mut env: JNIEnv,
+    _c: JClass,
+    path: JString,
+    new_name: JString,
+) -> jstring {
+    let p = jstr(&mut env, &path);
+    let n = jstr(&mut env, &new_name);
+    match ops::rename_entry(&p, &n) {
+        Ok(np) => reply(
+            &mut env,
+            json::ok_object(&[("path", json::q(&np)), ("msg", json::q("이름을 바꿨습니다"))]),
+        ),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_makeDir(
+    mut env: JNIEnv,
+    _c: JClass,
+    parent: JString,
+    name: JString,
+) -> jstring {
+    let p = jstr(&mut env, &parent);
+    let n = jstr(&mut env, &name);
+    match ops::make_dir(&p, &n) {
+        Ok(np) => reply(
+            &mut env,
+            json::ok_object(&[("path", json::q(&np)), ("msg", json::q("새 폴더를 만들었습니다"))]),
+        ),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_readText(
+    mut env: JNIEnv,
+    _c: JClass,
+    path: JString,
+    max_bytes: jint,
+) -> jstring {
+    let p = jstr(&mut env, &path);
+    let cap = if max_bytes <= 0 { 262_144 } else { max_bytes as usize };
+    let pathbuf = std::path::PathBuf::from(normalize_path(&p));
+    match text::read_text(&pathbuf, cap) {
+        Ok(t) => reply(&mut env, t.to_json()),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_searchFiles(
+    mut env: JNIEnv,
+    _c: JClass,
+    root: JString,
+    pattern: JString,
+    max: jint,
+    hidden: jboolean,
+) -> jstring {
+    let r = jstr(&mut env, &root);
+    let pat = jstr(&mut env, &pattern);
+    let limit = if max <= 0 { 2000 } else { max as usize };
+    match search::search(&r, &pat, limit, hidden != 0) {
+        Ok(s) => reply(&mut env, s.to_json()),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_zipCreate(
+    mut env: JNIEnv,
+    _c: JClass,
+    srcs: JObjectArray,
+    base: JString,
+    out: JString,
+    tz_min: jint,
+) -> jstring {
+    let list = jstrs(&mut env, &srcs);
+    let b = jstr(&mut env, &base);
+    let o = jstr(&mut env, &out);
+    if list.is_empty() {
+        return fail(&mut env, "압축할 항목이 없습니다");
+    }
+    match zip::create(&list, &b, &o, tz_min) {
+        Ok(rep) => reply(&mut env, rep.to_json("압축")),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_zipExtract(
+    mut env: JNIEnv,
+    _c: JClass,
+    zip_path: JString,
+    dst: JString,
+) -> jstring {
+    let z = jstr(&mut env, &zip_path);
+    let d = jstr(&mut env, &dst);
+    match zip::extract(&z, &d) {
+        Ok(rep) => reply(&mut env, rep.to_json("압축 풀기")),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_zipList(
+    mut env: JNIEnv,
+    _c: JClass,
+    zip_path: JString,
+) -> jstring {
+    let z = jstr(&mut env, &zip_path);
+    match zip::list(&z) {
+        Ok(items) => {
+            let arr: Vec<String> = items
+                .iter()
+                .map(|i| {
+                    format!(
+                        "{{\"n\":{},\"s\":{},\"c\":{},\"d\":{},\"t\":{}}}",
+                        json::q(&i.name),
+                        i.size,
+                        i.compressed,
+                        if i.is_dir { "true" } else { "false" },
+                        i.mtime
+                    )
+                })
+                .collect();
+            reply(&mut env, json::ok_object(&[("items", json::arr(&arr))]))
+        }
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}

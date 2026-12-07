@@ -1,0 +1,14 @@
+[package]
+name = "mdir-jni"
+version = "1.0.0"
+edition = "2021"
+description = "MDIR v1.0.0 Android JNI 다리 — mdir-core 를 Java 에서 부른다"
+
+[lib]
+name = "mdir"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+mdir-core = { path = "../mdir-core" }
+jni = "0.21"
