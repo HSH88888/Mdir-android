@@ -296,7 +296,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             col.addView(fullKb, lp(-1, 0, 1));
         } else if (keyboardOn) {
             // 패널을 가리지 않게 패널 아래 영역에 2줄 키보드를 도킹한다.
-            DosDialog.IME_OFF = true;
+            // 2줄 키보드에는 글쇠가 없으므로 이름 입력은 시스템 키보드를 그대로 쓴다.
+            DosDialog.IME_OFF = false;
             final KeyDock dock = new KeyDock(this);
             dock.setListener(new KeyDock.Listener() {
                 @Override
