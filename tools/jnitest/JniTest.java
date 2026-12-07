@@ -32,7 +32,7 @@ public class JniTest {
 
         System.out.println("[1] version");
         String v = MdirCore.version();
-        check("version == 1.0.0", "1.0.0".equals(v), v);
+        check("version == 1.0.2", "1.0.2".equals(v), v);
 
         System.out.println("[2] list");
         File a = new File(tmp, "한글 폴더");
@@ -124,6 +124,31 @@ public class JniTest {
         String many = MdirCore.copy(new String[]{m1.getAbsolutePath(), m2.getAbsolutePath()},
                 mdir.getAbsolutePath(), true);
         check("multi copy 2", many.contains("\"done\":2"), many);
+
+        System.out.println("[9] recentFiles (최근 파일)");
+        File rdir = new File(tmp, "최근");
+        check("mkdir 최근", rdir.mkdir(), "");
+        File newF = new File(rdir, "새파일.txt");
+        File oldF = new File(rdir, "옛파일.txt");
+        write(newF, "new".getBytes(StandardCharsets.UTF_8));
+        write(oldF, "old".getBytes(StandardCharsets.UTF_8));
+        Files.setLastModifiedTime(newF.toPath(),
+                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000L));
+        Files.setLastModifiedTime(oldF.toPath(),
+                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 2L * 86_400_000L));
+        File sysDir = new File(tmp, "Android/data/com.example");
+        check("mkdir Android/data", sysDir.mkdirs(), "");
+        write(new File(sysDir, "cache.bin"), "c".getBytes(StandardCharsets.UTF_8));
+        String rec = MdirCore.recentFiles(tmp.getAbsolutePath(), 60);
+        check("recent ok", rec.contains("\"ok\":true") && rec.contains("\"count\":"), rec);
+        check("recent newest first",
+                rec.indexOf("새파일.txt") > 0 && rec.indexOf("옛파일.txt") > 0
+                        && rec.indexOf("새파일.txt") < rec.indexOf("옛파일.txt"), rec);
+        check("recent skips Android/data", !rec.contains("cache.bin"), rec);
+        String rec1 = MdirCore.recentFiles(tmp.getAbsolutePath(), 1);
+        check("recent max 1", rec1.contains("\"count\":1"), rec1);
+        String recBad = MdirCore.recentFiles("/no/such/dir", 60);
+        check("recent bad root", recBad.contains("\"ok\":false"), recBad);
 
         System.out.println();
         System.out.println("결과: " + pass + " 통과, " + fail + " 실패");

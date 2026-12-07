@@ -13,17 +13,36 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** 정통 MDIR III 도스 색/글꼴/모양 도우미. */
+/**
+ * 정통 MDIR III 도스 색/글꼴/모양 도우미.
+ *
+ * 색은 두 가지 테마를 쓴다 — {@link #applyTheme(boolean)} 로 바꾼다.
+ *   파랑 : MDIR 코발트 블루(#0000AA) + 시안/노랑/흰색 (원래 도스 화면)
+ *   블랙 : OLED 리얼 블랙(#0A0C10) + 시안(#00E5FF)/앰버(#FFD54F)/흰색
+ * 화면을 새로 그리기 전에 applyTheme 을 부르므로, 화면 코드는 늘 지금 테마 색을 본다.
+ */
 final class Dos {
-    // ── 색 (MDIR III 코발트 블루 팔레트)
-    static final int BG = 0xFF0000AA;
-    static final int CYAN = 0xFF00FFFF;
-    static final int YELLOW = 0xFFFFFF55;
-    static final int WHITE = 0xFFFFFFFF;
-    static final int BLACK = 0xFF000000;
-    static final int CURSOR_BG = 0xFF00AAAA;
-    static final int DIM = 0xFF006A6A;
-    static final int PALE = 0xFF55FFFF;
+    // ── 지금 테마의 색 (applyTheme 이 바꾼다)
+    static int BG = 0xFF0000AA;
+    static int CYAN = 0xFF00FFFF;
+    static int YELLOW = 0xFFFFFF55;
+    static int WHITE = 0xFFFFFFFF;
+    static int BLACK = 0xFF000000;
+    static int CURSOR_BG = 0xFF00AAAA;
+    static int DIM = 0xFF006A6A;
+    static int PALE = 0xFF55FFFF;
+    /** 지금 블랙 테마인가. */
+    static boolean BLACK_THEME = false;
+
+    // ── 베이지 기계식 키캡 (테마와 무관)
+    static final int CAP_TOP = 0xFFF4EAD2;
+    static final int CAP = 0xFFE6D9BC;
+    static final int CAP_LOW = 0xFFCFBE9C;
+    static final int CAP_SIDE = 0xFFB4A17C;
+    static final int CAP_TEXT = 0xFF3B2E1C;
+    static final int CAP_TEXT_DIM = 0xFF7A6A50;
+    static final int CAP_AMBER = 0xFFE8B84A;
+    static final int CAP_PRESS = 0xFFD8C7A4;
 
     private static final ThreadLocal<SimpleDateFormat> DATE_FMT =
             new ThreadLocal<SimpleDateFormat>() {
@@ -34,6 +53,34 @@ final class Dos {
             };
 
     private Dos() {
+    }
+
+    /** 테마를 고른다. 화면을 만들기 전에 부른다. */
+    static void applyTheme(boolean black) {
+        BLACK_THEME = black;
+        if (black) {
+            BG = 0xFF0A0C10;
+            CYAN = 0xFF00E5FF;
+            YELLOW = 0xFFFFD54F;
+            WHITE = 0xFFFFFFFF;
+            BLACK = 0xFF000000;
+            CURSOR_BG = 0xFF00A6BE;
+            DIM = 0xFF15606C;
+            PALE = 0xFF7FE7F2;
+        } else {
+            BG = 0xFF0000AA;
+            CYAN = 0xFF00FFFF;
+            YELLOW = 0xFFFFFF55;
+            WHITE = 0xFFFFFFFF;
+            BLACK = 0xFF000000;
+            CURSOR_BG = 0xFF00AAAA;
+            DIM = 0xFF006A6A;
+            PALE = 0xFF55FFFF;
+        }
+    }
+
+    static String themeName() {
+        return BLACK_THEME ? "블랙" : "파랑";
     }
 
     static Typeface mono() {
@@ -83,6 +130,25 @@ final class Dos {
         t.setPadding(px, py, px, py);
         t.setMinimumHeight(dp(c, 38));
         t.setMinimumWidth(dp(c, 42));
+        t.setGravity(Gravity.CENTER);
+        t.setClickable(true);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (action != null) action.run();
+            }
+        });
+        return t;
+    }
+
+    /** 지금 상태를 보여 주는 토글 버튼 (켜져 있으면 앰버 바탕 + 검은 글씨). */
+    static TextView toggle(Context c, String text, boolean on, final Runnable action) {
+        TextView t = label(c, text, on ? BLACK : YELLOW, 12.5f);
+        t.setBackground(on ? solid(YELLOW) : box(c, YELLOW, BG, 1f));
+        int px = dp(c, 8);
+        int py = dp(c, 5);
+        t.setPadding(px, py, px, py);
+        t.setMinimumHeight(dp(c, 32));
         t.setGravity(Gravity.CENTER);
         t.setClickable(true);
         t.setOnClickListener(new View.OnClickListener() {

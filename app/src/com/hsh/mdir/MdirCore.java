@@ -36,6 +36,9 @@ public final class MdirCore {
 
     public static native String searchFiles(String root, String pattern, int max, boolean showHidden);
 
+    /** [최근 파일] — root 의 사용자 폴더를 훑어 최근에 고친 파일 최대 max 개. */
+    public static native String recentFiles(String root, int max);
+
     public static native String zipCreate(String[] srcs, String base, String out, int tzMinutes);
 
     public static native String zipExtract(String zipPath, String dst);

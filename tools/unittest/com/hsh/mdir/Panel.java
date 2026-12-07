@@ -40,6 +40,9 @@ class Panel {
     String searchPattern = "";
     String searchRoot = "";
 
+    /** `[최근 파일]` 목록을 보여 주는 중인가 (누르면 최신순으로 다시 훑는다). */
+    boolean recentMode = false;
+
     Panel(String path) {
         this.path = norm(path);
     }

@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,12 +31,18 @@ import java.util.ArrayList;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.0 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.2 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
  *
  * 조작 흐름(도스 그대로):
  *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / F3 보기
  *   Space = 선택(여러 개 찍기) 후 커서 아래로
  *   F5/F6 = 선택한 것(없으면 커서 항목)을 반대편 패널 폴더로 복사/이동
+ *
+ * v1.0.2 에서 더한 것:
+ *   · [최근 파일]  — 사용자 폴더를 순수 Rust 로 훑어 최근에 고친 파일 60개
+ *   · [파랑/블랙]  — 코발트 블루 ↔ OLED 리얼 블랙 테마
+ *   · 2줄 도킹 베이지 기계식 키보드 (켜고 끄기)
+ *   · 폴드8 반접힘 노트북 모드 — 위 절반 2패널 + 아래 절반 6행 풀 키보드
  */
 public class MainActivity extends Activity implements DirPanelView.Listener {
 
@@ -42,6 +52,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private final Panel[] panels = new Panel[2];
     private final DirPanelView[] views = new DirPanelView[2];
+    private final Hangul hangul = new Hangul();
 
     private int active = 0;
     private int sortKey = MdirCore.SORT_NAME;
@@ -51,23 +62,33 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private boolean wide = false;
     private int lastPermState = -1;
 
+    // ── v1.0.2 상태
+    private boolean blackTheme = false;
+    private boolean keyboardOn = false;
+    private boolean laptopManual = false;
+    private boolean halfFold = false;
+    private boolean koreanInput = false;
+    private SensorManager sensorMgr;
+    private Sensor hingeSensor;
+
     private FrameLayout root;
+    /** 창(확인·이름 입력)이 겹치는 영역 — 베이지 키보드는 이 영역 밖에 두어 가리지 않는다. */
+    private FrameLayout stage;
     private LinearLayout panelsBox;
     private TextView statusMsg;
     private TextView statusInfo;
     private TextView activeBadge;
     private DosDialog dialog;
+    private FullKeyboard fullKb;
 
     // ────────────────────────────────────────────── 수명주기
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Window w = getWindow();
-        w.setStatusBarColor(Dos.BG);
-        w.setNavigationBarColor(Dos.BG);
-
         loadPrefs();
+        Dos.applyTheme(blackTheme);
+
         panels[0] = new Panel(ROOT_PATH);
         panels[1] = new Panel(dirExists(DOWNLOAD_PATH) ? DOWNLOAD_PATH : ROOT_PATH);
 
@@ -78,7 +99,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         loadPanel(0);
         loadPanel(1);
-        setMsg("MDIR v1.0.0 — 탭=커서, 한 번 더 탭=진입, Space=선택, F5/F6=반대편으로");
+        setMsg("MDIR v1.0.2 — 탭=커서, 한 번 더 탭=진입, Space=선택, F5/F6=반대편으로");
     }
 
     @Override
@@ -91,6 +112,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             loadPanel(1);
         }
         lastPermState = state;
+        registerHinge();
+    }
+
+    @Override
+    protected void onPause() {
+        unregisterHinge();
+        super.onPause();
     }
 
     @Override
@@ -105,6 +133,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         sortDesc = p.getBoolean("desc", false);
         showHidden = p.getBoolean("hidden", false);
         bigActive = p.getBoolean("big", false);
+        blackTheme = p.getBoolean("black", false);
+        keyboardOn = p.getBoolean("keys", false);
+        laptopManual = p.getBoolean("laptop", false);
     }
 
     private void savePrefs() {
@@ -113,6 +144,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("desc", sortDesc)
                 .putBoolean("hidden", showHidden)
                 .putBoolean("big", bigActive)
+                .putBoolean("black", blackTheme)
+                .putBoolean("keys", keyboardOn)
+                .putBoolean("laptop", laptopManual)
                 .apply();
     }
 
@@ -131,10 +165,76 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return true;
     }
 
+    /** 노트북 모드인가 — 손으로 켰거나, 폴드가 70°~145° 로 반쯤 접혔거나. */
+    private boolean laptopMode() {
+        return laptopManual || halfFold;
+    }
+
+    // ────────────────────────────────────────────── 접힘 각도 센서
+
+    private final SensorEventListener hingeListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            if (e.values == null || e.values.length == 0) return;
+            float a = e.values[0];
+            boolean now = halfFold;
+            if (!halfFold && a >= 70f && a <= 145f) {
+                now = true;
+            } else if (halfFold && (a < 63f || a > 152f)) {
+                now = false;
+            }
+            if (now != halfFold) {
+                halfFold = now;
+                buildUi();
+                setMsg(halfFold ? "반접힘 감지 — 노트북 모드 (아래 절반은 풀 키보드)"
+                        : "펼쳐짐 — 일반 화면으로 돌아왔습니다");
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        }
+    };
+
+    private void registerHinge() {
+        try {
+            if (sensorMgr == null) {
+                sensorMgr = (SensorManager) getSystemService(SENSOR_SERVICE);
+            }
+            if (sensorMgr == null) return;
+            if (hingeSensor == null) {
+                hingeSensor = sensorMgr.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE);
+            }
+            if (hingeSensor != null) {
+                sensorMgr.registerListener(hingeListener, hingeSensor, SensorManager.SENSOR_DELAY_NORMAL);
+            }
+        } catch (RuntimeException ignored) {
+            // 접힘 각도 센서가 없는 기기 — [노트북] 손 토글만 쓴다.
+        }
+    }
+
+    private void unregisterHinge() {
+        try {
+            if (sensorMgr != null) sensorMgr.unregisterListener(hingeListener);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
     // ────────────────────────────────────────────── 화면 구성
 
     private void buildUi() {
-        wide = getResources().getConfiguration().screenWidthDp >= 600;
+        if (dialog != null) {
+            dialog.dismiss();
+            dialog = null;
+        }
+        Dos.applyTheme(blackTheme);
+        Window win = getWindow();
+        win.setStatusBarColor(Dos.BG);
+        win.setNavigationBarColor(Dos.BG);
+
+        boolean laptop = laptopMode();
+        wide = getResources().getConfiguration().screenWidthDp >= 600 || laptop;
+        root.setBackgroundColor(Dos.BG);
         root.removeAllViews();
 
         LinearLayout col = new LinearLayout(this);
@@ -144,10 +244,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         col.addView(buildTitleBar(), lp(-1, -2, 0));
 
-        HorizontalScrollView quick = new HorizontalScrollView(this);
-        quick.setHorizontalScrollBarEnabled(false);
-        quick.addView(buildQuickBar());
-        col.addView(quick, lp(-1, -2, 0));
+        if (!laptop) {
+            col.addView(scrolling(buildQuickBar()), lp(-1, -2, 0));
+        }
+        col.addView(scrolling(buildModeBar()), lp(-1, -2, 0));
 
         if (!hasAllFiles()) {
             col.addView(buildPermBar(), lp(-1, -2, 0));
@@ -155,6 +255,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         } else {
             lastPermState = 1;
         }
+
+        stage = new FrameLayout(this);
+        col.addView(stage, lp(-1, 0, 1));
 
         panelsBox = new LinearLayout(this);
         panelsBox.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -177,24 +280,54 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                     : new LinearLayout.LayoutParams(-1, 0, weightOf(i));
             panelsBox.addView(v, plp);
         }
-        col.addView(panelsBox, lp(-1, 0, 1));
+        stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
 
-        HorizontalScrollView keys = new HorizontalScrollView(this);
-        keys.setHorizontalScrollBarEnabled(false);
-        keys.addView(buildKeyBar());
-        col.addView(keys, lp(-1, -2, 0));
-
-        HorizontalScrollView fn = new HorizontalScrollView(this);
-        fn.setHorizontalScrollBarEnabled(false);
-        fn.addView(buildFnBar());
-        col.addView(fn, lp(-1, -2, 0));
+        if (laptop) {
+            // 위 절반 2패널 / 아래 절반 6행 풀 키보드
+            DosDialog.IME_OFF = true;
+            fullKb = new FullKeyboard(this);
+            fullKb.setKorean(koreanInput);
+            fullKb.setListener(new FullKeyboard.Listener() {
+                @Override
+                public void onFullKey(String token) {
+                    onPadKey(token);
+                }
+            });
+            col.addView(fullKb, lp(-1, 0, 1));
+        } else if (keyboardOn) {
+            // 패널을 가리지 않게 패널 아래 영역에 2줄 키보드를 도킹한다.
+            DosDialog.IME_OFF = true;
+            final KeyDock dock = new KeyDock(this);
+            dock.setListener(new KeyDock.Listener() {
+                @Override
+                public void onDockKey(String token) {
+                    onPadKey(token);
+                }
+            });
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.setFillViewport(true);
+            hs.addView(dock);
+            col.addView(hs, lp(-1, -2, 0));
+        } else {
+            DosDialog.IME_OFF = false;
+            fullKb = null;
+            col.addView(scrolling(buildKeyBar()), lp(-1, -2, 0));
+            col.addView(scrolling(buildFnBar()), lp(-1, -2, 0));
+        }
 
         col.addView(buildStatusBar(), lp(-1, -2, 0));
 
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
-        dialog = null;
         updateInfo();
         updateBadge();
+    }
+
+    private View scrolling(View inner) {
+        HorizontalScrollView h = new HorizontalScrollView(this);
+        h.setHorizontalScrollBarEnabled(false);
+        h.addView(inner);
+        return h;
     }
 
     private float weightOf(int i) {
@@ -216,12 +349,18 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         int px = Dos.dp(this, 5);
         row.setPadding(px, Dos.dp(this, 2), px, Dos.dp(this, 2));
 
-        TextView title = Dos.label(this, "MDIR v1.0.1", Dos.CYAN, 13.5f);
+        TextView title = Dos.label(this, "MDIR v1.0.2", Dos.CYAN, 13.5f);
         row.addView(title, lp(-2, -2, 0));
 
-        TextView sub = Dos.label(this, wide ? "  2-PANEL (좌·우)" : "  2-PANEL (상·하)", Dos.PALE, 10.5f);
-        sub.setPadding(Dos.dp(this, 4), 0, 0, 0);
-        row.addView(sub, lp(-2, -2, 0));
+        String sub;
+        if (laptopMode()) {
+            sub = "  노트북 모드 (반접힘)";
+        } else {
+            sub = wide ? "  2-PANEL (좌·우)" : "  2-PANEL (상·하)";
+        }
+        TextView subT = Dos.label(this, sub, Dos.PALE, 10.5f);
+        subT.setPadding(Dos.dp(this, 4), 0, 0, 0);
+        row.addView(subT, lp(-2, -2, 0));
 
         View spacer = new View(this);
         row.addView(spacer, lp(0, 1, 1f));
@@ -256,6 +395,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 navigate(active, firstDir(ROOT_PATH + "/Documents", ROOT_PATH));
             }
         }), keyLp());
+        row.addView(Dos.key(this, "최근 파일", new Runnable() {
+            public void run() {
+                doRecent();
+            }
+        }), keyLp());
         if (!wide) {
             row.addView(Dos.key(this, bigActive ? "반씩 보기" : "1칸 크게", new Runnable() {
                 public void run() {
@@ -267,6 +411,56 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             }), keyLp());
         }
         return row;
+    }
+
+    private View buildModeBar() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, Dos.dp(this, 3), 0, 0);
+
+        row.addView(Dos.toggle(this, "테마 " + Dos.themeName(), blackTheme, new Runnable() {
+            public void run() {
+                toggleTheme();
+            }
+        }), keyLp());
+        row.addView(Dos.toggle(this, "키보드 " + (keyboardOn ? "ON" : "OFF"), keyboardOn, new Runnable() {
+            public void run() {
+                toggleKeyboard();
+            }
+        }), keyLp());
+        row.addView(Dos.toggle(this, "노트북 " + (laptopMode() ? "ON" : "OFF"), laptopMode(), new Runnable() {
+            public void run() {
+                toggleLaptop();
+            }
+        }), keyLp());
+        return row;
+    }
+
+    private void toggleTheme() {
+        blackTheme = !blackTheme;
+        savePrefs();
+        buildUi();
+        setMsg(blackTheme
+                ? "테마: 블랙 — OLED 리얼 블랙(#0A0C10) + 시안·앰버"
+                : "테마: 파랑 — MDIR 코발트 블루(#0000AA)");
+    }
+
+    private void toggleKeyboard() {
+        keyboardOn = !keyboardOn;
+        savePrefs();
+        buildUi();
+        setMsg(keyboardOn
+                ? "2줄 베이지 키보드를 화면 아래에 도킹했습니다 (Tab·Space·F2~F9·ZIP)"
+                : "도킹 키보드를 껐습니다 — 도스 기능키 줄을 씁니다");
+    }
+
+    private void toggleLaptop() {
+        laptopManual = !laptopManual;
+        savePrefs();
+        buildUi();
+        setMsg(laptopMode()
+                ? "노트북 모드 — 위 절반 2패널, 아래 절반 6행 풀 키보드"
+                : (halfFold ? "반접힘 감지 중이라 노트북 모드는 그대로입니다" : "노트북 모드를 껐습니다"));
     }
 
     private android.widget.LinearLayout.LayoutParams keyLp() {
@@ -455,6 +649,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void loadPanel(int i) {
         Panel p = panels[i];
+        if (p.recentMode) {
+            // 최근 파일 목록은 사용자가 다시 누를 때만 새로 훑는다.
+            if (views[i] != null) {
+                views[i].setPanel(p, i == active);
+                views[i].ensureCursorVisible();
+            }
+            updateInfo();
+            return;
+        }
         String keep = p.current() == null ? null : p.current().name;
         String json = MdirCore.list(p.path, sortKey, sortDesc, showHidden);
         try {
@@ -522,10 +725,17 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         Panel a = panels[0];
         Panel b = panels[1];
         String sort = sortName() + (sortDesc ? "\u25BC" : "\u25B2");
-        statusInfo.setText("A " + a.count() + (a.marks.isEmpty() ? "" : "(선택" + a.marks.size() + ")")
-                + "  B " + b.count() + (b.marks.isEmpty() ? "" : "(선택" + b.marks.size() + ")")
+        statusInfo.setText("A " + countText(a) + "  B " + countText(b)
                 + "  |  " + sort + (showHidden ? " 숨김ON" : "")
+                + "  |  테마 " + Dos.themeName()
                 + "  |  여유 " + Dos.freeSpace(panels[active].path));
+    }
+
+    private String countText(Panel p) {
+        String s = String.valueOf(p.count());
+        if (p.marks.size() > 0) s += "(선택" + p.marks.size() + ")";
+        if (p.recentMode) s = "최근" + s;
+        return s;
     }
 
     private String sortName() {
@@ -567,7 +777,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void switchActive() {
         setActive(1 - active);
-        setMsg("패널 " + (active == 0 ? "A" : "B") + " 활성 — " + cur().path);
+        setMsg("패널 " + (active == 0 ? "A" : "B") + " 활성 — " + cur().path
+                + (cur().recentMode ? "  [최근 파일]" : ""));
     }
 
     private void moveCursor(int d) {
@@ -580,6 +791,34 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             if (views[active] != null) views[active].ensureCursorVisible();
             updateInfo();
         }
+    }
+
+    private void moveCursorTo(int idx) {
+        Panel p = cur();
+        if (p.rows.isEmpty()) return;
+        p.cursor = Math.max(0, Math.min(p.rows.size() - 1, idx));
+        if (views[active] != null) views[active].ensureCursorVisible();
+        updateInfo();
+    }
+
+    /** 글자를 누르면 그 글자로 시작하는 첫 항목으로 커서를 옮긴다 (도스 방식). */
+    private void jumpTo(char c) {
+        Panel p = cur();
+        int n = p.rows.size();
+        if (n == 0) return;
+        String key = String.valueOf(c).toLowerCase();
+        for (int k = 1; k <= n; k++) {
+            int i = (p.cursor + k) % n;
+            Panel.Row r = p.rows.get(i);
+            if (!r.parent && r.name.toLowerCase().startsWith(key)) {
+                p.cursor = i;
+                if (views[active] != null) views[active].ensureCursorVisible();
+                updateInfo();
+                setMsg("'" + c + "' → " + r.name);
+                return;
+            }
+        }
+        setMsg("'" + c + "' 로 시작하는 항목이 없습니다");
     }
 
     private void page(int d) {
@@ -619,6 +858,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.path = path;
         p.searchMode = false;
         p.searchPattern = "";
+        p.recentMode = false;
         p.cursor = 0;
         p.top = 0;
         p.marks.clear();
@@ -628,6 +868,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void goParent() {
         Panel p = cur();
+        if (p.recentMode) {
+            p.recentMode = false;
+            loadPanel(active);
+            setMsg("최근 파일 목록을 닫았습니다");
+            return;
+        }
         if (p.searchMode) {
             p.searchMode = false;
             loadPanel(active);
@@ -646,6 +892,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         Panel p = panels[i];
         Panel.Row r = p.current();
         if (r == null) return;
+        if (p.recentMode) {
+            if (r.isDir) {
+                navigate(i, r.fullPath);
+            } else {
+                viewFile(r.fullPath);
+            }
+            return;
+        }
         if (p.searchMode) {
             String full = r.fullPath;
             String parent = pathOf(full);
@@ -686,6 +940,243 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         startActivity(it);
     }
 
+    // ────────────────────────────────────────────── [최근 파일]
+
+    private void doRecent() {
+        final int idx = active;
+        final DosDialog busy = DosDialog.show(this, stage, "[최근 파일]",
+                new String[]{
+                        "사용자 폴더에서 최근에 고친 파일을 찾는 중...",
+                        ROOT_PATH,
+                        "Android/data · Android/obb · 숨김 폴더는 건너뜁니다.",
+                }, null, null, null);
+        new Thread(new Runnable() {
+            public void run() {
+                final String json = MdirCore.recentFiles(ROOT_PATH, 60);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        busy.dismiss();
+                        applyRecent(idx, json);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void applyRecent(int idx, String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            if (!o.optBoolean("ok", false)) {
+                setMsg("최근 파일을 읽지 못했습니다: " + o.optString("err"));
+                return;
+            }
+            Panel p = panels[idx];
+            p.rows.clear();
+            p.marks.clear();
+            p.searchMode = false;
+            p.searchPattern = "";
+            p.recentMode = true;
+            JSONArray arr = o.optJSONArray("items");
+            int n = arr == null ? 0 : arr.length();
+            for (int k = 0; k < n; k++) {
+                JSONObject e = arr.getJSONObject(k);
+                Panel.Row r = new Panel.Row();
+                r.fullPath = e.optString("p");
+                r.name = e.optString("n");
+                r.isDir = e.optBoolean("d", false);
+                r.size = e.optLong("s", 0);
+                r.mtime = e.optLong("t", 0);
+                r.ext = e.optString("x", "");
+                r.fromRoot = ROOT_PATH;
+                p.rows.add(r);
+            }
+            p.cursor = 0;
+            p.top = 0;
+            if (views[idx] != null) {
+                views[idx].setPanel(p, idx == active);
+                views[idx].ensureCursorVisible();
+            }
+            setMsg("[최근 파일] " + n + "개 — 최근에 고친 순 (F3 보기 · F5/F6 반대편으로"
+                    + (o.optBoolean("truncated", false) ? " · 훑는 도중 멈춤)" : ")"));
+            updateInfo();
+        } catch (Exception e) {
+            setMsg("최근 파일 목록을 읽지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    // ────────────────────────────────────────────── 베이지 키보드 입력
+
+    /** 도킹 2줄·풀 6행 키보드가 보내는 글쇠 하나. */
+    private void onPadKey(String token) {
+        if (token == null) return;
+
+        // 1) 창이 열려 있으면 그 창이 먼저 받는다 (이름 입력·검색어 입력).
+        if (dialog != null && dialog.isShowing() && dialogKey(token)) {
+            return;
+        }
+
+        // 2) 파일 관리 기능키.
+        if ("TAB".equals(token)) {
+            switchActive();
+        } else if ("SPACE".equals(token)) {
+            markAndDown();
+        } else if ("PARENT".equals(token)) {
+            goParent();
+        } else if ("UP".equals(token)) {
+            moveCursor(-1);
+            hangul.reset();
+        } else if ("DOWN".equals(token)) {
+            moveCursor(1);
+            hangul.reset();
+        } else if ("LEFT".equals(token)) {
+            setActive(0);
+            setMsg("패널 A 활성 — " + cur().path);
+        } else if ("RIGHT".equals(token)) {
+            setActive(1);
+            setMsg("패널 B 활성 — " + cur().path);
+        } else if ("PGUP".equals(token)) {
+            page(-1);
+        } else if ("PGDN".equals(token)) {
+            page(1);
+        } else if ("ENTER".equals(token)) {
+            openCursor(active);
+        } else if ("HOME".equals(token)) {
+            moveCursorTo(0);
+        } else if ("END".equals(token)) {
+            moveCursorTo(cur().rows.size() - 1);
+        } else if ("ESC".equals(token)) {
+            closeSpecialView();
+        } else if ("DEL".equals(token)) {
+            doDelete();
+        } else if ("BS".equals(token)) {
+            goParent();
+        } else if ("ALL".equals(token)) {
+            selectAll();
+        } else if ("ZIP".equals(token)) {
+            doZip();
+        } else if ("RECENT".equals(token)) {
+            doRecent();
+        } else if ("HANGEUL".equals(token)) {
+            koreanInput = !koreanInput;
+            hangul.reset();
+            if (fullKb != null) fullKb.setKorean(koreanInput);
+            setMsg(koreanInput ? "한/영 — 한글 자판 (두벌식)" : "한/영 — 영문 자판");
+        } else if ("F1".equals(token)) {
+            help();
+        } else if ("F2".equals(token)) {
+            doRename();
+        } else if ("F3".equals(token)) {
+            doView();
+        } else if ("F4".equals(token)) {
+            setMsg("F4 — 이 버전에는 없습니다 (F3 보기 · F9 찾기)");
+        } else if ("F5".equals(token)) {
+            doCopyMove(true);
+        } else if ("F6".equals(token)) {
+            doCopyMove(false);
+        } else if ("F7".equals(token)) {
+            doMkdir();
+        } else if ("F8".equals(token)) {
+            doDelete();
+        } else if ("F9".equals(token)) {
+            doSearch();
+        } else if ("F10".equals(token)) {
+            doSort();
+        } else if ("DOT".equals(token)) {
+            jumpTo('.');
+        } else if (token.length() == 1) {
+            jumpTo(token.charAt(0));
+        }
+    }
+
+    /** 창이 열려 있을 때의 글쇠. 창이 처리했으면 true. */
+    private boolean dialogKey(String token) {
+        if ("ESC".equals(token)) {
+            dialog.dismiss();
+            dialog = null;
+            hangul.reset();
+            return true;
+        }
+        boolean hasInput = dialog.hasInput();
+        if (!hasInput) {
+            // 확인창·진행창·목록창이 떠 있는 동안에는 뒤 화면을 건드리지 않는다.
+            if ("ENTER".equals(token)) dialog.pressEnter();
+            return true;
+        }
+        if ("ENTER".equals(token)) {
+            hangul.reset();
+            dialog.pressEnter();
+            return true;
+        }
+        if ("BS".equals(token)) {
+            hangul.reset();
+            dialog.backspaceKey();
+            return true;
+        }
+
+        if ("LEFT".equals(token)) {
+            hangul.reset();
+            dialog.moveCaret(-1);
+            return true;
+        }
+        if ("RIGHT".equals(token)) {
+            hangul.reset();
+            dialog.moveCaret(1);
+            return true;
+        }
+        if ("HOME".equals(token)) {
+            hangul.reset();
+            dialog.moveCaret(-10000);
+            return true;
+        }
+        if ("END".equals(token)) {
+            hangul.reset();
+            dialog.moveCaret(10000);
+            return true;
+        }
+        if ("SPACE".equals(token)) {
+            hangul.reset();
+            dialog.insertText(" ");
+            return true;
+        }
+        if ("DOT".equals(token)) {
+            hangul.reset();
+            dialog.insertText(".");
+            return true;
+        }
+        if (token.length() == 1) {
+            char c = token.charAt(0);
+            if (koreanInput && Character.isLetter(c)) {
+                Hangul.Out o = hangul.type(c);
+                dialog.replaceTail(o.delete, o.insert);
+            } else {
+                hangul.reset();
+                dialog.insertText(String.valueOf(c));
+            }
+            return true;
+        }
+        // 창이 떠 있는 동안에는 어떤 글쇠도 뒤 화면을 건드리지 않는다.
+        return true;
+    }
+
+    private void closeSpecialView() {
+        Panel p = cur();
+        if (p.recentMode) {
+            p.recentMode = false;
+            loadPanel(active);
+            setMsg("최근 파일 목록을 닫았습니다");
+        } else if (p.searchMode) {
+            p.searchMode = false;
+            loadPanel(active);
+            setMsg("검색 결과를 닫았습니다");
+        } else {
+            setMsg("Esc — 창을 닫거나 [..] 로 상위 폴더 (베이지 키보드)");
+        }
+    }
+
+    private void help() {
+        setMsg("키: ▲▼ 커서 · PgUp/PgDn 페이지 · Tab 패널 · Space 선택 · Enter 열기 · F2 이름 · F3 보기 · F5 복사 · F6 이동 · F7 새폴더 · F8 삭제 · F9 찾기 · ZIP · F10 정렬 · 최근파일");
+    }
+
     // ────────────────────────────────────────────── F5 / F6
 
     private void doCopyMove(final boolean copy) {
@@ -704,13 +1195,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         if (targets.size() > 6) names.append(" ...");
         String[] lines = new String[]{
-                "출발: " + src.path,
+                "출발: " + src.path + (src.recentMode ? "  [최근 파일]" : ""),
                 "   \u2192 " + names + " (" + targets.size() + "개" + (src.marks.isEmpty() ? ", 커서 항목" : ", 선택") + ")",
                 "도착: " + dst.path + "   (반대편 패널)",
                 "같은 이름이 있으면 덮어씁니다.",
         };
         final String[] srcCopy = targets.toArray(new String[0]);
-        dialog = DosDialog.show(this, root, title, lines, null,
+        dialog = DosDialog.show(this, stage, title, lines, null,
                 new String[]{copy ? "복사 실행" : "이동 실행", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -740,12 +1231,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             setMsg("이름을 바꿀 항목이 없습니다");
             return;
         }
-        dialog = DosDialog.show(this, root, "F2 이름 바꾸기",
+        dialog = DosDialog.show(this, stage, "F2 이름 바꾸기",
                 new String[]{"현재: " + r.name, "새 이름을 입력하세요."},
                 r.name, new String[]{"이름 바꾸기", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
                         dialog = null;
+                        hangul.reset();
                         if (index != 0 || input == null) return;
                         final String path = r.fullPath;
                         final String name = input.trim();
@@ -765,14 +1257,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void doMkdir() {
         final Panel p = cur();
-        dialog = DosDialog.show(this, root, "F7 새 폴더",
-                new String[]{"현재: " + p.path},
+        final String dir = p.path;
+        dialog = DosDialog.show(this, stage, "F7 새 폴더",
+                new String[]{"현재: " + dir + (p.recentMode ? "  (최근 파일 목록이 아니라 현재 폴더에 만듭니다)" : "")},
                 "새 폴더", new String[]{"만들기", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
                         dialog = null;
+                        hangul.reset();
                         if (index != 0 || input == null) return;
-                        final String dir = p.path;
                         final String name = input.trim();
                         runBg("새 폴더", new Callable<String>() {
                             @Override
@@ -804,7 +1297,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "이 작업은 되돌릴 수 없습니다.",
         };
         final String[] srcCopy = targets.toArray(new String[0]);
-        dialog = DosDialog.show(this, root, "F8 삭제", lines, null,
+        dialog = DosDialog.show(this, stage, "F8 삭제", lines, null,
                 new String[]{"삭제 실행", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -837,12 +1330,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void doSearch() {
         final Panel p = cur();
-        dialog = DosDialog.show(this, root, "F9 찾기",
+        dialog = DosDialog.show(this, stage, "F9 찾기",
                 new String[]{"기준 폴더: " + p.path, "이름 일부 또는 *.확장자 로 찾습니다."},
                 "*.jpg", new String[]{"찾기", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
                         dialog = null;
+                        hangul.reset();
                         if (index != 0 || input == null || input.trim().isEmpty()) return;
                         final String rootPath = p.path;
                         final String pat = input.trim();
@@ -853,7 +1347,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     }
 
     private void runBgSearch(final int idx, final String rootPath, final String pat) {
-        final DosDialog busy = DosDialog.show(this, root, "F9 찾기",
+        final DosDialog busy = DosDialog.show(this, stage, "F9 찾기",
                 new String[]{"\"" + pat + "\" 를 찾는 중...", rootPath}, null, null, null);
         new Thread(new Runnable() {
             public void run() {
@@ -879,6 +1373,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             p.rows.clear();
             p.marks.clear();
             p.searchMode = true;
+            p.recentMode = false;
             p.searchPattern = pat;
             p.searchRoot = rootPath;
             JSONArray arr = o.optJSONArray("items");
@@ -932,7 +1427,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         };
         final String[] srcCopy = targets.toArray(new String[0]);
         final String base = p.path;
-        dialog = DosDialog.show(this, root, "ZIP 압축", lines, null,
+        dialog = DosDialog.show(this, stage, "ZIP 압축", lines, null,
                 new String[]{"압축", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -974,7 +1469,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         ls.add("어디에 풀까요?");
         String[] lines = ls.toArray(new String[0]);
-        dialog = DosDialog.show(this, root, "ZIP 풀기", lines, null,
+        dialog = DosDialog.show(this, stage, "ZIP 풀기", lines, null,
                 new String[]{"여기 풀기", "반대 패널", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -1005,7 +1500,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 showHidden ? "숨김 파일 숨기기" : "숨김 파일 보기",
                 "닫기",
         };
-        dialog = DosDialog.show(this, root, "정렬 / 보기",
+        dialog = DosDialog.show(this, stage, "정렬 / 보기",
                 new String[]{"현재: " + sortName() + (sortDesc ? " 내림차순" : " 오름차순")
                         + (showHidden ? ", 숨김 파일 표시" : "")},
                 null, items, new DosDialog.OnResult() {
@@ -1062,7 +1557,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     // ────────────────────────────────────────────── 백그라운드 실행
 
     private void runBg(String label, final Callable<String> job) {
-        final DosDialog busy = DosDialog.show(this, root, label,
+        final DosDialog busy = DosDialog.show(this, stage, label,
                 new String[]{"작업 중... 잠시 기다려 주세요."}, null, null, null);
         new Thread(new Runnable() {
             public void run() {
@@ -1187,6 +1682,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return;
         }
         Panel p = cur();
+        if (p.recentMode) {
+            p.recentMode = false;
+            loadPanel(active);
+            setMsg("최근 파일 목록을 닫았습니다");
+            return;
+        }
         if (p.searchMode) {
             p.searchMode = false;
             loadPanel(active);
@@ -1212,6 +1713,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     @Override
     public void onPanelCursor(DirPanelView v) {
+        hangul.reset();
         updateInfo();
     }
 

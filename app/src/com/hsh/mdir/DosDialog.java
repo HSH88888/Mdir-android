@@ -1,6 +1,7 @@
 package com.hsh.mdir;
 
 import android.app.Activity;
+import android.text.Editable;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -16,6 +17,10 @@ import android.widget.TextView;
 /**
  * 도스 창 모양 확인/입력 상자.
  * AlertDialog 의 회색 테마 대신 화면 위에 직접 겹쳐 그려 MDIR III 느낌을 유지한다.
+ *
+ * 베이지 키보드(도킹 2줄·풀 6행)가 떠 있을 때는 시스템 키보드를 올리지 않고,
+ * 그 키보드의 글쇠를 {@link #insertText}·{@link #backspaceKey}·{@link #pressEnter}
+ * 로 이 입력칸에 바로 넣는다.
  */
 class DosDialog {
 
@@ -23,10 +28,14 @@ class DosDialog {
         void onChoose(int index, String input);
     }
 
+    /** 풀 키보드가 떠 있는 동안 true — 시스템 키보드를 올리지 않는다. */
+    static boolean IME_OFF = false;
+
     private final Activity activity;
     private final FrameLayout root;
     private View overlay;
     private EditText input;
+    private View firstButton;
 
     private DosDialog(Activity a, FrameLayout root) {
         this.activity = a;
@@ -57,6 +66,78 @@ class DosDialog {
             overlay = null;
         }
     }
+
+    // ─────────────────────────────── 베이지 키보드에서 오는 입력
+
+    boolean hasInput() {
+        return input != null && isShowing();
+    }
+
+    /** 조합 중인 글자 일부를 지우고 새 글자를 넣는다 (한글 조합). */
+    void replaceTail(int delete, String insert) {
+        if (input == null) return;
+        Editable e = input.getText();
+        int selStart = input.getSelectionStart();
+        int selEnd = input.getSelectionEnd();
+        if (selStart < 0 || selEnd < 0) return;
+        String text = insert == null ? "" : insert;
+        if (selStart != selEnd) {
+            // 선택된 부분을 갈아 끼운다 (처음 열 때 이름 전체가 선택돼 있다).
+            int a = Math.min(selStart, selEnd);
+            int b = Math.max(selStart, selEnd);
+            e.replace(a, b, text);
+            input.setSelection(Math.min(e.length(), a + text.length()));
+            return;
+        }
+        int end = selEnd;
+        int start = Math.max(0, end - Math.max(0, delete));
+        e.replace(start, end, text);
+        input.setSelection(Math.min(e.length(), start + text.length()));
+    }
+
+    void insertText(String s) {
+        replaceTail(0, s);
+    }
+
+    void backspaceKey() {
+        if (input == null) return;
+        Editable e = input.getText();
+        int start = input.getSelectionStart();
+        int end = input.getSelectionEnd();
+        if (start < 0 || end < 0) return;
+        if (start != end) {
+            int a = Math.min(start, end);
+            int b = Math.max(start, end);
+            e.delete(a, b);
+            input.setSelection(a);
+        } else if (end > 0) {
+            e.delete(end - 1, end);
+            input.setSelection(end - 1);
+        }
+    }
+
+    /** 커서를 좌우로. */
+    void moveCaret(int d) {
+        if (input == null) return;
+        Editable e = input.getText();
+        int p = input.getSelectionEnd();
+        if (p < 0) p = e.length();
+        p = Math.max(0, Math.min(e.length(), p + d));
+        input.setSelection(p);
+    }
+
+    /** Enter — 첫 단추를 누른다. 단추가 없으면 false. */
+    boolean pressEnter() {
+        if (firstButton == null) return false;
+        firstButton.performClick();
+        return true;
+    }
+
+    String inputText() {
+        return input == null ? null : input.getText().toString();
+    }
+
+    // ─────────────────────────────── 창 만들기
 
     private void build(final String title, String[] lines, String inputDefault,
                        String[] buttons, final OnResult cb) {
@@ -107,7 +188,6 @@ class DosDialog {
         }
 
         if (buttons != null && buttons.length > 0) {
-            final int[] resultId = new int[1];
             int perRow = 3;
             for (int start = 0; start < buttons.length; start += perRow) {
                 LinearLayout row = new LinearLayout(activity);
@@ -124,6 +204,7 @@ class DosDialog {
                             if (cb != null) cb.onChoose(idx, text);
                         }
                     });
+                    if (firstButton == null) firstButton = b;
                     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                     blp.rightMargin = Dos.dp(activity, 4);
@@ -138,7 +219,6 @@ class DosDialog {
                 }
                 box.addView(row);
             }
-            resultId[0] = 0;
         }
 
         int screenW = activity.getResources().getDisplayMetrics().widthPixels;
@@ -150,7 +230,9 @@ class DosDialog {
 
         FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        boxLp.gravity = Gravity.CENTER;
+        // 베이지 키보드가 떠 있으면 창을 화면 위쪽에 두어 키보드에 가리지 않게.
+        boxLp.gravity = IME_OFF && input != null ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER;
+        if (boxLp.gravity != Gravity.CENTER) boxLp.topMargin = Dos.dp(activity, 6);
         layer.addView(sc, boxLp);
         root.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -159,14 +241,15 @@ class DosDialog {
         if (input != null) {
             input.requestFocus();
             input.setSelection(input.getText().length());
-            input.post(new Runnable() {
-                @Override
-                public void run() {
-                    InputMethodManager imm = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
-                    if (imm != null) imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-                }
-            });
+            if (!IME_OFF) {
+                input.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        InputMethodManager imm = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
+                        if (imm != null) imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                });
+            }
         }
     }
-
 }

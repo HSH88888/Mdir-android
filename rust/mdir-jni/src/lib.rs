@@ -14,6 +14,7 @@ use jni::JNIEnv;
 use mdir_core::json;
 use mdir_core::list::{list_dir, ListOptions};
 use mdir_core::ops;
+use mdir_core::recent;
 use mdir_core::search;
 use mdir_core::text;
 use mdir_core::zip;
@@ -192,6 +193,21 @@ pub extern "system" fn Java_com_hsh_mdir_MdirCore_searchFiles(
     let limit = if max <= 0 { 2000 } else { max as usize };
     match search::search(&r, &pat, limit, hidden != 0) {
         Ok(s) => reply(&mut env, s.to_json()),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_recentFiles(
+    mut env: JNIEnv,
+    _c: JClass,
+    root: JString,
+    max: jint,
+) -> jstring {
+    let r = jstr(&mut env, &root);
+    let cap = if max <= 0 { 60 } else { max as usize };
+    match recent::recent_files(&r, cap, false) {
+        Ok(rep) => reply(&mut env, rep.to_json()),
         Err(e) => fail(&mut env, &e.message()),
     }
 }

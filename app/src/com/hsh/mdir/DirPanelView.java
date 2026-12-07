@@ -138,12 +138,19 @@ class DirPanelView extends View {
         String right = (panel.cursor + "/" + Math.max(0, panel.rows.size() - 1));
         if (panel.searchMode) {
             right = "\uD83D\uDD0D " + panel.rows.size();
+        } else if (panel.recentMode) {
+            right = panel.rows.size() + "개";
         }
         pText.setColor(active ? Dos.CYAN : Dos.DIM);
         pText.setTextAlign(Paint.Align.LEFT);
-        String head = panel.searchMode
-                ? ("F9 \"" + panel.searchPattern + "\"")
-                : (panel.path == null ? "" : panel.path);
+        String head;
+        if (panel.searchMode) {
+            head = "F9 \"" + panel.searchPattern + "\"";
+        } else if (panel.recentMode) {
+            head = "[최근 파일] 최근에 고친 순";
+        } else {
+            head = panel.path == null ? "" : panel.path;
+        }
         float rw = pText.measureText(right);
         c.drawText(fit(head, w - pad * 2 - rw - cw), pad, headBaseline, pText);
         pText.setTextAlign(Paint.Align.RIGHT);
@@ -199,7 +206,7 @@ class DirPanelView extends View {
             if (cur && marked) color = Dos.BLACK;
             pText.setColor(color);
             String nm = r.display();
-            if (panel.searchMode && r.fromRoot != null) {
+            if ((panel.searchMode || panel.recentMode) && r.fromRoot != null) {
                 String rel = r.fullPath;
                 if (rel.length() > r.fromRoot.length() + 1 && rel.startsWith(r.fromRoot)) {
                     nm = rel.substring(r.fromRoot.length() + 1);
@@ -223,7 +230,9 @@ class DirPanelView extends View {
         // 빈 영역은 그대로 두고, 아래쪽 힌트
         if (n == 0) {
             pText.setColor(Dos.YELLOW);
-            c.drawText(panel.searchMode ? "찾은 항목이 없습니다" : "빈 폴더입니다", pad, headerH + 2 + rowH, pText);
+            c.drawText(panel.searchMode ? "찾은 항목이 없습니다"
+                    : (panel.recentMode ? "최근에 고친 파일이 없습니다" : "빈 폴더입니다"),
+                    pad, headerH + 2 + rowH, pText);
         }
     }
 
