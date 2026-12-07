@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""MDIR v1.0.2 화면 미리보기 (4컷).
+"""MDIR v1.0.3 화면 미리보기 (4컷).
 
-① 접은(전면) 화면 · 파랑 테마 · 2줄 도킹 베이지 키보드
-② 펼친(가로) 화면 · 블랙 테마 · 2줄 도킹 키보드
-③ [최근 파일] 목록 (펼친 화면 · 파랑)
-④ 폴드8 반접힘 노트북 모드 · 위 2패널 + 아래 6행 풀 베이지 키보드
+① 접은 화면 · 파랑 · 상·하 2패널 · 간단 보기(2열) · 2줄 도킹 키보드는 오른쪽 엄지 구역부터
+② 펼친 화면 · 블랙 · 1칸 크게 · 간단 보기(4열)
+③ 펼친 화면 · 파랑 · 좌·우 2패널 · 자세히 보기 · 글자 확대(17pt)
+④ 접은 화면 · 블랙 · 1칸 크게 · 자세히 보기 · 글자 축소(11pt)
+
+상단 [1칸] [상·하] [좌·우] 배치 전환과 [가-] [가+] [자세히] [간단] 줄,
+그리고 2줄 도킹 키보드의 오른쪽 배치(`.. Space ▲ PgDn` / `Enter ◀ ▼ ▶`)를 보여 준다.
 
 app/src 의 실제 색·치수·글꼴을 그대로 옮겨 그린 목업이다 (실기기 캡처 아님).
 각 화면은 dp 좌표로 따로 그린 뒤 기기 틀 위에 붙여, 화면 밖으로 나가는 부분은 잘린다.
@@ -32,13 +35,12 @@ CAP_TEXT = (59, 46, 28)
 CAP_AMBER = (232, 184, 74)
 CAP_AMBER_SIDE = (184, 135, 31)
 CAP_PRESS = (216, 199, 164)
-PLATE = (34, 30, 25)
-PLATE_EDGE = (58, 52, 43)
 
 PAGE = (243, 243, 245)
 
-SP = 12.5
-SP_KEY = 11.5
+SP = 13.5          # 패널 글자 (기본 fontSp)
+SP_KEY = 11.5      # 도스 기능키
+SP_DOCK = 11.0     # 2줄 도킹 키캡
 SP_TITLE = 13.5
 
 _cache = {}
@@ -113,28 +115,42 @@ class Ui:
 # ─────────────────────────────────────────── 부품
 
 def key_btn(u, th, x, y, label, sp=SP_KEY):
+    """Dos.key — 38dp 최소 높이 기능키."""
     pad = 10
     w = u.tw(label, sp) + pad * 2
-    h = u.line_h(sp) + 14
+    h = max(38, u.line_h(sp) + 14)
     u.rect(x, y, w, h, fill=th["bg"], outline=th["yellow"])
     u.text(x + w / 2, y + h / 2 - 1, label, th["yellow"], sp, anchor="mm")
     return w + 4, h
 
 
-def toggle_btn(u, th, x, y, label, on):
+def key_small(u, th, x, y, label, sp=12):
+    """Dos.keySmall — 32dp 최소 높이 보조키."""
     pad = 8
-    w = u.tw(label, SP_KEY + 1) + pad * 2
-    h = u.line_h(SP_KEY + 1) + 10
-    if on:
-        u.rect(x, y, w, h, fill=th["yellow"])
-        u.text(x + w / 2, y + h / 2 - 1, label, th["black"], SP_KEY + 1, anchor="mm")
-    else:
-        u.rect(x, y, w, h, fill=th["bg"], outline=th["yellow"])
-        u.text(x + w / 2, y + h / 2 - 1, label, th["yellow"], SP_KEY + 1, anchor="mm")
+    w = max(40, u.tw(label, sp) + pad * 2)
+    h = max(32, u.line_h(sp) + 6)
+    u.rect(x, y, w, h, fill=th["bg"], outline=th["yellow"])
+    u.text(x + w / 2, y + h / 2 - 1, label, th["yellow"], sp, anchor="mm")
     return w + 4, h
 
 
-def cap(u, x, y, w, h, label, sp=SP_KEY, down=False, amber=False):
+def toggle_btn(u, th, x, y, label, on, sp=12.5, draw=True):
+    """Dos.toggle — 켜져 있으면 앰버 바탕 + 검은 글씨."""
+    pad = 8
+    w = u.tw(label, sp) + pad * 2
+    h = max(32, u.line_h(sp) + 10)
+    if not draw:
+        return w, h
+    if on:
+        u.rect(x, y, w, h, fill=th["yellow"])
+        u.text(x + w / 2, y + h / 2 - 1, label, th["black"], sp, anchor="mm")
+    else:
+        u.rect(x, y, w, h, fill=th["bg"], outline=th["yellow"])
+        u.text(x + w / 2, y + h / 2 - 1, label, th["yellow"], sp, anchor="mm")
+    return w + 4, h
+
+
+def cap(u, x, y, w, h, label, sp=SP_DOCK, down=False, amber=False):
     r = 4
     lift = 3
     cap_h = h - lift
@@ -153,33 +169,35 @@ def cap(u, x, y, w, h, label, sp=SP_KEY, down=False, amber=False):
     u.text(x + w / 2, y + cap_h / 2, label, CAP_TEXT, sp, anchor="mm")
 
 
-def title_bar(u, th, w, laptop, wide):
+def title_bar(u, th, w, sub, badge="패널 A"):
     h = u.line_h(SP_TITLE) + 6
     u.rect(3, 3, w - 6, h, fill=th["bg"], outline=th["cyan"])
-    u.text(8, 3 + h / 2, "MDIR v1.0.2", th["cyan"], SP_TITLE, anchor="lm")
-    tw = u.tw("MDIR v1.0.2", SP_TITLE)
-    sub = "  노트북 모드 (반접힘)" if laptop else ("  2-PANEL (좌·우)" if wide else "  2-PANEL (상·하)")
+    u.text(8, 3 + h / 2, "MDIR v1.0.3", th["cyan"], SP_TITLE, anchor="lm")
+    tw = u.tw("MDIR v1.0.3", SP_TITLE)
     u.text(8 + tw + 4, 3 + h / 2, sub, th["pale"], 10.5, anchor="lm")
-    u.text(w - 8, 3 + h / 2, "패널 A", th["yellow"], 12, anchor="rm")
+    u.text(w - 8, 3 + h / 2, badge, th["yellow"], 12, anchor="rm")
     return h
 
 
-def quick_bar(u, th, y, wide):
+def quick_bar(u, th, y):
     cx = 3
     h = 0
-    labels = ["내장", "다운로드", "사진", "문서", "최근 파일"]
-    if not wide:
-        labels.append("1칸 크게")
-    for lab in labels:
+    for lab in ["내장", "다운로드", "사진", "문서", "최근 파일"]:
         adv, hh = key_btn(u, th, cx, y, lab)
         cx += adv
         h = hh
     return h
 
 
-def mode_bar(u, th, y, kb_on, laptop_on):
+def mode_bar(u, th, y, kb_on, laptop_on, layout):
+    """[1칸] [상·하] [좌·우]  |  [테마] [키보드] [노트북]"""
     cx = 3
     h = 0
+    for label, on in (("1칸", layout == "big"), ("상·하", layout == "v"), ("좌·우", layout == "h")):
+        adv, hh = toggle_btn(u, th, cx, y, label, on)
+        cx += adv
+        h = hh
+    cx += 8
     for label, on in (("테마 " + th["name"], th["name"] == "블랙"),
                       ("키보드 " + ("ON" if kb_on else "OFF"), kb_on),
                       ("노트북 " + ("ON" if laptop_on else "OFF"), laptop_on)):
@@ -189,17 +207,67 @@ def mode_bar(u, th, y, kb_on, laptop_on):
     return h
 
 
-def panel(u, th, x, y, w, h, head, rows, cursor, active, marks=(), tag=None):
+def view_bar(u, th, y, w, sp, simple):
+    """[가-] [가+] 글자 13.5 ............ [자세히] [간단]"""
+    cx = 3
+    h = 0
+    for lab in ("가-", "가+"):
+        adv, hh = key_small(u, th, cx, y, lab)
+        cx += adv
+        h = hh
+    lab = "글자 %.1f" % sp
+    u.text(cx + 2, y + h / 2, lab, th["pale"], 11, anchor="lm")
+    wj, _ = toggle_btn(u, th, 0, 0, "자세히", not simple, draw=False)
+    wg, _ = toggle_btn(u, th, 0, 0, "간단", simple, draw=False)
+    toggle_btn(u, th, w - 7 - wg + 4, y, "간단", simple)
+    toggle_btn(u, th, w - 7 - wg + 4 - wj + 4, y, "자세히", not simple)
+    return h
+
+
+def panel(u, th, x, y, w, h, head, rows, cursor, active, sp=SP, simple=False,
+          cols=2, marks=(), tag=None, top=0):
     u.rect(x, y, w, h, fill=th["bg"], outline=th["yellow"] if active else th["dim"])
-    rh = u.line_h(SP)
+    rh = u.line_h(sp)
     head_h = rh + 2
-    tag_s = tag if tag else "%d/%d" % (cursor, len(rows) - 1)
-    u.text(x + 4, y + head_h / 2, u.fit(head, w - 24 - u.tw(tag_s, SP), SP),
-           th["cyan"] if active else th["dim"], SP, anchor="lm")
-    u.text(x + w - 4, y + head_h / 2, tag_s, th["cyan"] if active else th["dim"], SP, anchor="rm")
+    if simple:
+        tag_s = "%d개 %d열" % (len(rows), cols)
+    else:
+        tag_s = tag if tag else "%d/%d" % (cursor, len(rows) - 1)
+    u.text(x + 4, y + head_h / 2, u.fit(head, w - 24 - u.tw(tag_s, sp), sp),
+           th["cyan"] if active else th["dim"], sp, anchor="lm")
+    u.text(x + w - 4, y + head_h / 2, tag_s, th["cyan"] if active else th["dim"], sp, anchor="rm")
     u.hline(x + 4, y + head_h, x + w - 4, th["cyan"] if active else th["dim"])
 
-    cw = u.tw("0", SP)
+    body = y + head_h + 2
+    n_row = int((y + h - body - 2) / rh)
+
+    if simple:
+        cw = u.tw("0", sp)
+        col_w = (w - 8) / float(cols)
+        for ci in range(cols):
+            x0 = x + 4 + ci * col_w
+            name_x = x0 + cw * 1.3
+            name_w = col_w - cw * 1.9
+            for ri in range(n_row):
+                idx = (top // max(1, n_row) + ci) * n_row + ri if top else ci * n_row + ri
+                if idx >= len(rows):
+                    break
+                name, is_dir, size, date = rows[idx]
+                y0 = body + ri * rh
+                cur = idx == cursor
+                marked = name in marks
+                if cur:
+                    u.rect(x0 - cw * 0.2, y0, col_w - cw * 0.4, rh,
+                           fill=th["cursor"] if active else th["dim"])
+                mid = y0 + rh / 2
+                u.text(x0 - cw * 0.1, mid, "*" if marked else " ", th["yellow"], sp, anchor="lm")
+                color = th["black"] if cur else (th["yellow"] if marked
+                                                 else (th["pale"] if is_dir else th["white"]))
+                shown = name + "\\" if (is_dir and name != "..") else name
+                u.text(name_x, mid, u.fit(shown, name_w, sp), color, sp, anchor="lm")
+        return
+
+    cw = u.tw("0", sp)
     date_w = cw * 14.4
     size_w = cw * 6.4
     right = x + w - 4
@@ -207,9 +275,7 @@ def panel(u, th, x, y, w, h, head, rows, cursor, active, marks=(), tag=None):
     name_x = x + 4 + cw * 1.7
     name_w = size_right - size_w - name_x - cw * 0.4
 
-    body = y + head_h + 2
-    n_fit = int((y + h - body - 2) / rh)
-    for i in range(n_fit):
+    for i in range(n_row):
         if i >= len(rows):
             break
         name, is_dir, size, date = rows[i]
@@ -219,50 +285,73 @@ def panel(u, th, x, y, w, h, head, rows, cursor, active, marks=(), tag=None):
         if cur:
             u.rect(x + 1, y0, w - 2, rh, fill=th["cursor"] if active else th["dim"])
         mid = y0 + rh / 2
-        u.text(x + 4, mid, "*" if marked else " ", th["yellow"], SP, anchor="lm")
-        color = th["black"] if cur else (th["yellow"] if marked else (th["pale"] if is_dir else th["white"]))
+        u.text(x + 4, mid, "*" if marked else " ", th["yellow"], sp, anchor="lm")
+        color = th["black"] if cur else (th["yellow"] if marked
+                                         else (th["pale"] if is_dir else th["white"]))
         shown = name + "\\" if (is_dir and name != "..") else name
-        u.text(name_x, mid, u.fit(shown, name_w, SP), color, SP, anchor="lm")
+        u.text(name_x, mid, u.fit(shown, name_w, sp), color, sp, anchor="lm")
         sz = "<UP>" if name == ".." else ("<DIR>" if is_dir else size)
         u.text(size_right, mid, sz, th["black"] if cur else (th["yellow"] if marked else th["white"]),
-               SP, anchor="rm")
+               sp, anchor="rm")
         u.text(right, mid, date, th["black"] if cur else (th["yellow"] if marked else th["pale"]),
-               SP, anchor="rm")
+               sp, anchor="rm")
 
 
-def status_bar(u, th, y, w, msg, info):
-    h = u.line_h(11) + u.line_h(10) + 8
+def status_bar(u, th, y, w, msg, info, item=None):
+    h = u.line_h(11) + u.line_h(10) + 8 + (u.line_h(10.5) if item else 0)
     u.rect(3, y, w - 6, h, fill=th["bg"], outline=th["cyan"])
-    u.text(8, y + h * 0.30, u.fit(msg, w - 18, 11), th["yellow"], 11, anchor="lm")
-    u.text(8, y + h * 0.74, u.fit(info, w - 18, 10), th["pale"], 10, anchor="lm")
+    cy = y + 3
+    u.text(8, cy + u.line_h(11) / 2, u.fit(msg, w - 18, 11), th["yellow"], 11, anchor="lm")
+    cy += u.line_h(11)
+    if item:
+        name, meta = item
+        meta_w = u.tw(meta, 10)
+        u.text(8, cy + u.line_h(10.5) / 2, u.fit(name, w - 24 - meta_w, 10.5), th["white"],
+               10.5, anchor="lm")
+        u.text(w - 8, cy + u.line_h(10.5) / 2, meta, th["cyan"], 10, anchor="rm")
+        cy += u.line_h(10.5)
+    u.text(8, cy + u.line_h(10) / 2, u.fit(info, w - 18, 10), th["pale"], 10, anchor="lm")
     return h
 
 
+# ── 2줄 도킹 키보드 (KeyDock.TOKENS / LABELS)
+
 DOCK_ROWS = [
-    ["Tab", "Space", "..", "▲", "PgUp", "F2 이름", "F3 보기", "F5 복사", "F6 이동"],
-    ["◀", "▼", "▶", "Enter", "PgDn", "F7 새폴더", "F8 삭제", "F9 찾기", "ZIP"],
+    ["Tab", "F2 이름", "F3 보기", "F5 복사", "PgUp", "..", "Space", "▲", "PgDn"],
+    ["F6 이동", "F7 새폴더", "F8 삭제", "F9 찾기", "ZIP", "Enter", "◀", "▼", "▶"],
 ]
-DOCK_H = 38 * 2 + 4 * 3
+DOCK_KEY_H = 38
+DOCK_GAP = 3
+
+
+def dock_cols(u):
+    cols = len(DOCK_ROWS[0])
+    widths = []
+    for i in range(cols):
+        w = max(u.tw(DOCK_ROWS[r][i], SP_DOCK) for r in range(2)) + 9
+        widths.append(max(38, w))
+    return widths
 
 
 def dock2(u, y, w):
-    gap = 4
-    key_h = 38
-    cols = len(DOCK_ROWS[0])
-    min_w = []
-    for i in range(cols):
-        mw = max(u.tw(DOCK_ROWS[r][i], SP_KEY) for r in range(2)) + 12
-        min_w.append(max(40, mw))
-    avail = (w - 6) - gap * (cols + 1)
-    ms = sum(min_w)
-    scale = avail / ms if avail > ms else 1.0
-    widths = [m * scale for m in min_w]
+    """오른쪽 끝(엄지 구역)에 맞춰 그리고, 넘치는 왼쪽은 화면 밖으로 잘린다."""
+    widths = dock_cols(u)
+    total = sum(widths) + DOCK_GAP * (len(widths) + 1)
+    avail = w - 6
+    x_start = 3 + DOCK_GAP
+    clipped = total > avail
+    if clipped:
+        x_start = 3 + avail - total + DOCK_GAP  # 오른쪽 정렬
     for r in range(2):
-        x = 3 + gap
-        for i in range(cols):
-            cap(u, x, y + gap + r * (key_h + gap), widths[i], key_h, DOCK_ROWS[r][i])
-            x += widths[i] + gap
-    return DOCK_H
+        x = x_start
+        for i in range(len(widths)):
+            cap(u, x, y + DOCK_GAP + r * (DOCK_KEY_H + DOCK_GAP), widths[i], DOCK_KEY_H,
+                DOCK_ROWS[r][i])
+            x += widths[i] + DOCK_GAP
+    if clipped:
+        u.text(3 + 6, y + (DOCK_KEY_H * 2 + DOCK_GAP * 3) / 2, "«", CAP_AMBER, SP_DOCK + 3,
+               anchor="lm")
+    return DOCK_KEY_H * 2 + DOCK_GAP * 3
 
 
 FULL_ROWS = [
@@ -300,8 +389,7 @@ def _weight(token, label):
 
 def full_kb(u, x, y, w, h):
     gap = 4
-    u.rrect(x, y, w, h, 6, fill=PLATE)
-    u.rect(x, y, w, 1, fill=PLATE_EDGE)
+    u.rrect(x, y, w, h, 6, fill=(34, 30, 25))
     rows = len(FULL_ROWS)
     key_h = max(20, (h - gap * (rows + 1)) / float(rows))
     sp = max(9, min(13, key_h * 0.34))
@@ -337,99 +425,125 @@ ROOT_ROWS = [
     ("2027_업무계획", True, "", "26-12-07 22:58"),
     ("메모.txt", False, "18K", "26-12-07 23:40"),
     ("전기기사_일정.pdf", False, "412K", "26-12-03 06:21"),
+    ("통화녹음.m4a", False, "820K", "26-12-07 07:12"),
+    ("쌍둥이_입학서류.hwp", False, "96K", "26-12-07 16:02"),
+    ("차량_보증_민원.pdf", False, "1.9M", "26-12-07 23:04"),
+    ("마라톤_회칙_2027.pdf", False, "260K", "26-12-06 11:20"),
+    ("스크린샷_1208.png", False, "1.1M", "26-12-08 05:22"),
+    ("업무계획_초안.hwp", False, "96K", "26-12-08 05:58"),
+    ("용접_일정표.pdf", False, "212K", "26-12-02 09:14"),
+    ("겨울_여행.xlsx", False, "24K", "26-12-02 20:19"),
 ]
 
 DOWN_ROWS = [
     ("..", True, "", ""),
     ("공문_외주정비_입찰공고.pdf", False, "1.2M", "26-12-08 06:41"),
     ("사진_모음.zip", False, "38.4M", "26-12-07 18:55"),
-    ("MDIR_v1.0.2.apk", False, "273K", "26-12-08 07:12"),
+    ("MDIR_v1.0.3.apk", False, "277K", "26-12-08 07:12"),
     ("보고서_최종.docx", False, "88K", "26-12-06 14:02"),
     ("겨울_여행_계획.xlsx", False, "24K", "26-12-02 20:19"),
     ("받은_영수증_2026.pdf", False, "670K", "26-11-30 09:44"),
     ("스크린샷_1207.png", False, "2.8M", "26-12-07 21:03"),
-]
-
-RECENT_ROWS = [
-    ("Download/공문_외주정비_입찰공고.pdf", False, "1.2M", "26-12-08 06:41"),
-    ("DCIM/Camera/IMG_20261208_065102.jpg", False, "4.2M", "26-12-08 06:51"),
-    ("KakaoTalk/Download/사진_모음.zip", False, "38.4M", "26-12-08 06:33"),
-    ("Documents/2027_업무계획_초안.hwp", False, "96K", "26-12-08 05:58"),
-    ("Download/MDIR_v1.0.2.apk", False, "273K", "26-12-08 05:40"),
-    ("Pictures/스크린샷_1208_0522.png", False, "1.1M", "26-12-08 05:22"),
-    ("Download/니로_보증_민원_답변.pdf", False, "1.9M", "26-12-07 23:04"),
-    ("Music/voice_1207.m4a", False, "3.1M", "26-12-07 22:47"),
-    ("DCIM/Camera/IMG_20261207_194120.jpg", False, "3.8M", "26-12-07 19:41"),
-    ("Documents/쌍둥이_입학서류.hwp", False, "96K", "26-12-07 16:02"),
-    ("Download/공무원_9급_일정.png", False, "740K", "26-12-07 09:31"),
-    ("Recordings/통화_1207.m4a", False, "820K", "26-12-07 07:12"),
+    ("통신요금_고지서.pdf", False, "184K", "26-12-05 10:22"),
+    ("이력서_영문_초안.hwp", False, "132K", "26-12-04 08:40"),
+    ("니로_보증_답변.pdf", False, "1.9M", "26-12-07 23:04"),
+    ("전기기사_필기_요약.pdf", False, "1.4M", "26-12-03 06:21"),
+    ("용접기능사_일정.pdf", False, "212K", "26-12-02 09:14"),
+    ("업무계획_카드.xlsx", False, "48K", "26-12-07 22:58"),
+    ("카톡_백업_2026.tar", False, "412M", "26-12-01 23:58"),
+    ("국민신문고_접수증.pdf", False, "96K", "26-11-22 18:23"),
+    ("공무원_9급_일정.png", False, "740K", "26-12-07 09:31"),
+    ("강릉_KTX_시간표.pdf", False, "318K", "26-11-25 05:47"),
+    ("아파트_매매_체크.pdf", False, "512K", "26-11-20 06:52"),
+    ("회칙_수정본.hwp", False, "84K", "26-11-24 18:26"),
+    ("앱_스토어_문구.txt", False, "6K", "26-11-20 07:48"),
+    ("폴드8_캡처.png", False, "3.2M", "26-11-20 08:24"),
 ]
 
 
 # ─────────────────────────────────────────── 화면 4컷 (dp 좌표)
 
 def screen_folded(img, w, h, s):
+    """① 접은 화면 · 파랑 · 상·하 · 간단(2열) · 도킹 키보드."""
     th = BLUE
     u = Ui(img, s)
     u.rect(0, 0, w, h, fill=th["bg"])
+    sp = 13.5
     cy = 3
-    cy += title_bar(u, th, w, False, False) + 3
-    cy += quick_bar(u, th, cy, False) + 3
-    cy += mode_bar(u, th, cy, True, False) + 3
-    status_h = u.line_h(11) + u.line_h(10) + 8
-    area = h - cy - DOCK_H - status_h - 6
+    cy += title_bar(u, th, w, "  2-PANEL (상·하)") + 3
+    cy += quick_bar(u, th, cy) + 3
+    cy += mode_bar(u, th, cy, True, False, "v") + 3
+    cy += view_bar(u, th, cy, w, sp, True) + 3
+
+    dock_h = DOCK_KEY_H * 2 + DOCK_GAP * 3
+    status_h = u.line_h(11) + u.line_h(10) + u.line_h(10.5) + 10
+    area = h - cy - dock_h - status_h - 9
     ph = (area - 4) / 2
-    panel(u, th, 3, cy, w - 6, ph, ROOT_PATH, ROOT_ROWS, 3, True)
-    panel(u, th, 3, cy + ph + 4, w - 6, ph, DOWN_PATH, DOWN_ROWS, 1, False,
-          marks=("사진_모음.zip",))
+    panel(u, th, 3, cy, w - 6, ph, ROOT_PATH, ROOT_ROWS, 3, True, sp=sp, simple=True, cols=2)
+    panel(u, th, 3, cy + ph + 4, w - 6, ph, DOWN_PATH, DOWN_ROWS, 2, False, sp=sp,
+          simple=True, cols=2, marks=("사진_모음.zip",))
+
     dy = cy + area + 3
-    u.rect(0, dy - 2, w, DOCK_H + 4, fill=PLATE)
     dock2(u, dy, w)
-    u.text(w - 3, dy + DOCK_H / 2, "»", CAP_AMBER, SP_KEY + 2, anchor="rm")
-    status_bar(u, th, dy + DOCK_H + 3, w,
-               "2줄 키보드는 옆으로 밀면 나머지 키가 나옵니다",
-               "A 11  B 7(선택1)  |  이름▲  |  여유 78.4G")
+
+    status_bar(u, th, dy + dock_h + 3, w,
+               "간단 보기 — 이름만 다단 열 · ◀▶ 열 이동, Tab 패널",
+               "A 20  B 22(선택1)  |  이름▲  |  간단 글자 13.5  |  여유 78.4G",
+               item=("Download", "폴더   26-12-08 00:12"))
 
 
-def screen_wide_black(img, w, h, s):
+def screen_wide_big(img, w, h, s):
+    """② 펼친 화면 · 블랙 · 1칸 크게 · 간단(4열)."""
     th = BLACK
     u = Ui(img, s)
     u.rect(0, 0, w, h, fill=th["bg"])
+    sp = 13.5
     cy = 3
-    cy += title_bar(u, th, w, False, True) + 3
-    cy += quick_bar(u, th, cy, True) + 3
-    cy += mode_bar(u, th, cy, True, False) + 3
-    status_h = u.line_h(11) + u.line_h(10) + 8
-    area = h - cy - DOCK_H - status_h - 6
+    cy += title_bar(u, th, w, "  1칸 크게 (좌·우)") + 3
+    cy += quick_bar(u, th, cy) + 3
+    cy += mode_bar(u, th, cy, True, False, "big") + 3
+    cy += view_bar(u, th, cy, w, sp, True) + 3
+
+    dock_h = DOCK_KEY_H * 2 + DOCK_GAP * 3
+    status_h = u.line_h(11) + u.line_h(10) + u.line_h(10.5) + 10
+    area = h - cy - dock_h - status_h - 9
     gap = 4
-    pw = (w - 6 - gap) / 2
-    panel(u, th, 3, cy, pw, area, ROOT_PATH, ROOT_ROWS, 4, True)
-    panel(u, th, 3 + pw + gap, cy, pw, area, DOWN_PATH, DOWN_ROWS, 1, False,
-          marks=("공문_외주정비_입찰공고.pdf",))
+    big = (w - 6 - gap) * 2.6 / 3.6
+    small = (w - 6 - gap) - big
+    panel(u, th, 3, cy, big, area, DOWN_PATH, DOWN_ROWS, 2, True, sp=sp, simple=True, cols=4)
+    panel(u, th, 3 + big + gap, cy, small, area, DOWN_PATH, DOWN_ROWS, 9, False, sp=sp,
+          simple=True, cols=2)
+
     dy = cy + area + 3
-    u.rect(0, dy - 2, w, DOCK_H + 4, fill=PLATE)
     dock2(u, dy, w)
-    status_bar(u, th, dy + DOCK_H + 3, w,
-               "블랙 테마 — OLED 리얼 블랙(#0A0C10) + 시안·앰버",
-               "A 11  B 7(선택1)  |  이름▲  |  여유 78.4G")
+
+    status_bar(u, th, dy + dock_h + 3, w,
+               "1칸 크게 — 활성 패널이 넓게 (◀▶ 또는 Tab 으로 패널 바꿈)",
+               "A 22  B 22  |  이름▲  |  간단 글자 13.5  |  테마 블랙  |  여유 78.4G",
+               item=("사진_모음.zip", "38.4M   26-12-07 18:55"))
 
 
-def screen_recent(img, w, h, s):
+def screen_wide_detail(img, w, h, s):
+    """③ 펼친 화면 · 파랑 · 좌·우 · 자세히 · 글자 17."""
     th = BLUE
     u = Ui(img, s)
     u.rect(0, 0, w, h, fill=th["bg"])
+    sp = 17.0
     cy = 3
-    cy += title_bar(u, th, w, False, True) + 3
-    cy += quick_bar(u, th, cy, True) + 3
-    cy += mode_bar(u, th, cy, False, False) + 3
-    status_h = u.line_h(11) + u.line_h(10) + 8
+    cy += title_bar(u, th, w, "  2-PANEL (좌·우)", badge="패널 B") + 3
+    cy += quick_bar(u, th, cy) + 3
+    cy += mode_bar(u, th, cy, False, False, "h") + 3
+    cy += view_bar(u, th, cy, w, sp, False) + 3
+
     keys_h = u.line_h(SP_KEY) + 14
-    area = h - cy - keys_h * 2 - status_h - 12
+    status_h = u.line_h(11) + u.line_h(10) + 8
+    area = h - cy - keys_h * 2 - status_h - 20
     gap = 4
     pw = (w - 6 - gap) / 2
-    panel(u, th, 3, cy, pw, area, "[최근 파일] 최근에 고친 순", RECENT_ROWS, 2, True, tag="12개")
-    panel(u, th, 3 + pw + gap, cy, pw, area, DOWN_PATH, DOWN_ROWS, 3, False,
-          marks=("MDIR_v1.0.2.apk",))
+    panel(u, th, 3, cy, pw, area, ROOT_PATH, ROOT_ROWS, 4, False, sp=sp)
+    panel(u, th, 3 + pw + gap, cy, pw, area, DOWN_PATH, DOWN_ROWS, 1, True, sp=sp,
+          marks=("공문_외주정비_입찰공고.pdf",))
+
     ky = cy + area + 4
     cx = 3
     for lab in ["▲", "▼", "PgUp", "PgDn", "Space 선택", "Enter", ".. 상위", "Tab 전환"]:
@@ -445,32 +559,37 @@ def screen_recent(img, w, h, s):
         adv, _ = key_btn(u, th, cx, fy, lab)
         cx += adv
     status_bar(u, th, fy + keys_h + 4, w,
-               "[최근 파일] 12개 — 최근에 고친 순 (F3 보기 · F5/F6 반대편으로)",
-               "A 최근12  B 7(선택1)  |  이름▲  |  여유 78.4G")
+               "글자 17.0 — 가+ 로 키우고 핀치로도 조절 (최대 27, 최소 9) · 자세히 보기",
+               "A 12  B 8(선택1)  |  이름▲  |  자세히 글자 17.0  |  여유 78.4G")
 
 
-def screen_laptop(img, w, h, s):
-    th = BLUE
+def screen_folded_big(img, w, h, s):
+    """④ 접은 화면 · 블랙 · 1칸 크게 · 자세히 · 글자 11."""
+    th = BLACK
     u = Ui(img, s)
     u.rect(0, 0, w, h, fill=th["bg"])
+    sp = 11.0
     cy = 3
-    cy += title_bar(u, th, w, True, True) + 3
-    cy += mode_bar(u, th, cy, False, True) + 3
+    cy += title_bar(u, th, w, "  1칸 크게 (상·하)") + 3
+    cy += quick_bar(u, th, cy) + 3
+    cy += mode_bar(u, th, cy, True, False, "big") + 3
+    cy += view_bar(u, th, cy, w, sp, False) + 3
+
+    dock_h = DOCK_KEY_H * 2 + DOCK_GAP * 3
     status_h = u.line_h(11) + u.line_h(10) + 8
-    avail = h - cy - status_h - 6
-    ph = avail / 2
+    area = h - cy - dock_h - status_h - 9
     gap = 4
-    pw = (w - 6 - gap) / 2
-    panel(u, th, 3, cy, pw, ph, ROOT_PATH, ROOT_ROWS, 2, True)
-    panel(u, th, 3 + pw + gap, cy, pw, ph, DOWN_PATH, DOWN_ROWS, 3, False,
-          marks=("보고서_최종.docx",))
-    ky = cy + ph + 3
-    kh = (cy + avail) - ky
-    u.rect(0, ky - 2, w, kh + 4, fill=PLATE)
-    full_kb(u, 1, ky, w - 2, kh - 1)
-    status_bar(u, th, h - status_h - 3, w,
-               "노트북 모드 — 위 절반 2패널, 아래 절반 6행 풀 키보드",
-               "A 11  B 7(선택1)  |  이름▲  |  여유 78.4G")
+    big = (area - gap) * 2.6 / 3.6
+    small = (area - gap) - big
+    panel(u, th, 3, cy, w - 6, big, DOWN_PATH, DOWN_ROWS, 2, True, sp=sp)
+    panel(u, th, 3, cy + big + gap, w - 6, small, ROOT_PATH, ROOT_ROWS, 3, False, sp=sp)
+
+    dy = cy + area + 3
+    dock2(u, dy, w)
+
+    status_bar(u, th, dy + dock_h + 3, w,
+               "글자 11.0 — 가- 로 줄여 한 화면에 더 많이",
+               "A 22  B 20  |  이름▲  |  자세히 글자 11.0  |  테마 블랙  |  여유 78.4G")
 
 
 # ─────────────────────────────────────────── 캔버스
@@ -483,7 +602,6 @@ def device(img, x, y, w, h):
 
 def caption(img, x, y, text, size):
     ImageDraw.Draw(img).text((x, y), text, font=font(SANS, size), fill=(20, 20, 26))
-
 
 def make_screen(wd, hd, s, fn):
     im = Image.new("RGB", (int(round(wd * s)), int(round(hd * s))), BLUE["bg"])
@@ -501,53 +619,54 @@ def render(s=1.15):
 
     row1_h = int(FH * s)
     H1 = title_h + row1_h + int(60 * s)
-    row2_h = int(WH * s)
+    row2_h = int(FH * s)
     H = H1 + row2_h + int(60 * s)
     W = mx * 2 + cell * 2
     img = Image.new("RGB", (W, H), PAGE)
     d = ImageDraw.Draw(img)
-    d.text((mx, int(22 * s)), "MDIR v1.0.2 — 화면 미리보기", font=font(SANS, int(38 * s)),
+    d.text((mx, int(22 * s)), "MDIR v1.0.3 — 화면 미리보기", font=font(SANS, int(38 * s)),
            fill=(16, 16, 22))
     d.text((mx, int(72 * s)),
            "정통 도스 MDIR III 2패널 파일 관리자 · com.hsh.mdir · arm64-v8a · "
-           "최근 파일 · 파랑/블랙 · 2줄 도킹 베이지 키보드 · 반접힘 노트북 모드",
+           "[1칸/상·하/좌·우] 자유 전환 · [가-/가+] 글자 · [자세히/간단] 다단 열 · "
+           "오른쪽 엄지 키 배치",
            font=font(SANS, int(18 * s)), fill=(72, 72, 84))
 
-    # ① 접은 전면 — 왼쪽 위
+    # ① 접은 · 파랑 · 상·하 · 간단 2열 — 왼쪽 위
     sc = make_screen(FW, FH, s, screen_folded)
     ox = mx + (cell - sc.width) // 2
     oy = title_h
     device(img, ox, oy, sc.width, sc.height)
     img.paste(sc, (ox, oy))
-    caption(img, ox - int(6 * s), oy + sc.height + int(16 * s),
-            "① 접은 화면 · 파랑 · 2줄 도킹 베이지 키보드", int(20 * s))
+    caption(img, ox - int(6 * s), oy + sc.height + int(24 * s),
+            "① 접은 · 상·하 · 간단 2열 · 도킹은 오른쪽 엄지 구역부터", int(20 * s))
 
-    # ② 펼친 가로 · 블랙 — 오른쪽 위
-    sc = make_screen(WW, WH, s, screen_wide_black)
+    # ② 펼친 · 블랙 · 1칸 크게 · 간단 4열 — 오른쪽 위
+    sc = make_screen(WW, WH, s, screen_wide_big)
     ox = mx + cell + (cell - sc.width) // 2
     oy = title_h + int(60 * s)
     device(img, ox, oy, sc.width, sc.height)
     img.paste(sc, (ox, oy))
-    caption(img, ox - int(6 * s), oy + sc.height + int(16 * s),
-            "② 펼친 화면 · 블랙 테마 · 2줄 도킹", int(20 * s))
+    caption(img, ox - int(6 * s), oy + sc.height + int(24 * s),
+            "② 펼친 · 1칸 크게 · 간단 4열 (블랙 테마)", int(20 * s))
 
-    # ③ 최근 파일 — 왼쪽 아래
-    sc = make_screen(WW, WH, s, screen_recent)
+    # ③ 펼친 · 파랑 · 좌·우 · 자세히 17 — 왼쪽 아래
+    sc = make_screen(WW, WH, s, screen_wide_detail)
     ox = mx + (cell - sc.width) // 2
     oy = H1
     device(img, ox, oy, sc.width, sc.height)
     img.paste(sc, (ox, oy))
-    caption(img, ox - int(6 * s), oy + sc.height + int(16 * s),
-            "③ [최근 파일] — 순수 Rust 스캔, 최근 수정 60개", int(20 * s))
+    caption(img, ox - int(6 * s), oy + sc.height + int(24 * s),
+            "③ 펼친 · 좌·우 · 자세히 · 글자 17 (가+ / 핀치)", int(20 * s))
 
-    # ④ 노트북 모드 — 오른쪽 아래
-    sc = make_screen(WW, WH, s, screen_laptop)
+    # ④ 접은 · 블랙 · 1칸 크게 · 글자 11 — 오른쪽 아래
+    sc = make_screen(FW, FH, s, screen_folded_big)
     ox = mx + cell + (cell - sc.width) // 2
     oy = H1
     device(img, ox, oy, sc.width, sc.height)
     img.paste(sc, (ox, oy))
-    caption(img, ox - int(6 * s), oy + sc.height + int(16 * s),
-            "④ 폴드8 반접힘 노트북 모드 — 6행 풀 베이지 키보드", int(20 * s))
+    caption(img, ox - int(6 * s), oy + sc.height + int(24 * s),
+            "④ 접은 · 1칸 크게 · 글자 11 (가-)", int(20 * s))
 
     return img
 
@@ -555,7 +674,7 @@ def render(s=1.15):
 def main():
     img = render(1.15)
     out = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..",
-                                       "downloads", "mdir-1.0.2-preview.png"))
+                                       "downloads", "mdir-1.0.3-preview.png"))
     img.save(out, optimize=True)
     print("wrote", out, img.size)
 

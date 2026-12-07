@@ -31,7 +31,7 @@ import java.util.ArrayList;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.2 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.3 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
  *
  * 조작 흐름(도스 그대로):
  *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / F3 보기
@@ -43,12 +43,36 @@ import java.util.concurrent.Callable;
  *   · [파랑/블랙]  — 코발트 블루 ↔ OLED 리얼 블랙 테마
  *   · 2줄 도킹 베이지 기계식 키보드 (켜고 끄기)
  *   · 폴드8 반접힘 노트북 모드 — 위 절반 2패널 + 아래 절반 6행 풀 키보드
+ *
+ * v1.0.3 에서 바뀐 것:
+ *   · 분할·한 화면 자유 전환 — 접힘/펼침과 상관없이 상단 [1칸] [상·하] [좌·우] 로
+ *     배치를 그때그때 바꾼다(펼친 화면에도 `1칸 크게`가 생겼다).
+ *   · 글자 확대·축소 — 파일 목록 위 [가-] [가+], 그리고 목록에서 두 손가락 핀치.
+ *     고른 크기는 mdir_prefs["fontsp"] 에 저장된다.
+ *   · 정통 간단 보기 — [자세히] [간단] 으로 이름만 다단 열(2패널 2열, 1칸 크게 3~4열)
+ *     로 촘촘히 본다. 커서 항목의 전체 이름·크기·수정시각은 맨 아래 상태줄에 나온다.
+ *   · 2줄 도킹 베이지 키보드가 기본값 ON — 처음 켜면 바로 도킹된 채로 시작하고,
+ *     상단 [키보드 ON/OFF] 로 사용자가 직접 끌 수 있다(끈 상태는 저장된다).
+ *   · 키 배치를 오른손 엄지 기준으로 — `..`·Space·Enter·PgUp/PgDn·방향키(▲◀▼▶)를
+ *     모두 오른쪽 네 칸에 모았다(KeyDock 의 9×2 배치).
  */
 public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private static final String PREF = "mdir_prefs";
     private static final String ROOT_PATH = "/storage/emulated/0";
     private static final String DOWNLOAD_PATH = "/storage/emulated/0/Download";
+
+    /** 패널 배치 — 사용자가 아직 고르지 않았다(화면 폭을 따른다). */
+    static final int LAYOUT_AUTO = -1;
+    /** 상·하 2패널 */
+    static final int LAYOUT_V = 0;
+    /** 좌·우 2패널 */
+    static final int LAYOUT_H = 1;
+    /** 1칸 크게 (활성 패널이 넓게) */
+    static final int LAYOUT_BIG = 2;
+
+    /** 글자 크기 기본값 (sp). */
+    static final float FONT_SP_DEFAULT = 13.5f;
 
     private final Panel[] panels = new Panel[2];
     private final DirPanelView[] views = new DirPanelView[2];
@@ -58,13 +82,22 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private int sortKey = MdirCore.SORT_NAME;
     private boolean sortDesc = false;
     private boolean showHidden = false;
-    private boolean bigActive = false;
+    /** 사용자가 고른 배치 (LAYOUT_AUTO 면 화면 폭을 따른다). */
+    private int layoutPref = LAYOUT_AUTO;
+    /** 지금 그려지고 있는 배치. */
+    private int layout = LAYOUT_V;
+    /** 패널을 좌·우로 나눴는가 — 패널 방향과 [◀▶] 패널 전환의 기준. */
     private boolean wide = false;
+    /** 글자 크기 (sp) — [가-]/[가+]·핀치로 바꾸고 mdir_prefs 에 저장한다. */
+    private float fontSp = FONT_SP_DEFAULT;
+    /** 간단 보기 — 크기·날짜 열을 숨기고 이름만 다단 열. */
+    private boolean simpleView = false;
     private int lastPermState = -1;
 
     // ── v1.0.2 상태
     private boolean blackTheme = false;
-    private boolean keyboardOn = false;
+    /** 2줄 도킹 베이지 키보드 — v1.0.3 부터 기본값 ON. */
+    private boolean keyboardOn = true;
     private boolean laptopManual = false;
     private boolean halfFold = false;
     private boolean koreanInput = false;
@@ -77,6 +110,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private LinearLayout panelsBox;
     private TextView statusMsg;
     private TextView statusInfo;
+    /** 간단 보기에서 커서 항목의 전체 이름 — 상태줄 첫 줄 왼쪽. */
+    private TextView statusItemName;
+    /** 같은 줄 오른쪽 — 크기·수정시각. */
+    private TextView statusItemMeta;
+    /** 글자 크기 표시 ([가-] [가+] 사이). */
+    private TextView zoomLabel;
     private TextView activeBadge;
     private DosDialog dialog;
     private FullKeyboard fullKb;
@@ -99,7 +138,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         loadPanel(0);
         loadPanel(1);
-        setMsg("MDIR v1.0.2 — 탭=커서, 한 번 더 탭=진입, Space=선택, F5/F6=반대편으로");
+        setMsg("MDIR v1.0.3 — 탭=커서, 한 번 더 탭=진입, Space=선택, F5/F6=반대편으로");
     }
 
     @Override
@@ -132,10 +171,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         sortKey = p.getInt("sort", MdirCore.SORT_NAME);
         sortDesc = p.getBoolean("desc", false);
         showHidden = p.getBoolean("hidden", false);
-        bigActive = p.getBoolean("big", false);
         blackTheme = p.getBoolean("black", false);
-        keyboardOn = p.getBoolean("keys", false);
+        keyboardOn = p.getBoolean("keys", true);
         laptopManual = p.getBoolean("laptop", false);
+        layoutPref = p.getInt("layout", LAYOUT_AUTO);
+        if (layoutPref < LAYOUT_AUTO || layoutPref > LAYOUT_BIG) layoutPref = LAYOUT_AUTO;
+        fontSp = DirPanelView.clampSp(p.getFloat("fontsp", FONT_SP_DEFAULT));
+        simpleView = p.getBoolean("simple", false);
     }
 
     private void savePrefs() {
@@ -143,10 +185,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putInt("sort", sortKey)
                 .putBoolean("desc", sortDesc)
                 .putBoolean("hidden", showHidden)
-                .putBoolean("big", bigActive)
                 .putBoolean("black", blackTheme)
                 .putBoolean("keys", keyboardOn)
                 .putBoolean("laptop", laptopManual)
+                .putInt("layout", layoutPref)
+                .putFloat("fontsp", fontSp)
+                .putBoolean("simple", simpleView)
                 .apply();
     }
 
@@ -168,6 +212,40 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 노트북 모드인가 — 손으로 켰거나, 폴드가 70°~145° 로 반쯤 접혔거나. */
     private boolean laptopMode() {
         return laptopManual || halfFold;
+    }
+
+    // ──────────────────────────────────── 배치 (1칸 크게 / 상·하 / 좌·우)
+
+    /** 화면 폭을 보고 고르는 기본 배치 — 600dp 이상이거나 노트북 모드면 좌·우. */
+    private int autoLayout() {
+        Configuration c = getResources().getConfiguration();
+        return (c.screenWidthDp >= 600 || laptopMode()) ? LAYOUT_H : LAYOUT_V;
+    }
+
+    /** 사용자가 고른 배치, 고르지 않았으면 화면 폭을 따른다. */
+    private int resolveLayout() {
+        return layoutPref >= 0 ? layoutPref : autoLayout();
+    }
+
+    /** 이 배치에서 패널을 좌·우로 나누는가 (1칸 크게는 화면이 가로로 넓으면 좌·우). */
+    private static boolean horizontalSplit(int lay, Configuration c) {
+        if (lay == LAYOUT_H) return true;
+        if (lay == LAYOUT_V) return false;
+        return c.screenWidthDp >= 600 || c.screenWidthDp > c.screenHeightDp;
+    }
+
+    /** 상단 [1칸] [상·하] [좌·우] — 접힘·펼침과 상관없이 언제든지 바꾼다. */
+    private void setLayout(int lay) {
+        layoutPref = lay;
+        savePrefs();
+        buildUi();
+        if (lay == LAYOUT_BIG) {
+            setMsg("1칸 크게 — 활성 패널이 넓게 (◀▶ 또는 Tab 으로 패널 바꿈)");
+        } else if (lay == LAYOUT_H) {
+            setMsg("좌·우 2패널");
+        } else {
+            setMsg("상·하 2패널");
+        }
     }
 
     // ────────────────────────────────────────────── 접힘 각도 센서
@@ -233,7 +311,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         win.setNavigationBarColor(Dos.BG);
 
         boolean laptop = laptopMode();
-        wide = getResources().getConfiguration().screenWidthDp >= 600 || laptop;
+        layout = resolveLayout();
+        wide = horizontalSplit(layout, getResources().getConfiguration());
         root.setBackgroundColor(Dos.BG);
         root.removeAllViews();
 
@@ -248,6 +327,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             col.addView(scrolling(buildQuickBar()), lp(-1, -2, 0));
         }
         col.addView(scrolling(buildModeBar()), lp(-1, -2, 0));
+        col.addView(buildViewBar(), lp(-1, -2, 0));
 
         if (!hasAllFiles()) {
             col.addView(buildPermBar(), lp(-1, -2, 0));
@@ -271,7 +351,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                     panelsBox.addView(sep, lp(-1, Dos.dp(this, 1), 0));
                 }
             }
-            DirPanelView v = new DirPanelView(this);
+            DirPanelView v = new DirPanelView(this, fontSp);
+            v.setSimple(simpleView);
             v.setPanel(panels[i], i == active);
             v.setListener(this);
             views[i] = v;
@@ -310,6 +391,18 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             hs.setFillViewport(true);
             hs.addView(dock);
             col.addView(hs, lp(-1, -2, 0));
+            // 접은 화면에서 키가 다 안 들어가면 오른쪽 끝(엄지 구역: .. Space ▲ PgDn /
+            // Enter ◀ ▼ ▶)에서 보이게 시작한다. 왼쪽으로 밀면 F2~F9 가 나온다.
+            hs.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int l, int t, int r, int b,
+                                           int ol, int ot, int or, int ob) {
+                    if (r - l > 0) {
+                        v.removeOnLayoutChangeListener(this);
+                        hs.fullScroll(View.FOCUS_RIGHT);
+                    }
+                }
+            });
         } else {
             DosDialog.IME_OFF = false;
             fullKb = null;
@@ -332,8 +425,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     }
 
     private float weightOf(int i) {
-        if (wide) return 1f;
-        if (!bigActive) return 1f;
+        if (layout != LAYOUT_BIG) return 1f;
         return i == active ? 2.6f : 1f;
     }
 
@@ -350,12 +442,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         int px = Dos.dp(this, 5);
         row.setPadding(px, Dos.dp(this, 2), px, Dos.dp(this, 2));
 
-        TextView title = Dos.label(this, "MDIR v1.0.2", Dos.CYAN, 13.5f);
+        TextView title = Dos.label(this, "MDIR v1.0.3", Dos.CYAN, 13.5f);
         row.addView(title, lp(-2, -2, 0));
 
         String sub;
         if (laptopMode()) {
             sub = "  노트북 모드 (반접힘)";
+        } else if (layout == LAYOUT_BIG) {
+            sub = "  1칸 크게 (" + (wide ? "좌·우" : "상·하") + ")";
         } else {
             sub = wide ? "  2-PANEL (좌·우)" : "  2-PANEL (상·하)";
         }
@@ -401,16 +495,6 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 doRecent();
             }
         }), keyLp());
-        if (!wide) {
-            row.addView(Dos.key(this, bigActive ? "반씩 보기" : "1칸 크게", new Runnable() {
-                public void run() {
-                    bigActive = !bigActive;
-                    savePrefs();
-                    buildUi();
-                    setMsg(bigActive ? "활성 패널을 크게 봅니다" : "두 패널을 같은 크기로 봅니다");
-                }
-            }), keyLp());
-        }
         return row;
     }
 
@@ -418,6 +502,26 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, Dos.dp(this, 3), 0, 0);
+
+        // 패널 배치를 맨 앞에 — 좁은 화면에서도 스크롤 없이 바로 보이게.
+        row.addView(Dos.toggle(this, "1칸", layout == LAYOUT_BIG, new Runnable() {
+            public void run() {
+                setLayout(LAYOUT_BIG);
+            }
+        }), keyLp());
+        row.addView(Dos.toggle(this, "상·하", layout == LAYOUT_V, new Runnable() {
+            public void run() {
+                setLayout(LAYOUT_V);
+            }
+        }), keyLp());
+        row.addView(Dos.toggle(this, "좌·우", layout == LAYOUT_H, new Runnable() {
+            public void run() {
+                setLayout(LAYOUT_H);
+            }
+        }), keyLp());
+
+        View gap = new View(this);
+        row.addView(gap, lp(Dos.dp(this, 8), 1, 0));
 
         row.addView(Dos.toggle(this, "테마 " + Dos.themeName(), blackTheme, new Runnable() {
             public void run() {
@@ -435,6 +539,108 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             }
         }), keyLp());
         return row;
+    }
+
+    /**
+     * 파일 목록 바로 위 줄 — [가-] [가+] 글자 크기, [자세히] [간단] 보기 전환.
+     * 어느 화면 폭에서도 양쪽 끝이 다 보이도록 가운데만 밀어 낸다.
+     */
+    private View buildViewBar() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Dos.dp(this, 4), 0, 0);
+
+        row.addView(Dos.keySmall(this, "가-", new Runnable() {
+            public void run() {
+                zoomStep(-1);
+            }
+        }), keyLp());
+        row.addView(Dos.keySmall(this, "가+", new Runnable() {
+            public void run() {
+                zoomStep(1);
+            }
+        }), keyLp());
+        zoomLabel = Dos.label(this, fontSpText(), Dos.PALE, 11f);
+        zoomLabel.setPadding(Dos.dp(this, 2), 0, Dos.dp(this, 6), 0);
+        row.addView(zoomLabel, lp(-2, -2, 0));
+
+        View spacer = new View(this);
+        row.addView(spacer, lp(0, 1, 1f));
+
+        row.addView(Dos.toggle(this, "자세히", !simpleView, new Runnable() {
+            public void run() {
+                if (simpleView) toggleSimple();
+            }
+        }), keyLp());
+        row.addView(Dos.toggle(this, "간단", simpleView, new Runnable() {
+            public void run() {
+                if (!simpleView) toggleSimple();
+            }
+        }), keyLp());
+        return row;
+    }
+
+    private String fontSpText() {
+        return String.format(java.util.Locale.US, "글자 %.1f", fontSp);
+    }
+
+    /** [가-] / [가+] — 1.5sp 씩, 9~27sp 사이. */
+    private void zoomStep(int dir) {
+        float next = fontSp + dir * 1.5f;
+        float lim = DirPanelView.clampSp(next);
+        if (Math.abs(lim - fontSp) < 0.01f) {
+            setMsg(dir > 0 ? "글자가 이미 최대입니다 (" + fontSpText() + ")"
+                    : "글자가 이미 최소입니다 (" + fontSpText() + ")");
+            return;
+        }
+        setFontSp(next, true);
+        setMsg("글자 " + fontSpText() + (simpleView ? " — 간단 보기 다단 열" : ""));
+    }
+
+    /**
+     * 글자 크기를 바꿔 두 패널에 바로 적용한다 (화면을 다시 만들지 않는다).
+     * 핀치는 움직일 때마다 불리므로 저장은 0.5초 쉬었다가 한 번만 한다.
+     */
+    private void setFontSp(float sp, boolean saveNow) {
+        float v = DirPanelView.clampSp(sp);
+        if (Math.abs(v - fontSp) < 0.01f) return;
+        fontSp = v;
+        for (int i = 0; i < 2; i++) {
+            if (views[i] != null) views[i].setTextSp(fontSp);
+        }
+        if (zoomLabel != null) zoomLabel.setText(fontSpText());
+        updateInfo();
+        if (saveNow) {
+            if (root != null) root.removeCallbacks(zoomSave);
+            savePrefs();
+        } else if (root != null) {
+            root.removeCallbacks(zoomSave);
+            root.postDelayed(zoomSave, 500);
+        }
+    }
+
+    private final Runnable zoomSave = new Runnable() {
+        public void run() {
+            savePrefs();
+        }
+    };
+
+    /** [자세히] ↔ [간단] — 이름만 다단 열로 보기. 설정에 저장한다. */
+    private void toggleSimple() {
+        simpleView = !simpleView;
+        savePrefs();
+        for (int i = 0; i < 2; i++) {
+            if (views[i] != null) {
+                views[i].setSimple(simpleView);
+                views[i].ensureCursorVisible();
+            }
+        }
+        buildUi();
+        setMsg(simpleView
+                ? "간단 보기 — 이름만 다단 열 (커서 항목 정보는 상태줄) · ◀▶ 열 이동, Tab 패널"
+                : "자세히 보기 — 이름·크기·날짜");
+        updateInfo();
     }
 
     private void toggleTheme() {
@@ -634,6 +840,24 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         statusMsg.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(statusMsg, lp(-1, -2, 0));
 
+        // 간단 보기는 목록에 이름만 있으므로, 커서 항목의 전체 이름·크기·수정시각을
+        // 여기(맨 아래 상태줄)에 보여 준다.
+        statusItemName = null;
+        statusItemMeta = null;
+        if (simpleView) {
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            statusItemName = Dos.label(this, "", Dos.WHITE, 10.5f);
+            statusItemName.setSingleLine(true);
+            statusItemName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            item.addView(statusItemName, lp(0, -2, 1f));
+            statusItemMeta = Dos.label(this, "", Dos.CYAN, 10f);
+            statusItemMeta.setSingleLine(true);
+            item.addView(statusItemMeta, lp(-2, -2, 0));
+            col.addView(item, lp(-1, -2, 0));
+        }
+
         statusInfo = Dos.label(this, "", Dos.PALE, 10f);
         statusInfo.setSingleLine(true);
         col.addView(statusInfo, lp(-1, -2, 0));
@@ -722,14 +946,37 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     }
 
     private void updateInfo() {
+        updateItem();
         if (statusInfo == null) return;
         Panel a = panels[0];
         Panel b = panels[1];
         String sort = sortName() + (sortDesc ? "\u25BC" : "\u25B2");
         statusInfo.setText("A " + countText(a) + "  B " + countText(b)
                 + "  |  " + sort + (showHidden ? " 숨김ON" : "")
+                + "  |  " + (simpleView ? "간단" : "자세히") + " " + fontSpText()
                 + "  |  테마 " + Dos.themeName()
                 + "  |  여유 " + Dos.freeSpace(panels[active].path));
+    }
+
+    /** 간단 보기 — 커서 항목의 전체 이름·크기·수정시각을 상태줄에 채운다. */
+    private void updateItem() {
+        if (statusItemName == null || statusItemMeta == null) return;
+        Panel.Row r = cur().current();
+        if (r == null) {
+            statusItemName.setText("—");
+            statusItemMeta.setText("");
+            return;
+        }
+        String nm = r.display();
+        if (r.fromRoot != null && r.fullPath != null) nm = r.fullPath;
+        statusItemName.setText(nm);
+        if (r.parent) {
+            statusItemMeta.setText("상위 폴더");
+        } else if (r.isDir) {
+            statusItemMeta.setText("폴더   " + Dos.date(r.mtime));
+        } else {
+            statusItemMeta.setText(Dos.size(r.size) + "   " + Dos.date(r.mtime));
+        }
     }
 
     private String countText(Panel p) {
@@ -824,10 +1071,24 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void page(int d) {
         Panel p = cur();
-        int rows = views[active] == null ? 10 : views[active].visibleRows();
+        int rows = views[active] == null ? 10 : views[active].visibleEntries();
         p.page(d, rows);
         if (views[active] != null) views[active].ensureCursorVisible();
         updateInfo();
+    }
+
+    /** 간단 보기 — 한 열 너비만큼 커서를 왼쪽·오른쪽으로 옮긴다. */
+    private void moveColumn(int d) {
+        Panel p = cur();
+        if (p.rows.isEmpty() || views[active] == null) return;
+        int before = p.cursor;
+        p.moveColumn(d, views[active].visibleRows());
+        views[active].ensureCursorVisible();
+        updateInfo();
+        if (p.cursor == before) {
+            setMsg(d < 0 ? "첫 열입니다 — Tab 으로 패널 전환"
+                    : "마지막 열입니다 — Tab 으로 패널 전환");
+        }
     }
 
     private void markAndDown() {
@@ -1030,11 +1291,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             moveCursor(1);
             hangul.reset();
         } else if ("LEFT".equals(token)) {
-            setActive(0);
-            setMsg("패널 A 활성 — " + cur().path);
+            if (simpleView) {
+                moveColumn(-1);
+            } else {
+                setActive(0);
+                setMsg("패널 A 활성 — " + cur().path);
+            }
         } else if ("RIGHT".equals(token)) {
-            setActive(1);
-            setMsg("패널 B 활성 — " + cur().path);
+            if (simpleView) {
+                moveColumn(1);
+            } else {
+                setActive(1);
+                setMsg("패널 B 활성 — " + cur().path);
+            }
         } else if ("PGUP".equals(token)) {
             page(-1);
         } else if ("PGDN".equals(token)) {
@@ -1175,7 +1444,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     }
 
     private void help() {
-        setMsg("키: ▲▼ 커서 · PgUp/PgDn 페이지 · Tab 패널 · Space 선택 · Enter 열기 · F2 이름 · F3 보기 · F5 복사 · F6 이동 · F7 새폴더 · F8 삭제 · F9 찾기 · ZIP · F10 정렬 · 최근파일");
+        setMsg("키: ▲▼ 커서 · PgUp/PgDn 페이지 · Tab 패널 · Space 선택 · Enter 열기 · F2 이름 · F3 보기 · F5 복사 · F6 이동 · F7 새폴더 · F8 삭제 · F9 찾기 · ZIP · F10 정렬 · 최근파일 · 위의 [가-][가+] 글자 · [자세히][간단] 보기");
     }
 
     // ────────────────────────────────────────────── F5 / F6
@@ -1625,12 +1894,20 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                     page(1);
                     return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT:
+                    if (simpleView) {
+                        moveColumn(-1);
+                        return true;
+                    }
                     if (wide) {
                         setActive(0);
                         return true;
                     }
                     break;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    if (simpleView) {
+                        moveColumn(1);
+                        return true;
+                    }
                     if (wide) {
                         setActive(1);
                         return true;
@@ -1727,5 +2004,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 return;
             }
         }
+    }
+
+    /** 목록에서 두 손가락을 벌리거나 모으면 글자 크기가 따라온다. */
+    @Override
+    public void onPanelZoom(DirPanelView v, float textSp) {
+        setFontSp(textSp, false);
     }
 }

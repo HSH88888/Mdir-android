@@ -98,6 +98,53 @@ class Panel {
         return out;
     }
 
+    /**
+     * 간단 보기(다단 열)에서 커서를 열 하나 옆으로 옮긴다.
+     * 항목은 위에서 아래로 채우고 다음 열로 넘어가므로, 한 열은 rows 개다.
+     * 첫 열에서 ◀ 이면 그대로, 마지막 열에서 ▶ 이면 그대로 둔다.
+     */
+    void moveColumn(int dir, int rows) {
+        int n = count();
+        if (n == 0) return;
+        int step = Math.max(1, rows);
+        int totalCols = (n + step - 1) / step;
+        int col = cursor / step;
+        int row = cursor % step;
+        col += dir;
+        if (col < 0) col = 0;
+        if (col > totalCols - 1) col = totalCols - 1;
+        int idx = col * step + row;
+        if (idx > n - 1) idx = n - 1;
+        if (idx < 0) idx = 0;
+        cursor = idx;
+    }
+
+    /**
+     * 간단 보기에서 화면 맨 왼쪽 열을 고른다 — top 은 늘 rows 의 배수이고,
+     * 커서가 보이는 열 안에 들어오게 한다.
+     */
+    void clampGrid(int rows, int cols) {
+        int n = count();
+        if (n == 0) {
+            cursor = 0;
+            top = 0;
+            return;
+        }
+        int step = Math.max(1, rows);
+        int visibleCols = Math.max(1, cols);
+        if (cursor < 0) cursor = 0;
+        if (cursor > n - 1) cursor = n - 1;
+        int totalCols = (n + step - 1) / step;
+        int curCol = cursor / step;
+        int firstCol = top / step;
+        if (curCol < firstCol) firstCol = curCol;
+        if (curCol >= firstCol + visibleCols) firstCol = curCol - visibleCols + 1;
+        int maxFirst = Math.max(0, totalCols - visibleCols);
+        if (firstCol > maxFirst) firstCol = maxFirst;
+        if (firstCol < 0) firstCol = 0;
+        top = firstCol * step;
+    }
+
     /** 화면 절반(한 페이지) 이동. */
     void page(int dir, int visibleRows) {
         int step = Math.max(1, visibleRows - 1);

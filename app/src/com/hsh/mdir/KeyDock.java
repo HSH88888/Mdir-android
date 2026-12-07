@@ -9,12 +9,14 @@ import android.view.View;
 /**
  * 2줄 도킹 베이지 기계식 키캡 바.
  *
- *   1줄: [Tab] [Space] [..] [▲] [PgUp] [F2 이름] [F3 보기] [F5 복사] [F6 이동]
- *   2줄: [◀] [▼] [▶] [Enter] [PgDn] [F7 새폴더] [F8 삭제] [F9 찾기] [ZIP]
+ *   1줄: [Tab] [F2 이름] [F3 보기] [F5 복사] [PgUp] [..] [Space] [▲] [PgDn]
+ *   2줄: [F6 이동] [F7 새폴더] [F8 삭제] [F9 찾기] [ZIP] [Enter] [◀] [▼] [▶]
  *
+ * 오른쪽 네 칸에 `..` `Space` `Enter` `PgUp/PgDn` `▲◀▼▶` 를 모두 모았다 —
+ * 오른손 엄지로 바로 짚을 수 있게 했다 (문서 찾기는 왼손/왼쪽 칸).
  * 키캡은 위에서 빛을 받은 베이지 3D 입체로 그리고, 누르면 2dp 내려앉으며
  * 짧은 햅틱 진동이 온다. 좁은(접은) 화면에서는 부모 HorizontalScrollView 가
- * 가로로 밀어 준다 — 키를 줄이거나 빼지 않는다.
+ * 가로로 밀어 주며, 처음에는 오른쪽 끝(엄지 구역)에서 시작한다 — 키를 줄이거나 빼지 않는다.
  */
 class KeyDock extends View {
 
@@ -23,12 +25,12 @@ class KeyDock extends View {
     }
 
     static final String[][] TOKENS = {
-            {"TAB", "SPACE", "PARENT", "UP", "PGUP", "F2", "F3", "F5", "F6"},
-            {"LEFT", "DOWN", "RIGHT", "ENTER", "PGDN", "F7", "F8", "F9", "ZIP"},
+            {"TAB", "F2", "F3", "F5", "PGUP", "PARENT", "SPACE", "UP", "PGDN"},
+            {"F6", "F7", "F8", "F9", "ZIP", "ENTER", "LEFT", "DOWN", "RIGHT"},
     };
     static final String[][] LABELS = {
-            {"Tab", "Space", "..", "▲", "PgUp", "F2 이름", "F3 보기", "F5 복사", "F6 이동"},
-            {"◀", "▼", "▶", "Enter", "PgDn", "F7 새폴더", "F8 삭제", "F9 찾기", "ZIP"},
+            {"Tab", "F2 이름", "F3 보기", "F5 복사", "PgUp", "..", "Space", "▲", "PgDn"},
+            {"F6 이동", "F7 새폴더", "F8 삭제", "F9 찾기", "ZIP", "Enter", "◀", "▼", "▶"},
     };
 
     private final Caps caps;
@@ -46,8 +48,8 @@ class KeyDock extends View {
         super(c);
         setClickable(true);
         setFocusable(false);
-        caps = new Caps(c, 11.5f);
-        gap = Dos.dp(c, 4);
+        caps = new Caps(c, 11f);
+        gap = Dos.dp(c, 3);
         keyH = Dos.dp(c, 38);
         colW = new float[cols];
         minColW = new float[cols];
@@ -65,7 +67,7 @@ class KeyDock extends View {
             for (int r = 0; r < TOKENS.length; r++) {
                 w = Math.max(w, caps.measure(LABELS[r][i]));
             }
-            minColW[i] = Math.max(Dos.dp(getContext(), 40), w + Dos.dp(getContext(), 12));
+            minColW[i] = Math.max(Dos.dp(getContext(), 38), w + Dos.dp(getContext(), 9));
             colW[i] = minColW[i];
             total += minColW[i];
         }

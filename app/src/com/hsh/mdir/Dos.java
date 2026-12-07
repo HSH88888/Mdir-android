@@ -141,6 +141,26 @@ final class Dos {
         return t;
     }
 
+    /** 작은 기능키 — 글자 크기·보기 전환처럼 목록 바로 위 보조 줄에 쓴다. */
+    static TextView keySmall(Context c, String text, final Runnable action) {
+        TextView t = label(c, text, YELLOW, 12f);
+        t.setBackground(box(c, YELLOW, BG, 1f));
+        int px = dp(c, 8);
+        int py = dp(c, 3);
+        t.setPadding(px, py, px, py);
+        t.setMinimumHeight(dp(c, 32));
+        t.setMinimumWidth(dp(c, 40));
+        t.setGravity(Gravity.CENTER);
+        t.setClickable(true);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (action != null) action.run();
+            }
+        });
+        return t;
+    }
+
     /** 지금 상태를 보여 주는 토글 버튼 (켜져 있으면 앰버 바탕 + 검은 글씨). */
     static TextView toggle(Context c, String text, boolean on, final Runnable action) {
         TextView t = label(c, text, on ? BLACK : YELLOW, 12.5f);

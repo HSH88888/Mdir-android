@@ -32,7 +32,7 @@ public class JniTest {
 
         System.out.println("[1] version");
         String v = MdirCore.version();
-        check("version == 1.0.2", "1.0.2".equals(v), v);
+        check("version == 1.0.3", "1.0.3".equals(v), v);
 
         System.out.println("[2] list");
         File a = new File(tmp, "한글 폴더");
