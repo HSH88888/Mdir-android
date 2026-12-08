@@ -31,7 +31,7 @@ import java.util.ArrayList;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.3 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.4 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
  *
  * 조작 흐름(도스 그대로):
  *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / F3 보기
@@ -43,6 +43,16 @@ import java.util.concurrent.Callable;
  *   · [파랑/블랙]  — 코발트 블루 ↔ OLED 리얼 블랙 테마
  *   · 2줄 도킹 베이지 기계식 키보드 (켜고 끄기)
  *   · 폴드8 반접힘 노트북 모드 — 위 절반 2패널 + 아래 절반 6행 풀 키보드
+ *
+ * v1.0.4 에서 바뀐 것:
+ *   · 상단 툴바 — 늘 보이는 줄은 둘: [내장 다운로드 사진 문서 최근 파일] …… [∨] 와
+ *     [가- 가+ 글자 N.N 자세히 간단]. [∨] 내림은 가운데 [1칸 상·하 좌·우 테마 키보드 노트북]
+ *     줄만 펼치고 접는다(1·3줄 사이에 끼어 들어간다). 권한 안내 줄은 권한이 꺼졌을 때만 나온다.
+ *     줄마다 폭이 모자라면 가로로 밀어 쓴다.
+ *   · 1칸 크게 — 비활성 패널을 완전히 숨겨 활성 패널 하나가 목록 영역을 100% 차지한다
+ *     (v1.0.3 은 아래 25% 를 비활성 패널이 계속 차지했다). Tab/◀▶ 로 A↔B 를 바꾼다.
+ *   · 툴바 버튼을 12.5sp·여백 6dp 로 줄여 한 줄에 들어가게 하고, 줄 높이를 38dp 로 고정해
+ *     글자·버튼이 겹치거나 잘리지 않게 했다.
  *
  * v1.0.3 에서 바뀐 것:
  *   · 분할·한 화면 자유 전환 — 접힘/펼침과 상관없이 상단 [1칸] [상·하] [좌·우] 로
@@ -74,6 +84,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 글자 크기 기본값 (sp). */
     static final float FONT_SP_DEFAULT = 13.5f;
 
+    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
+    static final String VERSION_NAME = "v1.0.4";
+    /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
+    static final int BAR_ROW_DP = 38;
+    /** 줄 안쪽 위·아래 여백 (dp) — 줄끼리 버튼이 붙지 않게. */
+    static final int BAR_ROW_PAD = 2;
+    /** [파일 정보] 창 높이 (dp) — 패널 아래, 키보드 위. */
+    static final int INFO_H_DP = 92;
+
     private final Panel[] panels = new Panel[2];
     private final DirPanelView[] views = new DirPanelView[2];
     private final Hangul hangul = new Hangul();
@@ -92,6 +111,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private float fontSp = FONT_SP_DEFAULT;
     /** 간단 보기 — 크기·날짜 열을 숨기고 이름만 다단 열. */
     private boolean simpleView = false;
+    /** 상단 툴바를 [∨] 로 펼쳤는가 — 가운데 배치·환경 줄이 나온다. */
+    private boolean barOpen = false;
+    /** [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜를 패널 아래에 보여 준다. */
+    private boolean showInfo = false;
     private int lastPermState = -1;
 
     // ── v1.0.2 상태
@@ -119,6 +142,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private TextView activeBadge;
     private DosDialog dialog;
     private FullKeyboard fullKb;
+    /** [파일 정보] 창 — 꺼져 있으면 null. */
+    private FileInfoView infoView;
 
     // ────────────────────────────────────────────── 수명주기
 
@@ -138,7 +163,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         loadPanel(0);
         loadPanel(1);
-        setMsg("MDIR v1.0.3 — 탭=커서, 한 번 더 탭=진입, Space=선택, F5/F6=반대편으로");
+        setMsg("MDIR " + VERSION_NAME + " — 탭=커서, 한 번 더 탭=진입, Space=선택, F5/F6=반대편으로");
     }
 
     @Override
@@ -178,6 +203,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (layoutPref < LAYOUT_AUTO || layoutPref > LAYOUT_BIG) layoutPref = LAYOUT_AUTO;
         fontSp = DirPanelView.clampSp(p.getFloat("fontsp", FONT_SP_DEFAULT));
         simpleView = p.getBoolean("simple", false);
+        barOpen = p.getBoolean("baropen", false);
+        showInfo = p.getBoolean("info", false);
     }
 
     private void savePrefs() {
@@ -191,6 +218,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putInt("layout", layoutPref)
                 .putFloat("fontsp", fontSp)
                 .putBoolean("simple", simpleView)
+                .putBoolean("baropen", barOpen)
+                .putBoolean("info", showInfo)
                 .apply();
     }
 
@@ -323,26 +352,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         col.addView(buildTitleBar(), lp(-1, -2, 0));
 
-        if (!laptop) {
-            col.addView(scrolling(buildQuickBar()), lp(-1, -2, 0));
-        }
-        col.addView(scrolling(buildModeBar()), lp(-1, -2, 0));
-        col.addView(buildViewBar(), lp(-1, -2, 0));
-
-        if (!hasAllFiles()) {
-            col.addView(buildPermBar(), lp(-1, -2, 0));
-            lastPermState = 0;
-        } else {
-            lastPermState = 1;
-        }
+        col.addView(buildToolBar(), lp(-1, -2, 0));
+        lastPermState = hasAllFiles() ? 1 : 0;
 
         stage = new FrameLayout(this);
         col.addView(stage, lp(-1, 0, 1));
 
+        // 1칸 크게(LAYOUT_BIG)에서는 활성 패널 하나만 남기고 나머지는 완전히 숨긴다
+        //  — v1.0.3 은 2.6:1 가중치라 비활성 패널이 화면 아래 25% 를 계속 차지했다.
+        final boolean single = layout == LAYOUT_BIG;
         panelsBox = new LinearLayout(this);
         panelsBox.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         for (int i = 0; i < 2; i++) {
-            if (i == 1) {
+            if (i == 1 && ToolBar.separatorVisible(single)) {
                 View sep = new View(this);
                 sep.setBackgroundColor(Dos.CYAN);
                 if (wide) {
@@ -356,12 +378,28 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             v.setPanel(panels[i], i == active);
             v.setListener(this);
             views[i] = v;
-            LinearLayout.LayoutParams plp = wide
-                    ? new LinearLayout.LayoutParams(0, -1, weightOf(i))
-                    : new LinearLayout.LayoutParams(-1, 0, weightOf(i));
+            LinearLayout.LayoutParams plp;
+            if (single) {
+                boolean show = ToolBar.panelVisible(true, active, i);
+                plp = show ? new LinearLayout.LayoutParams(-1, -1)
+                        : new LinearLayout.LayoutParams(0, 0);
+                if (!show) v.setVisibility(View.GONE);
+            } else if (wide) {
+                plp = new LinearLayout.LayoutParams(0, -1, ToolBar.panelWeight(false, active, i));
+            } else {
+                plp = new LinearLayout.LayoutParams(-1, 0, ToolBar.panelWeight(false, active, i));
+            }
             panelsBox.addView(v, plp);
         }
         stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
+
+        // [파일 정보] — 패널 아래·키보드 위에 붙는 한 줄 정보 상자.
+        //  꺼져 있으면 아무 자리도 차지하지 않으므로 1칸은 목록 100%, 2패널은 반씩 그대로다.
+        infoView = null;
+        if (showInfo) {
+            infoView = new FileInfoView(this);
+            col.addView(infoView, lp(-1, Dos.dp(this, INFO_H_DP), 0));
+        }
 
         if (laptop) {
             // 위 절반 2패널 / 아래 절반 6행 풀 키보드
@@ -424,9 +462,24 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return h;
     }
 
-    private float weightOf(int i) {
-        if (layout != LAYOUT_BIG) return 1f;
-        return i == active ? 2.6f : 1f;
+    /**
+     * 1칸 크게에서 활성 패널을 바꿨을 때 — 새 패널만 보이게 하고, 숨은 패널은
+     * 레이아웃에서 빼서(GONE) 활성 패널이 목록 영역을 100% 쓰게 한다.
+     */
+    private void showSinglePanel() {
+        if (layout != LAYOUT_BIG) return;
+        for (int i = 0; i < 2; i++) {
+            final DirPanelView v = views[i];
+            if (v == null) continue;
+            boolean show = ToolBar.panelVisible(true, active, i);
+            int want = show ? View.VISIBLE : View.GONE;
+            if (v.getVisibility() != want) {
+                v.setLayoutParams(show ? new LinearLayout.LayoutParams(-1, -1)
+                        : new LinearLayout.LayoutParams(0, 0));
+                v.setVisibility(want);
+            }
+        }
+        if (views[active] != null) views[active].ensureCursorVisible();
     }
 
     private LinearLayout.LayoutParams lp(int w, int h, float weight) {
@@ -442,7 +495,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         int px = Dos.dp(this, 5);
         row.setPadding(px, Dos.dp(this, 2), px, Dos.dp(this, 2));
 
-        TextView title = Dos.label(this, "MDIR v1.0.3", Dos.CYAN, 13.5f);
+        TextView title = Dos.label(this, "MDIR " + VERSION_NAME, Dos.CYAN, 13.5f);
         row.addView(title, lp(-2, -2, 0));
 
         String sub;
@@ -465,120 +518,212 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return row;
     }
 
-    private View buildQuickBar() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, Dos.dp(this, 3), 0, 0);
+    // ────────────────────────────────────────────── 상단 툴바 (v1.0.4)
 
-        row.addView(Dos.key(this, "내장", new Runnable() {
+    /**
+     * 상단 툴바 (v1.0.4).
+     *
+     *   1줄  내장 다운로드 사진 문서 최근 파일            …… [∨]   ← 늘 보임
+     *   2줄  1칸 상·하 좌·우 테마 키보드 노트북                 ← [∨] 로만 펼침
+     *   3줄  가- 가+ 글자 N.N 자세히 간단                     ← 늘 보임
+     *   4줄  ! 모든 파일 접근 권한이 꺼져 있습니다 [권한 켜기]  ← 권한이 꺼졌을 때만
+     *
+     * 줄 높이는 38dp 로 고정하고 버튼은 12.5sp·여백 6dp·최소높이 34dp 라,
+     * 펼쳤을 때도 오른쪽 끝(노트북 OFF)이 잘리지 않고 줄끼리 붙지 않는다.
+     * 줄마다 가로로 밀어서 눌러 쓸 수 있다(HorizontalScrollView).
+     */
+    private View buildToolBar() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        // ── 1줄 — 저장소·폴더 이동(늘 보임) + 오른쪽 고정 [∨]
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(barRow(ToolBar.TOP), lp(0, -1, 1f));
+        top.addView(Dos.barArrow(this, ToolBar.toggleLabel(barOpen), new Runnable() {
             public void run() {
-                navigate(active, ROOT_PATH);
+                toggleBar();
             }
-        }), keyLp());
-        row.addView(Dos.key(this, "다운로드", new Runnable() {
-            public void run() {
-                navigate(active, dirExists(DOWNLOAD_PATH) ? DOWNLOAD_PATH : ROOT_PATH);
+        }), barLp());
+        box.addView(top, lp(-1, Dos.dp(this, BAR_ROW_DP), 0));
+
+        // ── 2줄 — [∨] 로만 펼치는 배치·환경 (1줄과 3줄 사이에 들어간다)
+        if (barOpen) {
+            for (String[] items : ToolBar.MORE) {
+                box.addView(barRow(items), lp(-1, Dos.dp(this, BAR_ROW_DP), 0));
             }
-        }), keyLp());
-        row.addView(Dos.key(this, "사진", new Runnable() {
-            public void run() {
-                navigate(active, firstDir(ROOT_PATH + "/DCIM", ROOT_PATH + "/Pictures"));
-            }
-        }), keyLp());
-        row.addView(Dos.key(this, "문서", new Runnable() {
-            public void run() {
-                navigate(active, firstDir(ROOT_PATH + "/Documents", ROOT_PATH));
-            }
-        }), keyLp());
-        row.addView(Dos.key(this, "최근 파일", new Runnable() {
-            public void run() {
-                doRecent();
-            }
-        }), keyLp());
-        return row;
+        }
+
+        // ── 3줄 — 보기 (늘 보임)
+        box.addView(barRow(ToolBar.BOTTOM), lp(-1, Dos.dp(this, BAR_ROW_DP), 0));
+
+        // ── 권한 안내 — 꺼져 있을 때만, 겹치지 않는 한 줄로
+        if (!hasAllFiles()) {
+            box.addView(buildPermBar(), lp(-1, Dos.dp(this, BAR_ROW_DP), 0));
+        }
+        return box;
     }
 
-    private View buildModeBar() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, Dos.dp(this, 3), 0, 0);
-
-        // 패널 배치를 맨 앞에 — 좁은 화면에서도 스크롤 없이 바로 보이게.
-        row.addView(Dos.toggle(this, "1칸", layout == LAYOUT_BIG, new Runnable() {
-            public void run() {
-                setLayout(LAYOUT_BIG);
-            }
-        }), keyLp());
-        row.addView(Dos.toggle(this, "상·하", layout == LAYOUT_V, new Runnable() {
-            public void run() {
-                setLayout(LAYOUT_V);
-            }
-        }), keyLp());
-        row.addView(Dos.toggle(this, "좌·우", layout == LAYOUT_H, new Runnable() {
-            public void run() {
-                setLayout(LAYOUT_H);
-            }
-        }), keyLp());
-
-        View gap = new View(this);
-        row.addView(gap, lp(Dos.dp(this, 8), 1, 0));
-
-        row.addView(Dos.toggle(this, "테마 " + Dos.themeName(), blackTheme, new Runnable() {
-            public void run() {
-                toggleTheme();
-            }
-        }), keyLp());
-        row.addView(Dos.toggle(this, "키보드 " + (keyboardOn ? "ON" : "OFF"), keyboardOn, new Runnable() {
-            public void run() {
-                toggleKeyboard();
-            }
-        }), keyLp());
-        row.addView(Dos.toggle(this, "노트북 " + (laptopMode() ? "ON" : "OFF"), laptopMode(), new Runnable() {
-            public void run() {
-                toggleLaptop();
-            }
-        }), keyLp());
-        return row;
+    /** 툴바 한 줄 — 넘치면 가로로 밀어 쓰도록 스크롤 상자에 담는다. */
+    private View barRow(String[] items) {
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.HORIZONTAL);
+        inner.setGravity(Gravity.CENTER_VERTICAL);
+        for (String item : items) {
+            View v = barItem(item);
+            if (v != null) inner.addView(v, barLp());
+        }
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setFillViewport(true);
+        hs.setPadding(0, Dos.dp(this, BAR_ROW_PAD), 0, Dos.dp(this, BAR_ROW_PAD));
+        hs.addView(inner, new FrameLayout.LayoutParams(-2, -1));
+        return hs;
     }
 
     /**
-     * 파일 목록 바로 위 줄 — [가-] [가+] 글자 크기, [자세히] [간단] 보기 전환.
-     * 어느 화면 폭에서도 양쪽 끝이 다 보이도록 가운데만 밀어 낸다.
+     * 툴바 항목 하나 — 이름은 {@link ToolBar} 의 배열이 정한다(ToolBarTest 가 같은 배열을 검사한다).
+     * 모르는 이름이면 null (그 줄에서 빠진다).
      */
-    private View buildViewBar() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, Dos.dp(this, 4), 0, 0);
+    private View barItem(String item) {
+        if ("가-".equals(item)) {
+            return Dos.barKey(this, "가-", new Runnable() {
+                public void run() {
+                    zoomStep(-1);
+                }
+            });
+        }
+        if ("가+".equals(item)) {
+            return Dos.barKey(this, "가+", new Runnable() {
+                public void run() {
+                    zoomStep(1);
+                }
+            });
+        }
+        if ("글자".equals(item)) {
+            zoomLabel = Dos.label(this, fontSpText(), Dos.PALE, 11.5f);
+            zoomLabel.setSingleLine(true);
+            zoomLabel.setGravity(Gravity.CENTER_VERTICAL);
+            zoomLabel.setPadding(Dos.dp(this, 2), 0, Dos.dp(this, 10), 0);
+            return zoomLabel;
+        }
+        if ("자세히".equals(item)) {
+            return Dos.barToggle(this, "자세히", !simpleView, new Runnable() {
+                public void run() {
+                    if (simpleView) toggleSimple();
+                }
+            });
+        }
+        if ("간단".equals(item)) {
+            return Dos.barToggle(this, "간단", simpleView, new Runnable() {
+                public void run() {
+                    if (!simpleView) toggleSimple();
+                }
+            });
+        }
+        if ("내장".equals(item)) {
+            return Dos.barKey(this, "내장", new Runnable() {
+                public void run() {
+                    navigate(active, ROOT_PATH);
+                }
+            });
+        }
+        if ("다운로드".equals(item)) {
+            return Dos.barKey(this, "다운로드", new Runnable() {
+                public void run() {
+                    navigate(active, dirExists(DOWNLOAD_PATH) ? DOWNLOAD_PATH : ROOT_PATH);
+                }
+            });
+        }
+        if ("사진".equals(item)) {
+            return Dos.barKey(this, "사진", new Runnable() {
+                public void run() {
+                    navigate(active, firstDir(ROOT_PATH + "/DCIM", ROOT_PATH + "/Pictures"));
+                }
+            });
+        }
+        if ("문서".equals(item)) {
+            return Dos.barKey(this, "문서", new Runnable() {
+                public void run() {
+                    navigate(active, firstDir(ROOT_PATH + "/Documents", ROOT_PATH));
+                }
+            });
+        }
+        if ("최근 파일".equals(item)) {
+            return Dos.barKey(this, "최근 파일", new Runnable() {
+                public void run() {
+                    doRecent();
+                }
+            });
+        }
+        if ("파일 정보".equals(item)) {
+            return Dos.barToggle(this, "파일 정보", showInfo, new Runnable() {
+                public void run() {
+                    toggleInfo();
+                }
+            });
+        }
+        if ("1칸".equals(item)) {
+            return Dos.barToggle(this, "1칸", layout == LAYOUT_BIG, new Runnable() {
+                public void run() {
+                    setLayout(LAYOUT_BIG);
+                }
+            });
+        }
+        if ("상·하".equals(item)) {
+            return Dos.barToggle(this, "상·하", layout == LAYOUT_V, new Runnable() {
+                public void run() {
+                    setLayout(LAYOUT_V);
+                }
+            });
+        }
+        if ("좌·우".equals(item)) {
+            return Dos.barToggle(this, "좌·우", layout == LAYOUT_H, new Runnable() {
+                public void run() {
+                    setLayout(LAYOUT_H);
+                }
+            });
+        }
+        if ("테마".equals(item)) {
+            return Dos.barToggle(this, "테마 " + Dos.themeName(), blackTheme, new Runnable() {
+                public void run() {
+                    toggleTheme();
+                }
+            });
+        }
+        if ("키보드".equals(item)) {
+            return Dos.barToggle(this, "키보드 " + (keyboardOn ? "ON" : "OFF"), keyboardOn, new Runnable() {
+                public void run() {
+                    toggleKeyboard();
+                }
+            });
+        }
+        if ("노트북".equals(item)) {
+            return Dos.barToggle(this, "노트북 " + (laptopMode() ? "ON" : "OFF"), laptopMode(), new Runnable() {
+                public void run() {
+                    toggleLaptop();
+                }
+            });
+        }
+        return null;
+    }
 
-        row.addView(Dos.keySmall(this, "가-", new Runnable() {
-            public void run() {
-                zoomStep(-1);
-            }
-        }), keyLp());
-        row.addView(Dos.keySmall(this, "가+", new Runnable() {
-            public void run() {
-                zoomStep(1);
-            }
-        }), keyLp());
-        zoomLabel = Dos.label(this, fontSpText(), Dos.PALE, 11f);
-        zoomLabel.setPadding(Dos.dp(this, 2), 0, Dos.dp(this, 6), 0);
-        row.addView(zoomLabel, lp(-2, -2, 0));
+    private LinearLayout.LayoutParams barLp() {
+        // 높이는 글자에 맞춰(최소 34dp) — 줄 높이 38dp 안에서 위아래로 가운데 놓인다.
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.rightMargin = Dos.dp(this, 3);
+        return p;
+    }
 
-        View spacer = new View(this);
-        row.addView(spacer, lp(0, 1, 1f));
-
-        row.addView(Dos.toggle(this, "자세히", !simpleView, new Runnable() {
-            public void run() {
-                if (simpleView) toggleSimple();
-            }
-        }), keyLp());
-        row.addView(Dos.toggle(this, "간단", simpleView, new Runnable() {
-            public void run() {
-                if (!simpleView) toggleSimple();
-            }
-        }), keyLp());
-        return row;
+    /** [∨] / [▲] — 툴바를 펼치고 접는다. 펼친 상태는 저장한다. */
+    private void toggleBar() {
+        barOpen = !barOpen;
+        savePrefs();
+        buildUi();
+        setMsg(barOpen
+                ? "펼쳤습니다 — 저장소 이동 / 배치·테마·키보드·노트북 / 권한 안내 (다시 [▲] 면 접힘)"
+                : "접었습니다 — 보기 줄만 남겨 파일 목록이 넓어졌습니다");
     }
 
     private String fontSpText() {
@@ -643,6 +788,16 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         updateInfo();
     }
 
+    /** [파일 정보] 켜고 끄기 — 켜면 패널 아래에 정보 창이 붙는다. */
+    private void toggleInfo() {
+        showInfo = !showInfo;
+        savePrefs();
+        buildUi();
+        setMsg(showInfo
+                ? "파일 정보 — 커서 항목의 아이콘·경로·크기·날짜·권한을 아래에 보여 줍니다"
+                : "파일 정보를 껐습니다 — 목록이 그만큼 넓어졌습니다");
+    }
+
     private void toggleTheme() {
         blackTheme = !blackTheme;
         savePrefs();
@@ -683,24 +838,35 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return ROOT_PATH;
     }
 
+    /**
+     * 모든 파일 접근 권한 안내 줄 — [∨] 를 펼쳤을 때만 나온다.
+     * 줄 높이는 툴바와 같은 34dp 로 고정하고, 안내 글자는 한 줄(넘치면 말줄임)이라
+     * 아래 버튼과 겹치거나 잘리지 않는다.
+     */
     private View buildPermBar() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, Dos.dp(this, 3), 0, 0);
 
-        TextView warn = Dos.label(this, "! 모든 파일 접근 권한이 꺼져 있습니다", Dos.YELLOW, 11f);
-        row.addView(warn, lp(-2, -2, 0));
+        TextView warn = Dos.label(this, "! 모든 파일 접근 권한이 꺼져 있습니다", Dos.YELLOW, 11.5f);
+        warn.setSingleLine(true);
+        warn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(warn, lp(0, -2, 1f));
 
-        TextView btn = Dos.key(this, "모든 파일 권한 켜기", new Runnable() {
+        TextView btn = Dos.barKey(this, "모든 파일 권한 켜기", new Runnable() {
             public void run() {
                 openAllFilesSettings();
             }
         });
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -1);
         plp.leftMargin = Dos.dp(MainActivity.this, 6);
         row.addView(btn, plp);
-        return row;
+
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setPadding(0, Dos.dp(this, BAR_ROW_PAD), 0, Dos.dp(this, BAR_ROW_PAD));
+        hs.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        return hs;
     }
 
     private void openAllFilesSettings() {
@@ -947,6 +1113,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void updateInfo() {
         updateItem();
+        if (infoView != null) infoView.setFile(cur().current(), cur().path);
         if (statusInfo == null) return;
         Panel a = panels[0];
         Panel b = panels[1];
@@ -1019,6 +1186,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         for (int k = 0; k < 2; k++) {
             if (views[k] != null) views[k].setActive(k == active);
         }
+        showSinglePanel();
         updateBadge();
         updateInfo();
     }

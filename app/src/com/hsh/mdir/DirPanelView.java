@@ -31,8 +31,6 @@ class DirPanelView extends View {
     /** 글자 크기 한계 (sp). */
     static final float MIN_SP = 9f;
     static final float MAX_SP = 27f;
-    /** 간단 보기에서 한 열에 들어가는 최소 폭 (dp) — 이보다 좁으면 열을 줄인다. */
-    private static final float MIN_COL_DP = 130f;
 
     private final Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -156,11 +154,8 @@ class DirPanelView extends View {
             cols = 1;
             return;
         }
-        float wdp = getWidth() / getResources().getDisplayMetrics().density;
-        int n = (int) (wdp / MIN_COL_DP);
-        if (n < 2) n = 2;
-        if (n > 4) n = 4;
-        cols = n;
+        // 1칸 크게는 패널이 화면 폭을 다 쓰므로 열이 3~4개, 2패널은 절반 폭이라 2개.
+        cols = ToolBar.columnsForWidth(getWidth() / getResources().getDisplayMetrics().density);
     }
 
     @Override

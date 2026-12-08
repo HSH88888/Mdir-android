@@ -180,6 +180,44 @@ final class Dos {
         return t;
     }
 
+    // ── 상단 툴바 한 줄용 촘촘한 키 (v1.0.4)
+    //    줄 높이는 레이아웃이 정하고(34dp), 여기서는 좌우 여백과 최소 폭만 잡는다.
+    //    한 줄에 최대한 담아 오른쪽 끝(노트북 OFF 등)이 잘리지 않게 하는 것이 목적이다.
+
+    /** 툴바 기능키. */
+    static TextView barKey(Context c, String text, final Runnable action) {
+        return barButton(c, text, 12.5f, false, action);
+    }
+
+    /** 툴바 토글 — 켜져 있으면 앰버 바탕 + 검은 글씨. */
+    static TextView barToggle(Context c, String text, boolean on, final Runnable action) {
+        return barButton(c, text, 12.5f, on, action);
+    }
+
+    /** 내림(∨/▲) 버튼 — 줄 오른쪽 끝에 고정한다. */
+    static TextView barArrow(Context c, String text, final Runnable action) {
+        return barButton(c, text, 13.5f, false, action);
+    }
+
+    private static TextView barButton(Context c, String text, float sp, boolean on,
+                                      final Runnable action) {
+        TextView t = label(c, text, on ? BLACK : YELLOW, sp);
+        t.setBackground(on ? solid(YELLOW) : box(c, YELLOW, BG, 1f));
+        t.setPadding(dp(c, 6), 0, dp(c, 6), 0);
+        t.setMinimumWidth(dp(c, 34));
+        t.setMinimumHeight(dp(c, 34));
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setClickable(true);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (action != null) action.run();
+            }
+        });
+        return t;
+    }
+
     static String size(long bytes) {
         if (bytes < 1024) return bytes + "B";
         double v = bytes / 1024.0;

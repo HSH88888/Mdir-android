@@ -1,0 +1,402 @@
+package com.hsh.mdir;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.view.View;
+
+import java.io.File;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * [파일 정보] 창 (v1.0.4) — 패널 아래·키보드 위에 붙는 한 줄짜리 정보 상자.
+ *
+ *   ┌──────────────────────────────────────────────────────────┐
+ *   │  ┌──────┐  이름 (커서가 가리키는 파일·폴더)                  │
+ *   │  │ 아이콘│  전체 경로                                         │
+ *   │  │/썸네일│  종류 · 크기 (바이트) · 수정 시각 · 권한            │
+ *   │  └──────┘                                                 │
+ *   └──────────────────────────────────────────────────────────┘
+ *
+ * 아이콘은 폴더·APK·ZIP·PDF·문서·음악·영상·그림을 도스 느낌의 선으로 직접 그린다.
+ * 그림 파일은 실제 썸네일을 줄여서 보여 주고(실패하면 그림 아이콘), 결과는 경로별로 기억한다.
+ */
+class FileInfoView extends View {
+
+    /** 썸네일을 만들 파일 크기 한계 — 이보다 크면 아이콘만 그린다. */
+    private static final long THUMB_MAX_BYTES = 32L * 1024 * 1024;
+    /** 썸네일 긴 변 (px). */
+    private static final int THUMB_PX = 160;
+    /** 경로별 썸네일 기억 (실패는 null 로 기억해 다시 풀지 않는다). */
+    private static final Map<String, Bitmap> THUMBS = new HashMap<>();
+
+    private static final int KIND_FOLDER = 0;
+    private static final int KIND_APK = 1;
+    private static final int KIND_ZIP = 2;
+    private static final int KIND_PDF = 3;
+    private static final int KIND_DOC = 4;
+    private static final int KIND_TEXT = 5;
+    private static final int KIND_IMAGE = 6;
+    private static final int KIND_AUDIO = 7;
+    private static final int KIND_VIDEO = 8;
+    private static final int KIND_OTHER = 9;
+
+    private final Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private String name = "";
+    private String path = "";
+    private String kindName = "";
+    private String sizeText = "";
+    private String permText = "";
+    private long mtime;
+    private int kind = KIND_OTHER;
+    private Bitmap thumb;
+
+    FileInfoView(Context c) {
+        super(c);
+        pText.setTypeface(Dos.mono());
+        pText.setTextSize(Dos.sp(c, 10.5f));
+        pLine.setStyle(Paint.Style.STROKE);
+        pLine.setStrokeWidth(Math.max(1f, Dos.dp(c, 1f)));
+        pFill.setStyle(Paint.Style.FILL);
+        setBackgroundColor(Dos.BG);
+    }
+
+    /** 커서가 가리키는 항목을 창에 채운다. r 이 null 이면 빈 상자를 그린다. */
+    void setFile(Panel.Row r, String panelPath) {
+        if (r == null) {
+            name = "(항목 없음)";
+            path = panelPath == null ? "" : panelPath;
+            kindName = "";
+            sizeText = "";
+            permText = "";
+            mtime = 0;
+            kind = KIND_OTHER;
+            thumb = null;
+            invalidate();
+            return;
+        }
+        name = r.display();
+        path = r.fullPath != null ? r.fullPath : Panel.join(panelPath, r.name);
+        mtime = r.mtime;
+        thumb = null;
+        if (r.parent) {
+            kind = KIND_FOLDER;
+            kindName = "상위 폴더";
+            sizeText = "<UP>";
+            permText = "";
+        } else if (r.isDir) {
+            kind = KIND_FOLDER;
+            kindName = "폴더 (DIR)";
+            sizeText = "<DIR>";
+            permText = perms(path, true);
+        } else {
+            kind = kindOf(r.ext);
+            kindName = kindLabel(kind, r.ext);
+            sizeText = Dos.size(r.size) + " (" + String.format(Locale.KOREA, "%,d", r.size) + " 바이트)";
+            permText = perms(path, false);
+            if (kind == KIND_IMAGE && r.size > 0 && r.size <= THUMB_MAX_BYTES) {
+                thumb = thumb(path);
+            }
+        }
+        invalidate();
+    }
+
+    // ────────────────────────────────────── 종류
+
+    private static int kindOf(String ext) {
+        String e = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
+        if (e.equals("apk") || e.equals("aab") || e.equals("xapk")) return KIND_APK;
+        if (e.equals("zip") || e.equals("tar") || e.equals("gz") || e.equals("7z") || e.equals("rar")) {
+            return KIND_ZIP;
+        }
+        if (e.equals("pdf")) return KIND_PDF;
+        if (e.equals("hwp") || e.equals("hwpx") || e.equals("doc") || e.equals("docx")
+                || e.equals("xls") || e.equals("xlsx") || e.equals("ppt") || e.equals("pptx")
+                || e.equals("odt")) {
+            return KIND_DOC;
+        }
+        if (e.equals("txt") || e.equals("md") || e.equals("log") || e.equals("csv")
+                || e.equals("json") || e.equals("xml") || e.equals("ini") || e.equals("sh")) {
+            return KIND_TEXT;
+        }
+        if (e.equals("jpg") || e.equals("jpeg") || e.equals("png") || e.equals("gif")
+                || e.equals("webp") || e.equals("bmp") || e.equals("heic") || e.equals("heif")) {
+            return KIND_IMAGE;
+        }
+        if (e.equals("mp3") || e.equals("flac") || e.equals("m4a") || e.equals("wav")
+                || e.equals("ogg") || e.equals("opus") || e.equals("aac")) {
+            return KIND_AUDIO;
+        }
+        if (e.equals("mp4") || e.equals("mkv") || e.equals("avi") || e.equals("mov")
+                || e.equals("webm") || e.equals("3gp") || e.equals("m4v")) {
+            return KIND_VIDEO;
+        }
+        return KIND_OTHER;
+    }
+
+    private static String kindLabel(int kind, String ext) {
+        String e = ext == null ? "" : ext.toUpperCase(Locale.ROOT);
+        switch (kind) {
+            case KIND_APK:
+                return "안드로이드 앱 (APK)";
+            case KIND_ZIP:
+                return "압축 파일 (" + (e.isEmpty() ? "ZIP" : e) + ")";
+            case KIND_PDF:
+                return "PDF 문서";
+            case KIND_DOC:
+                return "문서 (" + (e.isEmpty() ? "DOC" : e) + ")";
+            case KIND_TEXT:
+                return "텍스트 (" + (e.isEmpty() ? "TXT" : e) + ")";
+            case KIND_IMAGE:
+                return "그림 (" + (e.isEmpty() ? "IMG" : e) + ")";
+            case KIND_AUDIO:
+                return "음악 (" + (e.isEmpty() ? "AUDIO" : e) + ")";
+            case KIND_VIDEO:
+                return "영상 (" + (e.isEmpty() ? "VIDEO" : e) + ")";
+            default:
+                return e.isEmpty() ? "파일" : "파일 (" + e + ")";
+        }
+    }
+
+    /** 읽기/쓰기 권한 표시 — 폴더는 d 를 앞에 붙인다. */
+    private static String perms(String path, boolean dir) {
+        File f = new File(path);
+        StringBuilder b = new StringBuilder();
+        b.append(dir ? 'd' : '-');
+        try {
+            b.append(f.canRead() ? 'r' : '-');
+            b.append(f.canWrite() ? 'w' : '-');
+            b.append(f.canExecute() ? 'x' : '-');
+        } catch (RuntimeException e) {
+            b.append("---");
+        }
+        return b.toString();
+    }
+
+    /** 그림 파일 썸네일 — 크게 줄여서 읽는다(실패하면 null). */
+    private static Bitmap thumb(String path) {
+        if (THUMBS.containsKey(path)) return THUMBS.get(path);
+        Bitmap bm = null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, bounds);
+            int sample = 1;
+            while (bounds.outWidth / sample > THUMB_PX || bounds.outHeight / sample > THUMB_PX) {
+                sample *= 2;
+            }
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inSampleSize = sample;
+            bm = BitmapFactory.decodeFile(path, o);
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+            bm = null;
+        }
+        if (THUMBS.size() > 24) THUMBS.clear();
+        THUMBS.put(path, bm);
+        return bm;
+    }
+
+    // ────────────────────────────────────── 그리기
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int w = getWidth();
+        int h = getHeight();
+        int pad = Dos.dp(getContext(), 4);
+        if (w <= pad * 2 || h <= pad * 2) return;
+
+        // 테두리
+        pLine.setColor(Dos.CYAN);
+        float half = pLine.getStrokeWidth() / 2f;
+        c.drawRect(half, half, w - half, h - half, pLine);
+
+        // 아이콘 칸 — 정사각형
+        int box = Math.min(h - pad * 2, Dos.dp(getContext(), 76));
+        int ix = pad + Dos.dp(getContext(), 2);
+        int iy = (h - box) / 2;
+        drawIcon(c, ix, iy, box);
+
+        // 글자 — 이름 / 경로 / 종류·크기 / 수정·권한
+        float x = ix + box + Dos.dp(getContext(), 8);
+        float maxW = w - x - pad - Dos.dp(getContext(), 2);
+        float lineH = (h - pad * 2) / 4f;
+        float baseline = iy + (lineH - (pText.descent() + pText.ascent())) / 2f;
+
+        pText.setTextSize(Dos.sp(getContext(), 11.5f));
+        pText.setColor(Dos.YELLOW);
+        pText.setTextAlign(Paint.Align.LEFT);
+        c.drawText(fit(name, maxW), x, baseline, pText);
+
+        pText.setTextSize(Dos.sp(getContext(), 10f));
+        pText.setColor(Dos.PALE);
+        c.drawText(fit(path, maxW), x, baseline + lineH, pText);
+
+        pText.setColor(Dos.WHITE);
+        String kindLine = kindName.isEmpty() ? "" : kindName;
+        if (!sizeText.isEmpty()) kindLine = kindLine + "  ·  " + sizeText;
+        c.drawText(fit(kindLine, maxW), x, baseline + lineH * 2, pText);
+
+        StringBuilder meta = new StringBuilder();
+        if (mtime > 0) meta.append("수정 ").append(Dos.date(mtime));
+        if (!permText.isEmpty()) {
+            if (meta.length() > 0) meta.append("   ");
+            meta.append("권한 ").append(permText);
+        }
+        pText.setColor(Dos.PALE);
+        c.drawText(fit(meta.toString(), maxW), x, baseline + lineH * 3, pText);
+    }
+
+    private String fit(String s, float maxW) {
+        if (s == null) return "";
+        if (pText.measureText(s) <= maxW) return s;
+        int n = s.length();
+        while (n > 1) {
+            String t = s.substring(0, n) + "\u2026";
+            if (pText.measureText(t) <= maxW) return t;
+            n--;
+        }
+        return "\u2026";
+    }
+
+    /** 아이콘 그리기 — 도스 선 느낌으로 종류별 모양. */
+    private void drawIcon(Canvas c, int x, int y, int box) {
+        float s = box / 16f;                 // 16칸 격자
+        if (thumb != null && !thumb.isRecycled()) {
+            // 실제 썸네일 — 상자 안에 비율 유지
+            float bw = thumb.getWidth();
+            float bh = thumb.getHeight();
+            float k = Math.min((box - 2 * s) / bw, (box - 2 * s) / bh);
+            float dw = bw * k;
+            float dh = bh * k;
+            float dx = x + (box - dw) / 2f;
+            float dy = y + (box - dh) / 2f;
+            pLine.setColor(Dos.CYAN);
+            c.drawRect(x + s * 0.2f, y + s * 0.2f, x + box - s * 0.2f, y + box - s * 0.2f, pLine);
+            c.drawBitmap(thumb, null, new RectF(dx, dy, dx + dw, dy + dh), null);
+            return;
+        }
+
+        pLine.setColor(Dos.YELLOW);
+        pFill.setColor(Dos.BG);
+        float l = x + s * 1.0f, t = y + s * 0.6f, r = x + box - s * 0.8f, b = y + box - s * 0.6f;
+
+        switch (kind) {
+            case KIND_FOLDER: {
+                // 폴더 — 위쪽 탭이 있는 사각형
+                c.drawRect(l, t + s * 2.2f, r, b, pFill);
+                c.drawRect(l, t + s * 2.2f, r, b, pLine);
+                c.drawRect(l + s * 0.6f, t + s * 0.9f, l + s * 5.6f, t + s * 2.4f, pLine);
+                pLine.setColor(Dos.CYAN);
+                c.drawLine(l, t + s * 4.6f, r, t + s * 4.6f, pLine);
+                break;
+            }
+            case KIND_APK: {
+                // 앱 — 상자 + 안테나
+                c.drawRect(l + s, t + s * 2f, r - s, b, pFill);
+                c.drawRect(l + s, t + s * 2f, r - s, b, pLine);
+                c.drawCircle(x + box / 2f, t + s * 1.2f, s * 1.1f, pLine);
+                pLine.setColor(Dos.CYAN);
+                c.drawLine(x + box / 2f - s * 2.2f, t + s * 5.4f, x + box / 2f + s * 2.2f, t + s * 5.4f, pLine);
+                c.drawLine(x + box / 2f - s * 2.2f, t + s * 7.4f, x + box / 2f + s * 2.2f, t + s * 7.4f, pLine);
+                label(c, "APK", x, y, box, s);
+                break;
+            }
+            case KIND_ZIP: {
+                c.drawRect(l + s, t + s, r - s, b, pFill);
+                c.drawRect(l + s, t + s, r - s, b, pLine);
+                // 지퍼
+                for (int i = 0; i < 5; i++) {
+                    float yy = t + s * 2.2f + i * s * 1.5f;
+                    c.drawRect(x + box / 2f - s * 0.9f, yy, x + box / 2f + s * 0.9f, yy + s * 0.8f, pLine);
+                }
+                label(c, "ZIP", x, y, box, s);
+                break;
+            }
+            case KIND_PDF:
+            case KIND_DOC:
+            case KIND_TEXT:
+            case KIND_OTHER: {
+                // 종이 — 오른쪽 위 모서리를 접은 문서
+                float fold = s * 3f;
+                android.graphics.Path p = new android.graphics.Path();
+                p.moveTo(l + s, t + s);
+                p.lineTo(r - s - fold, t + s);
+                p.lineTo(r - s, t + s + fold);
+                p.lineTo(r - s, b);
+                p.lineTo(l + s, b);
+                p.close();
+                c.drawPath(p, pFill);
+                c.drawPath(p, pLine);
+                c.drawLine(r - s - fold, t + s, r - s - fold, t + s + fold, pLine);
+                c.drawLine(r - s - fold, t + s + fold, r - s, t + s + fold, pLine);
+                if (kind == KIND_TEXT || kind == KIND_OTHER) {
+                    pLine.setColor(Dos.CYAN);
+                    for (int i = 0; i < 4; i++) {
+                        float yy = t + s * 5.4f + i * s * 1.9f;
+                        c.drawLine(l + s * 2.2f, yy, r - s * 2.4f, yy, pLine);
+                    }
+                } else {
+                    label(c, kind == KIND_PDF ? "PDF" : (kind == KIND_DOC ? "DOC" : ""), x, y, box, s);
+                }
+                break;
+            }
+            case KIND_IMAGE: {
+                c.drawRect(l + s, t + s, r - s, b, pFill);
+                c.drawRect(l + s, t + s, r - s, b, pLine);
+                pLine.setColor(Dos.CYAN);
+                c.drawCircle(l + s * 4.4f, t + s * 4.4f, s * 1.2f, pLine);
+                android.graphics.Path p = new android.graphics.Path();
+                p.moveTo(l + s * 1.4f, b - s * 1.4f);
+                p.lineTo(l + s * 5.4f, t + s * 7.6f);
+                p.lineTo(l + s * 8.4f, b - s * 1.4f);
+                p.moveTo(l + s * 6.4f, b - s * 1.4f);
+                p.lineTo(l + s * 9.6f, t + s * 6.2f);
+                p.lineTo(r - s * 1.4f, b - s * 1.4f);
+                c.drawPath(p, pLine);
+                break;
+            }
+            case KIND_AUDIO: {
+                // 음표
+                pLine.setColor(Dos.YELLOW);
+                c.drawCircle(x + box * 0.36f, y + box * 0.70f, s * 2.0f, pLine);
+                c.drawCircle(x + box * 0.66f, y + box * 0.62f, s * 2.0f, pLine);
+                c.drawLine(x + box * 0.48f, y + box * 0.68f, x + box * 0.48f, y + box * 0.26f, pLine);
+                c.drawLine(x + box * 0.78f, y + box * 0.60f, x + box * 0.78f, y + box * 0.20f, pLine);
+                c.drawLine(x + box * 0.48f, y + box * 0.26f, x + box * 0.78f, y + box * 0.20f, pLine);
+                break;
+            }
+            case KIND_VIDEO: {
+                c.drawRect(l + s, t + s, r - s, b, pFill);
+                c.drawRect(l + s, t + s, r - s, b, pLine);
+                pLine.setColor(Dos.CYAN);
+                android.graphics.Path p = new android.graphics.Path();
+                p.moveTo(x + box * 0.40f, y + box * 0.30f);
+                p.lineTo(x + box * 0.40f, y + box * 0.70f);
+                p.lineTo(x + box * 0.70f, y + box * 0.50f);
+                p.close();
+                c.drawPath(p, pLine);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /** 아이콘 아래(또는 위)에 붙는 짧은 글자 — APK / ZIP / PDF / DOC. */
+    private void label(Canvas c, String s, int x, int y, int box, float grid) {
+        if (s.isEmpty()) return;
+        pText.setTextSize(Dos.sp(getContext(), 8.5f));
+        pText.setColor(Dos.YELLOW);
+        pText.setTextAlign(Paint.Align.CENTER);
+        c.drawText(s, x + box / 2f, y + box - grid * 1.6f, pText);
+        pText.setTextAlign(Paint.Align.LEFT);
+    }
+}
