@@ -1,6 +1,7 @@
 package com.hsh.mdir;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -31,18 +32,20 @@ import java.util.ArrayList;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.4 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.5 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
  *
  * 조작 흐름(도스 그대로):
- *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / F3 보기
+ *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / 파일은 그 형식을 여는
+ *   안드로이드 앱으로 열기(.apk 는 설치기), F3 = 늘 내장 보기
  *   Space = 선택(여러 개 찍기) 후 커서 아래로
  *   F5/F6 = 선택한 것(없으면 커서 항목)을 반대편 패널 폴더로 복사/이동
  *
- * v1.0.2 에서 더한 것:
- *   · [최근 파일]  — 사용자 폴더를 순수 Rust 로 훑어 최근에 고친 파일 60개
- *   · [파랑/블랙]  — 코발트 블루 ↔ OLED 리얼 블랙 테마
- *   · 2줄 도킹 베이지 기계식 키보드 (켜고 끄기)
- *   · 폴드8 반접힘 노트북 모드 — 위 절반 2패널 + 아래 절반 6행 풀 키보드
+ * v1.0.5 에서 더한 것:
+ *   · `.apk` 를 누르면 안드로이드 패키지 설치기 — content:// URI + REQUEST_INSTALL_PACKAGES,
+ *     '출처를 알 수 없는 앱 설치' 가 꺼져 있으면 설정 화면으로 안내하고 돌아오면 설치를 이어 간다.
+ *   · 그 밖의 파일(.pdf·.hwp·사진·동영상·소리 …)은 확장자에 맞는 MIME 으로 다른 앱에서 열고,
+ *     그 형식을 다루는 앱이 없으면 내장 보기(ViewerActivity)로 조용히 돌아온다.
+ *   · F3 보기는 예전 그대로 — 늘 내장 줄·헥사·이미지 보기.
  *
  * v1.0.4 에서 바뀐 것:
  *   · 상단 툴바 — 늘 보이는 줄은 둘: [내장 다운로드 사진 문서 최근 파일] …… [∨] 와
@@ -65,6 +68,12 @@ import java.util.concurrent.Callable;
  *     상단 [키보드 ON/OFF] 로 사용자가 직접 끌 수 있다(끈 상태는 저장된다).
  *   · 키 배치를 오른손 엄지 기준으로 — `..`·Space·Enter·PgUp/PgDn·방향키(▲◀▼▶)를
  *     모두 오른쪽 네 칸에 모았다(KeyDock 의 9×2 배치).
+ *
+ * v1.0.2 에서 더한 것:
+ *   · [최근 파일]  — 사용자 폴더를 순수 Rust 로 훑어 최근에 고친 파일 60개
+ *   · [파랑/블랙]  — 코발트 블루 ↔ OLED 리얼 블랙 테마
+ *   · 2줄 도킹 베이지 기계식 키보드 (켜고 끄기)
+ *   · 폴드8 반접힘 노트북 모드 — 위 절반 2패널 + 아래 절반 6행 풀 키보드
  */
 public class MainActivity extends Activity implements DirPanelView.Listener {
 
@@ -85,7 +94,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.4";
+    static final String VERSION_NAME = "v1.0.5";
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
     static final int BAR_ROW_DP = 38;
     /** 줄 안쪽 위·아래 여백 (dp) — 줄끼리 버튼이 붙지 않게. */
@@ -115,6 +124,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private boolean barOpen = false;
     /** [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜를 패널 아래에 보여 준다. */
     private boolean showInfo = false;
+    /** v1.0.5 — '출처를 알 수 없는 앱 설치' 설정에서 돌아오면 이어서 설치할 .apk 경로. */
+    private String pendingInstall;
+    /** 그 설정 화면을 열어 두고 돌아오기를 기다리는 중인가. */
+    private boolean awaitingInstallReturn;
     private int lastPermState = -1;
 
     // ── v1.0.2 상태
@@ -163,7 +176,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         loadPanel(0);
         loadPanel(1);
-        setMsg("MDIR " + VERSION_NAME + " — 탭=커서, 한 번 더 탭=진입, Space=선택, F5/F6=반대편으로");
+        setMsg("MDIR " + VERSION_NAME + " — 탭=커서, 한 번 더 탭=앱으로 열기, F3=내장 보기, Space=선택, F5/F6=반대편으로");
     }
 
     @Override
@@ -177,6 +190,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         lastPermState = state;
         registerHinge();
+        retryPendingInstall();
     }
 
     @Override
@@ -1326,7 +1340,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             if (r.isDir) {
                 navigate(i, r.fullPath);
             } else {
-                viewFile(r.fullPath);
+                openFile(r.fullPath);
             }
             return;
         }
@@ -1348,7 +1362,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         } else if (r.isDir) {
             navigate(i, r.fullPath);
         } else {
-            viewFile(r.fullPath);
+            openFile(r.fullPath);
         }
     }
 
@@ -1357,17 +1371,141 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return i < 0 ? path : path.substring(i + 1);
     }
 
+    /**
+     * F3 보기 — 늘 내장 보기(줄 번호·헥사 덤프·이미지). .zip 은 목록 창.
+     * v1.0.5 부터 목록에서 누를 때(openFile)와 F3 가 갈라진다 — F3 는 예전 그대로 내장 보기다.
+     */
     private void viewFile(String path) {
-        String ext = "";
-        int dot = path.lastIndexOf('.');
-        if (dot >= 0 && dot > path.lastIndexOf('/')) ext = path.substring(dot + 1).toLowerCase();
-        if (ext.equals("zip")) {
+        if (OpenRule.kindOf(path) == OpenRule.OPEN_ZIP) {
             zipDialog(path);
             return;
         }
         Intent it = new Intent(this, ViewerActivity.class);
         it.putExtra("path", path);
         startActivity(it);
+    }
+
+    /**
+     * 목록에서 파일을 열 때(한 번 더 탭·Enter) — 그 형식을 다루는 안드로이드 앱으로 넘긴다.
+     * .apk → 패키지 설치기, .zip → 내장 ZIP 창, 나머지 → ACTION_VIEW + content:// URI.
+     */
+    private void openFile(String path) {
+        switch (OpenRule.kindOf(path)) {
+            case OpenRule.OPEN_ZIP:
+                zipDialog(path);
+                return;
+            case OpenRule.OPEN_INSTALL:
+                installApk(path);
+                return;
+            default:
+                openWithApp(path);
+        }
+    }
+
+    /** 다른 앱의 ACTION_VIEW 로 연다. 그 형식을 다루는 앱이 없으면 내장 보기로 돌아온다. */
+    private void openWithApp(String path) {
+        File f = new File(path);
+        if (!f.exists() || f.isDirectory()) {
+            setMsg("파일이 없습니다: " + path);
+            return;
+        }
+        if (!OpenRule.underAllowedRoot(path)) {
+            setMsg("앱에 넘길 수 없는 위치입니다 — 내장 보기(F3)로 엽니다");
+            viewFile(path);
+            return;
+        }
+        try {
+            startActivity(FileOpen.viewIntent(path));
+            setMsg("앱으로 여는 중 — " + OpenRule.mimeOf(path) + "  (F3 = 내장 보기)");
+        } catch (ActivityNotFoundException e) {
+            setMsg("이 형식(" + OpenRule.mimeOf(path) + ")을 여는 앱이 없습니다 — 내장 보기로 엽니다");
+            viewFile(path);
+        } catch (RuntimeException e) {
+            setMsg("앱으로 열지 못해 내장 보기로 엽니다"
+                    + (e.getMessage() == null ? "" : " (" + e.getMessage() + ")"));
+            viewFile(path);
+        }
+    }
+
+    // ────────────────────────────────────────────── APK 설치 (v1.0.5)
+
+    /** .apk — '출처를 알 수 없는 앱 설치' 를 확인하고 안드로이드 패키지 설치기로 넘긴다. */
+    private void installApk(final String path) {
+        File f = new File(path);
+        if (!f.exists() || f.isDirectory()) {
+            setMsg("파일이 없습니다: " + path);
+            return;
+        }
+        if (!OpenRule.underAllowedRoot(path)) {
+            setMsg("앱에 넘길 수 없는 위치입니다 — F3 보기로 엽니다");
+            viewFile(path);
+            return;
+        }
+        if (!FileOpen.unknownSourcesAllowed(this)) {
+            pendingInstall = path;
+            setMsg("APK 설치 — 설정에서 '출처를 알 수 없는 앱 설치'를 켜 주세요");
+            dialog = DosDialog.show(this, stage, "APK 설치 — 먼저 허용",
+                    new String[]{
+                            "이 기기에서는 MDIR 에게 '출처를 알 수 없는 앱 설치'를 허용해야 합니다.",
+                            "설정에서 MDIR 스위치를 켜고 뒤로 오면 설치를 바로 이어 갑니다.",
+                            "설치 파일: " + FileOpen.nameOf(path),
+                            "용량: " + Dos.size(f.length()),
+                    },
+                    null, new String[]{"설정 열기", "취소"}, new DosDialog.OnResult() {
+                        @Override
+                        public void onChoose(int index, String input) {
+                            dialog = null;
+                            hangul.reset();
+                            if (index != 0) {
+                                pendingInstall = null;
+                                awaitingInstallReturn = false;
+                                setMsg("설치를 취소했습니다");
+                                return;
+                            }
+                            awaitingInstallReturn = FileOpen.openUnknownSourcesSettings(
+                                    MainActivity.this);
+                            if (!awaitingInstallReturn) {
+                                pendingInstall = null;
+                                setMsg("설정 화면을 열 수 없습니다 — 설정 > 앱 > MDIR > 출처를 알 수 없는 앱 설치");
+                            }
+                        }
+                    });
+            return;
+        }
+        startInstall(path);
+    }
+
+    /** 패키지 설치기(ACTION_VIEW + application/vnd.android.package-archive)로 넘긴다. */
+    private void startInstall(String path) {
+        if (!new File(path).isFile()) {
+            setMsg("설치 파일이 없습니다: " + path);
+            return;
+        }
+        try {
+            startActivity(FileOpen.installIntent(path));
+            setMsg("패키지 설치기로 넘겼습니다 — " + FileOpen.nameOf(path));
+        } catch (ActivityNotFoundException e) {
+            setMsg("패키지 설치기를 찾지 못했습니다 — F3 보기로 파일을 확인하세요");
+        } catch (RuntimeException e) {
+            setMsg("설치기를 열지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 설정에서 돌아왔을 때 — 허용이 켜졌으면 멈춰 둔 설치를 이어 간다.
+     * 아직 꺼져 있으면 그 자리에서 멈춘다(나중에 다른 일로 허용해도 옛 설치가 갑자기 뜨지 않게).
+     */
+    private void retryPendingInstall() {
+        if (pendingInstall == null || !awaitingInstallReturn) return;
+        awaitingInstallReturn = false;
+        if (!FileOpen.unknownSourcesAllowed(this)) {
+            pendingInstall = null;
+            setMsg("'출처를 알 수 없는 앱 설치'가 꺼져 있어 설치를 멈췄습니다 — 다시 누르면 안내합니다");
+            return;
+        }
+        String p = pendingInstall;
+        pendingInstall = null;
+        startInstall(p);
     }
 
     // ────────────────────────────────────────────── [최근 파일]
@@ -1612,7 +1750,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     }
 
     private void help() {
-        setMsg("키: ▲▼ 커서 · PgUp/PgDn 페이지 · Tab 패널 · Space 선택 · Enter 열기 · F2 이름 · F3 보기 · F5 복사 · F6 이동 · F7 새폴더 · F8 삭제 · F9 찾기 · ZIP · F10 정렬 · 최근파일 · 위의 [가-][가+] 글자 · [자세히][간단] 보기");
+        setMsg("키: ▲▼ 커서 · PgUp/PgDn 페이지 · Tab 패널 · Space 선택 · Enter 열기(형식에 맞는 앱, .apk 는 설치) · F2 이름 · F3 보기(내장) · F5 복사 · F6 이동 · F7 새폴더 · F8 삭제 · F9 찾기 · ZIP · F10 정렬 · 최근파일 · 위의 [가-][가+] 글자 · [자세히][간단] 보기");
     }
 
     // ────────────────────────────────────────────── F5 / F6

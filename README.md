@@ -1,12 +1,64 @@
-# MDIR v1.0.4 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
+# MDIR v1.0.5 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
 
 코발트 블루 바탕에 시안 경로·노란 선택, 모노스페이스 1dp 직선 박스 — 도스 시절
 MDIR III 의 2패널 화면과 조작 감각을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-- 패키지: `com.hsh.mdir` · versionCode **5** · versionName **`1.0.4`**
+- 패키지: `com.hsh.mdir` · versionCode **6** · versionName **`1.0.5`**
 - minSdk 30 (Android 11) / targetSdk 34
 - ABI: **arm64-v8a 단독** · `extractNativeLibs="true"`
-- APK: **약 277 KB** (Rust 엔진 394 KB → 압축 205 KB, dex 97 KB)
+- APK: **약 289 KB** (Rust 엔진 394 KB → 압축 205 KB, dex 121 KB)
+
+## v1.0.5 에서 바뀐 것 — 파일을 안드로이드 앱으로 넘긴다
+
+### 1. `.apk` 를 누르면 안드로이드 패키지 설치기
+파일 목록에서 `.apk` 를 한 번 더 탭하거나 `Enter` 로 열면, 내장 헥사 뷰어가 아니라
+**안드로이드 패키지 설치기**가 뜹니다.
+
+- `AndroidManifest` 에 `REQUEST_INSTALL_PACKAGES` 를 더했습니다.
+- 설치기에는 `content://com.hsh.mdir.files/p/<경로>` URI 와
+  `FLAG_GRANT_READ_URI_PERMISSION` 을 넘깁니다(Android 7+ 는 `file://` 를 넘길 수 없습니다).
+  일부 기기의 설치기는 `ClipData` 에 실린 URI 로만 권한을 받아 가므로 함께 넣었습니다.
+- **'출처를 알 수 없는 앱 설치'가 꺼져 있으면** 도스 창으로 먼저 안내합니다 —
+  `설정 열기` 를 누르면 `Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES` 가 열리고,
+  MDIR 스위치를 켜고 뒤로 오면 **멈춰 둔 설치를 자동으로 이어 갑니다**.
+
+```
+┌ APK 설치 — 먼저 허용 ──────────────────────────┐
+│ 이 기기에서는 MDIR 에게 '출처를 알 수 없는 앱  │
+│ 설치'를 허용해야 합니다.                       │
+│ 설정에서 MDIR 스위치를 켜고 뒤로 오면 설치를   │
+│ 바로 이어 갑니다.                              │
+│ 설치 파일: MDIR_v1.0.5.apk                     │
+│ 용량: 289K                                     │
+│            [설정 열기]        [취소]           │
+└────────────────────────────────────────────────┘
+```
+
+### 2. 그 밖의 파일은 그 형식을 다루는 앱으로 (없으면 내장 보기)
+`.pdf` `.hwp` `.hwpx` `.docx` `.xlsx` 그림·영상·소리·글·글꼴·압축 … 은 확장자에 맞는
+**MIME 으로 `Intent.ACTION_VIEW`** 를 띄워 폰에 이미 있는 앱에서 엽니다.
+`content://` URI 에 읽기 권한만 붙여 넘기므로 원본을 고쳐 쓰지 못합니다.
+
+- 그 형식을 여는 앱이 없으면 `ActivityNotFoundException` 을 받아
+  **조용히 내장 보기(ViewerActivity)** 로 돌아옵니다 — 상태줄에
+  `이 형식(application/x-hwp)을 여는 앱이 없습니다 — 내장 보기로 엽니다` 라고 남깁니다.
+- **F3 보기는 예전 그대로** — 늘 내장 줄 번호 보기·헥사 덤프·이미지. `.zip` 은 양쪽 다 ZIP 목록 창.
+
+| 누른 것 | 하는 일 |
+| --- | --- |
+| 한 번 더 탭 · `Enter` · 도킹키 `Enter` | 형식에 맞는 앱으로 열기 (`.apk` 는 설치기, `.zip` 은 ZIP 창) |
+| `F3 보기` · `F3` 키 | 늘 내장 보기 (줄 번호 · 헥사 · 이미지) |
+
+### 3. 최소 ContentProvider + 규칙을 순수 자바로 분리
+AndroidX 를 쓰지 않으므로 `FileProvider` 대신 **직접 만든 `MdirProvider`**(`ContentProvider`)를 씁니다.
+
+- `exported="false"` + `grantUriPermissions="true"` — 우리가 권한을 붙여 준 앱만, 그 URI 하나만.
+  쓰기(`insert`·`update`·`delete`)는 모두 막았고 `openFile` 은 늘 `MODE_READ_ONLY` 입니다.
+- URI 는 `/p/<경로>` 조각마다 **퍼센트 인코딩**(UTF-8) — 한글·공백·`%`·`#`·`?` 이름도 그대로 왕복합니다.
+  마지막 조각이 파일 이름이라 받는 앱이 이름을 제대로 보여 줍니다.
+- `OpenRule.java`(안드로이드 의존 없음)가 **확장자→종류·MIME, URI 변환, 넘겨도 되는 위치**를 정하고
+  `tools/unittest` 의 `OpenRuleTest` 가 109개 항목을 검사합니다
+  (`.apk`/`.zip`/일반 파일 라우팅, `..`·`%2F`·`%2E%2E` 로 빠져나가기 차단, `/data/data/com.other` 거부 등).
 
 ## v1.0.4 에서 바뀐 것
 
@@ -161,7 +213,8 @@ ZIP / Z~M / . / Space / ▲ / Home
 ### MDIR 방식 커서 이동
 - 각 패널에 **반전 커서 막대**(청록 배경)가 있고, `▲ ▼` 는 커서를 한 줄씩 옮깁니다.
 - **탭 한 번** = 그 줄로 커서 이동, **커서가 이미 있는 줄을 한 번 더 탭**(또는 `Enter`)
-  = 폴더 진입 / 파일은 F3 보기. `..` 을 열면 상위 폴더로.
+  = 폴더 진입 / 파일은 **그 형식을 여는 앱으로 열기**(v1.0.5, `.apk` 는 설치기). `..` 을 열면 상위 폴더로.
+- `F3 보기` 는 늘 내장 보기 — 앱으로 열리지 않는 파일이나 내용을 직접 볼 때.
 - `Space` = 지금 줄을 선택(노란 글씨 + `*`)하고 커서를 아래로. 여러 개 찍어 두고 F5/F6.
 
 ### 기능키
@@ -207,10 +260,13 @@ mdir-android/
 │       ├── FullKeyboard        6행 풀 키보드 (v1.0.2)
 │       ├── Hangul              두벌식 한글 조합기 (v1.0.2, Android 의존 없음)
 │       ├── MdirCore            JNI 다리
+│       ├── OpenRule            확장자→종류·MIME·content URI 규칙 (Android 의존 없음, v1.0.5)
+│       ├── FileOpen            다른 앱·설치기로 넘기는 Intent (v1.0.5)
+│       ├── MdirProvider        content://com.hsh.mdir.files — 읽기 전용 파일 하나 (v1.0.5)
 │       └── ViewerActivity      F3 보기
 ├── tools/                  아이콘·미리보기·APK 묶기·JNI/단위 시험
 ├── build.sh                aapt2 → javac → d8 → zipalign → apksigner
-└── dist/mdir-1.0.4.apk
+└── dist/mdir-1.0.5.apk
 ```
 
 ### 엔진 API (JNI 로 노출되는 것)
@@ -225,7 +281,7 @@ mdir-android/
 필요한 것: Rust(arm64 target), Android SDK build-tools 34, platform android-34, NDK clang 래퍼, JDK 17.
 
 ```sh
-sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.4.apk
+sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.5.apk
 sh build.sh --no-rust    # 앱만 다시 빌드
 ```
 
@@ -252,7 +308,7 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 
 ```sh
 cd rust && cargo test -p mdir-core   # 엔진 28개
-sh tools/unittest/run.sh             # 패널 37개 + 한글 조합기 24개 (JVM)
+sh tools/unittest/run.sh             # 패널 37 + 한글 24 + 툴바 68 + 열기 규칙 109 (JVM)
 sh tools/jnitest/run.sh              # JNI 경계 39개 (JVM + libmdir.so)
 ```
 
@@ -261,6 +317,8 @@ sh tools/jnitest/run.sh              # JNI 경계 39개 (JVM + libmdir.so)
 - `[최근 파일]`: 최신순 정렬, `Android/data`·`Android/obb`·숨김 폴더 제외, 개수 제한
 - 한글 조합: 겹모음(ㅘ)·겹받침(값)·받침 넘김(갑사)·홀로 선 자모·숫자/공백
 - ZIP: 한글 이름, 폴더 구조, CRC, zip-slip 차단, zlib 동적 허프만 회귀 시험
+- 앱으로 열기: `.apk`·`.zip`·일반 파일 라우팅, 확장자→MIME, content URI 왕복(한글·공백·`%`·`#`),
+  `..` 로 빠져나가는 URI 거부, 넘겨도 되는 위치 검사
 
 ## 알려진 한계
 
@@ -270,5 +328,9 @@ sh tools/jnitest/run.sh              # JNI 경계 39개 (JVM + libmdir.so)
 - 아주 큰 저장소에서는 `[최근 파일]` 이 40,000 항목에서 멈춥니다(상태줄에 표시).
 - ZIP64 미지원, 8MB 넘는 파일은 무압축 저장, 풀 때 수정 시각은 복원하지 않습니다.
 - 파일 이름이 UTF-8 이 아니면(아주 드묾) `` 로 표시되고, 그 이름으로는 조작이 실패할 수 있습니다.
-- 미리보기 이미지(`downloads/mdir-1.0.4-화면.png`, `tools/preview_104.py`)는 실제 화면 코드의 색·치수·글꼴을
+- 앱으로 열기는 폰에 그 형식을 다루는 앱이 있어야 합니다. 없으면 내장 보기로 떨어집니다
+  (`.hwp`/`.hwpx` 는 한컴오피스나 뷰어가 없으면 늘 내장 보기).
+- `.apk` 설치는 '출처를 알 수 없는 앱 설치'를 한 번 허용해야 하고, 설치 화면은 Play 프로텍트가
+  한 번 더 확인할 수 있습니다(정상 동작).
+- 미리보기 이미지(`downloads/mdir-1.0.5-preview.png`, `tools/preview_105.py`)는 실제 화면 코드의 색·치수·글꼴을
   그대로 옮겨 그린 목업입니다. 실기기 캡처가 아닙니다.
