@@ -32,13 +32,22 @@ import java.util.ArrayList;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.5 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.6 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
  *
  * 조작 흐름(도스 그대로):
  *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / 파일은 그 형식을 여는
  *   안드로이드 앱으로 열기(.apk 는 설치기), F3 = 늘 내장 보기
  *   Space = 선택(여러 개 찍기) 후 커서 아래로
  *   F5/F6 = 선택한 것(없으면 커서 항목)을 반대편 패널 폴더로 복사/이동
+ *
+ * v1.0.6 에서 바뀐 것 — 화면 폭에 맞춘 툴바와 오른쪽 [파일 정보] 패널:
+ *   · 상단 툴바가 화면 가로 폭에 맞춰 스스로 줄을 바꾼다(BarFlow = FlowRow). 폭이 넓으면
+ *     (펼친 폴드·가로) 1~2줄로 위쪽부터 채워 오른쪽이 비지 않고, 좁으면(접힘·세로) 2~3줄로
+ *     자연스럽게 내려간다. [∨] 는 첫 줄 오른쪽 끝에 그대로 고정.
+ *   · 폭이 충분하면(560dp 이상 — 펼친 폴드·가로) [파일 정보]가 목록 오른쪽 **세로 패널**로
+ *     옮겨 간다(아이콘·이름·경로·종류·크기·수정·권한). 패널 위 모서리의 [▶]/[◀] 단추로
+ *     접었다 펼 수 있고, 접으면 폭 26dp 손잡이만 남아 목록이 그만큼 넓어진다.
+ *     좁은 화면(접힘·세로)에서는 예전처럼 패널 아래 한 줄 상자다.
  *
  * v1.0.5 에서 더한 것:
  *   · `.apk` 를 누르면 안드로이드 패키지 설치기 — content:// URI + REQUEST_INSTALL_PACKAGES,
@@ -94,13 +103,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.5";
+    static final String VERSION_NAME = "v1.0.6";
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
     static final int BAR_ROW_DP = 38;
     /** 줄 안쪽 위·아래 여백 (dp) — 줄끼리 버튼이 붙지 않게. */
     static final int BAR_ROW_PAD = 2;
-    /** [파일 정보] 창 높이 (dp) — 패널 아래, 키보드 위. */
+    /** [파일 정보] 창 높이 (dp) — 좁은 화면의 패널 아래, 키보드 위. */
     static final int INFO_H_DP = 92;
+    /** 오른쪽 [파일 정보] 패널 위 접기/펴기 단추 줄 높이 (dp). */
+    static final int INFO_HEAD_DP = 22;
 
     private final Panel[] panels = new Panel[2];
     private final DirPanelView[] views = new DirPanelView[2];
@@ -122,8 +133,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private boolean simpleView = false;
     /** 상단 툴바를 [∨] 로 펼쳤는가 — 가운데 배치·환경 줄이 나온다. */
     private boolean barOpen = false;
-    /** [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜를 패널 아래에 보여 준다. */
+    /** [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜를 보여 준다(좁으면 아래, 넓으면 오른쪽). */
     private boolean showInfo = false;
+    /** 오른쪽 세로 [파일 정보] 패널을 펼쳐 두었는가 — 접으면 폭 26dp 손잡이만 남는다(v1.0.6). */
+    private boolean infoSideOpen = true;
     /** v1.0.5 — '출처를 알 수 없는 앱 설치' 설정에서 돌아오면 이어서 설치할 .apk 경로. */
     private String pendingInstall;
     /** 그 설정 화면을 열어 두고 돌아오기를 기다리는 중인가. */
@@ -219,6 +232,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         simpleView = p.getBoolean("simple", false);
         barOpen = p.getBoolean("baropen", false);
         showInfo = p.getBoolean("info", false);
+        infoSideOpen = p.getBoolean("infoside", true);
     }
 
     private void savePrefs() {
@@ -234,6 +248,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("simple", simpleView)
                 .putBoolean("baropen", barOpen)
                 .putBoolean("info", showInfo)
+                .putBoolean("infoside", infoSideOpen)
                 .apply();
     }
 
@@ -405,14 +420,25 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             }
             panelsBox.addView(v, plp);
         }
-        stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
-
-        // [파일 정보] — 패널 아래·키보드 위에 붙는 한 줄 정보 상자.
+        // [파일 정보] (v1.0.6) — 폭이 좁으면(접힘·세로) 패널 아래·키보드 위에 한 줄 상자,
+        //  폭이 충분하면(560dp 이상 — 펼친 폴드·가로) 목록 오른쪽 **세로 패널**로 옮긴다.
         //  꺼져 있으면 아무 자리도 차지하지 않으므로 1칸은 목록 100%, 2패널은 반씩 그대로다.
+        final boolean sideInfo = showInfo
+                && ToolBar.infoSideAllowed(getResources().getConfiguration().screenWidthDp);
         infoView = null;
-        if (showInfo) {
-            infoView = new FileInfoView(this);
-            col.addView(infoView, lp(-1, Dos.dp(this, INFO_H_DP), 0));
+        if (sideInfo) {
+            LinearLayout listRow = new LinearLayout(this);
+            listRow.setOrientation(LinearLayout.HORIZONTAL);
+            listRow.addView(panelsBox, new LinearLayout.LayoutParams(0, -1, 1f));
+            listRow.addView(buildInfoSide(), new LinearLayout.LayoutParams(
+                    Dos.dp(this, infoSideOpen ? ToolBar.INFO_SIDE_DP : ToolBar.INFO_RAIL_DP), -1, 0f));
+            stage.addView(listRow, new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
+            if (showInfo) {
+                infoView = new FileInfoView(this);
+                col.addView(infoView, lp(-1, Dos.dp(this, INFO_H_DP), 0));
+            }
         }
 
         if (laptop) {
@@ -532,45 +558,34 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return row;
     }
 
-    // ────────────────────────────────────────────── 상단 툴바 (v1.0.4)
+    // ────────────────────────────────────── 상단 툴바 (v1.0.6 — 폭에 맞춘 흐름)
 
     /**
-     * 상단 툴바 (v1.0.4).
+     * 상단 툴바 (v1.0.6) — 화면 가로 폭에 맞춰 스스로 줄을 바꾸는 흐름 상자.
      *
-     *   1줄  내장 다운로드 사진 문서 최근 파일            …… [∨]   ← 늘 보임
-     *   2줄  1칸 상·하 좌·우 테마 키보드 노트북                 ← [∨] 로만 펼침
-     *   3줄  가- 가+ 글자 N.N 자세히 간단                     ← 늘 보임
-     *   4줄  ! 모든 파일 접근 권한이 꺼져 있습니다 [권한 켜기]  ← 권한이 꺼졌을 때만
+     *   내장 다운로드 사진 문서 최근 파일 파일 정보  1칸 상·하 좌·우 테마 키보드 노트북  가- 가+ 글자 N.N 자세히 간단
      *
-     * 줄 높이는 38dp 로 고정하고 버튼은 12.5sp·여백 6dp·최소높이 34dp 라,
-     * 펼쳤을 때도 오른쪽 끝(노트북 OFF)이 잘리지 않고 줄끼리 붙지 않는다.
-     * 줄마다 가로로 밀어서 눌러 쓸 수 있다(HorizontalScrollView).
+     * 를 한 줄기로 놓고(BarFlow), 폭이 넓으면(펼친 폴드·가로) 1~2줄로 위쪽부터 채우고
+     * 좁으면(접힘·세로) 2~3줄로 내려간다. [∨] 는 첫 줄 오른쪽 끝에 고정한다.
+     * 줄 높이는 38dp 로 두고 버튼은 12.5sp·여백 6dp·최소높이 34dp 라, 줄끼리 붙지 않는다.
      */
     private View buildToolBar() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
 
-        // ── 1줄 — 저장소·폴더 이동(늘 보임) + 오른쪽 고정 [∨]
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(barRow(ToolBar.TOP), lp(0, -1, 1f));
-        top.addView(Dos.barArrow(this, ToolBar.toggleLabel(barOpen), new Runnable() {
+        BarFlow flow = new BarFlow(this);
+        flow.setRowHeightDp(BAR_ROW_DP);
+        flow.setPadding(0, Dos.dp(this, BAR_ROW_PAD), 0, Dos.dp(this, BAR_ROW_PAD));
+        for (String item : ToolBar.flowItems(barOpen)) {
+            View v = barItem(item);
+            if (v != null) flow.addItem(v);
+        }
+        flow.setTrailing(Dos.barArrow(this, ToolBar.toggleLabel(barOpen), new Runnable() {
             public void run() {
                 toggleBar();
             }
-        }), barLp());
-        box.addView(top, lp(-1, Dos.dp(this, BAR_ROW_DP), 0));
-
-        // ── 2줄 — [∨] 로만 펼치는 배치·환경 (1줄과 3줄 사이에 들어간다)
-        if (barOpen) {
-            for (String[] items : ToolBar.MORE) {
-                box.addView(barRow(items), lp(-1, Dos.dp(this, BAR_ROW_DP), 0));
-            }
-        }
-
-        // ── 3줄 — 보기 (늘 보임)
-        box.addView(barRow(ToolBar.BOTTOM), lp(-1, Dos.dp(this, BAR_ROW_DP), 0));
+        }));
+        box.addView(flow, lp(-1, -2, 0));
 
         // ── 권한 안내 — 꺼져 있을 때만, 겹치지 않는 한 줄로
         if (!hasAllFiles()) {
@@ -579,21 +594,72 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return box;
     }
 
-    /** 툴바 한 줄 — 넘치면 가로로 밀어 쓰도록 스크롤 상자에 담는다. */
-    private View barRow(String[] items) {
-        LinearLayout inner = new LinearLayout(this);
-        inner.setOrientation(LinearLayout.HORIZONTAL);
-        inner.setGravity(Gravity.CENTER_VERTICAL);
-        for (String item : items) {
-            View v = barItem(item);
-            if (v != null) inner.addView(v, barLp());
+    /**
+     * 오른쪽 세로 [파일 정보] 패널 (v1.0.6) — 펼친 폴드·가로 화면에서 목록 오른쪽에 붙는다.
+     *
+     *   ┌───── 정보 ▶┐   ← 위 모서리의 [▶]/[◀] 로 접고 편다 (접으면 폭 26dp 손잡이)
+     *   │ ┌───────┐  │
+     *   │ │ 아이콘 │  │
+     *   │ └───────┘  │
+     *   │ 이름       │
+     *   │ 경로       │
+     *   │ 종류·크기  │
+     *   │ 수정·권한  │
+     *   └───────────┘
+     */
+    private View buildInfoSide() {
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setPadding(Dos.dp(this, 3), 0, 0, 0);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        if (infoSideOpen) {
+            TextView t = Dos.label(this, "파일 정보", Dos.CYAN, 10.5f);
+            t.setSingleLine(true);
+            t.setPadding(Dos.dp(this, 3), 0, 0, 0);
+            head.addView(t, lp(0, -2, 1f));
+        } else {
+            head.addView(new View(this), lp(0, 1, 1f));
         }
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setFillViewport(true);
-        hs.setPadding(0, Dos.dp(this, BAR_ROW_PAD), 0, Dos.dp(this, BAR_ROW_PAD));
-        hs.addView(inner, new FrameLayout.LayoutParams(-2, -1));
-        return hs;
+        head.addView(infoSideButton(), new LinearLayout.LayoutParams(
+                infoSideOpen ? -2 : -1, Dos.dp(this, INFO_HEAD_DP), 0f));
+        side.addView(head, lp(-1, Dos.dp(this, INFO_HEAD_DP), 0));
+
+        if (infoSideOpen) {
+            infoView = new FileInfoView(this);
+            infoView.setVertical(true);
+            side.addView(infoView, lp(-1, 0, 1f));
+        }
+        return side;
+    }
+
+    /** 오른쪽 패널 위 모서리의 작은 접기/펼치기 단추 — 펼침이면 [▶], 접힘이면 [◀]. */
+    private TextView infoSideButton() {
+        TextView t = Dos.label(this, infoSideOpen ? "\u25B6" : "\u25C0", Dos.YELLOW, 10.5f);
+        t.setBackground(Dos.box(this, Dos.YELLOW, Dos.BG, 1f));
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(Dos.dp(this, 3), 0, Dos.dp(this, 3), 0);
+        t.setClickable(true);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleInfoSide();
+            }
+        });
+        return t;
+    }
+
+    /** [▶]/[◀] — 오른쪽 [파일 정보] 패널을 접거나 편다. 접힌 상태도 저장한다. */
+    private void toggleInfoSide() {
+        infoSideOpen = !infoSideOpen;
+        savePrefs();
+        buildUi();
+        setMsg(infoSideOpen
+                ? "파일 정보 — 오른쪽 세로 패널을 펼쳤습니다"
+                : "파일 정보 — 접었습니다. 오른쪽 [◀] 로 다시 펴면 목록이 그만큼 넓어집니다");
     }
 
     /**
@@ -723,21 +789,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return null;
     }
 
-    private LinearLayout.LayoutParams barLp() {
-        // 높이는 글자에 맞춰(최소 34dp) — 줄 높이 38dp 안에서 위아래로 가운데 놓인다.
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.rightMargin = Dos.dp(this, 3);
-        return p;
-    }
-
-    /** [∨] / [▲] — 툴바를 펼치고 접는다. 펼친 상태는 저장한다. */
+    /** [∨] / [▲] — 가운데 배치·환경 항목을 흐름에 넣거나 뺈다. 펼친 상태는 저장한다. */
     private void toggleBar() {
         barOpen = !barOpen;
         savePrefs();
         buildUi();
         setMsg(barOpen
-                ? "펼쳤습니다 — 저장소 이동 / 배치·테마·키보드·노트북 / 권한 안내 (다시 [▲] 면 접힘)"
-                : "접었습니다 — 보기 줄만 남겨 파일 목록이 넓어졌습니다");
+                ? "펼쳤습니다 — [1칸 상·하 좌·우 테마 키보드 노트북]을 더해 화면 폭에 맞춰 줄을 맞춥니다"
+                : "접었습니다 — 배치·환경 항목을 빼고 보기 항목만 남겼습니다 (줄이 줄어 목록이 넓어짐)");
     }
 
     private String fontSpText() {
@@ -802,13 +861,17 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         updateInfo();
     }
 
-    /** [파일 정보] 켜고 끄기 — 켜면 패널 아래에 정보 창이 붙는다. */
+    /** [파일 정보] 켜고 끄기 — 켜면 넓은 화면은 오른쪽 세로 패널, 좁은 화면은 아래 상자. */
     private void toggleInfo() {
         showInfo = !showInfo;
+        if (showInfo) infoSideOpen = true;   // 켤 때는 접힌 손잡이가 아니라 펼친 패널로 보여 준다
         savePrefs();
         buildUi();
+        boolean side = showInfo && ToolBar.infoSideAllowed(
+                getResources().getConfiguration().screenWidthDp);
         setMsg(showInfo
-                ? "파일 정보 — 커서 항목의 아이콘·경로·크기·날짜·권한을 아래에 보여 줍니다"
+                ? (side ? "파일 정보 — 목록 오른쪽 세로 패널로 보여 줍니다 ([▶] 로 접기)"
+                        : "파일 정보 — 커서 항목의 아이콘·경로·크기·날짜·권한을 아래에 보여 줍니다")
                 : "파일 정보를 껐습니다 — 목록이 그만큼 넓어졌습니다");
     }
 

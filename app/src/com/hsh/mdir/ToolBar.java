@@ -6,23 +6,24 @@ package com.hsh.mdir;
  * Android 에 의존하지 않는 순수 자바라서 tools/unittest 에서 그대로 돌려 검사한다.
  * (MainActivity 가 이 배열·계산을 그대로 써서 화면을 만들므로 시험이 실제 화면과 어긋나지 않는다.)
  *
- * v1.0.4 툴바 (사용자 최종 확정):
- *   1줄  내장 다운로드 사진 문서 최근 파일 [파일 정보]              … [∨]   ← 늘 보임
- *   2줄  1칸 상·하 좌·우 테마 키보드 노트북                          ← [∨] 로만 펼침
- *   3줄  가- 가+ 글자 N.N 자세히 간단                                 ← 늘 보임
- *   5줄  ! 모든 파일 접근 권한이 꺼져 있습니다 [모든 파일 권한 켜기]    ← 권한이 꺼졌을 때만
+ * v1.0.6 툴바 — 화면 가로 폭에 맞춰 스스로 줄을 바꾼다(FlowRow).
+ *   내장 다운로드 사진 문서 최근 파일 파일 정보  /  1칸 상·하 좌·우 테마 키보드 노트북  /  가- 가+ 글자 N.N 자세히 간단
+ *   를 한 줄기로 놓고, 폭이 넓으면(펼친 화면·가로) 1~2줄로 위쪽부터 채우고,
+ *   폭이 좁으면(접힘·세로) 2~3줄로 자연스럽게 내려간다. [∨] 는 첫 줄 오른쪽 끝에 고정한다.
  *
- * [파일 정보] 를 켜면 패널 아래·키보드 위에 커서 항목의 아이콘·이름·경로·크기·날짜·권한 창이 붙는다.
+ *   · [∨] / [▲] — 가운데 배치·환경 항목(1칸 상·하 좌·우 테마 키보드 노트북)을 빼거나 넣는다.
+ *     빼면 그만큼 줄이 줄어 목록이 넓어진다(v1.0.4 의 접힘과 같은 뜻).
+ *   · 권한 안내 줄은 권한이 꺼졌을 때만 흐름 아래에 따로 붙는다.
  *
- * 1줄과 3줄은 늘 화면에 있고, [∨] 는 1줄 오른쪽 끝에 고정한다.
- * 줄마다 폭이 모자라면 가로로 밀어 눌러 쓸 수 있다(HorizontalScrollView).
+ * [파일 정보] 를 켜면 폭이 좁을 때는 패널 아래·키보드 위에 한 줄 상자로,
+ * 폭이 충분할 때(v1.0.6)는 목록 오른쪽 세로 패널로 커서 항목의 아이콘·이름·경로·크기·날짜·권한을 보여 준다.
  */
 final class ToolBar {
 
     /** 1줄 — 저장소·폴더 이동 + [파일 정보] 토글 (늘 보임). */
     static final String[] TOP = {"내장", "다운로드", "사진", "문서", "최근 파일", "파일 정보"};
 
-    /** 2줄 — 배치·환경. [∨] 내림 버튼으로만 펼친다. */
+    /** 2줄 — 배치·환경. [∨] 내림 버튼으로 넣고 뺀다. */
     static final String[][] MORE = {
             {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북"},
     };
@@ -30,7 +31,10 @@ final class ToolBar {
     /** 3줄 — 보기. 이것도 늘 보인다(사용자가 가장 많이 쓴다). */
     static final String[] BOTTOM = {"가-", "가+", "글자", "자세히", "간단"};
 
-    /** 줄 번호 — rowOf 가 돌려주는 값. */
+    /** 항목 사이 간격 (dp) — MainActivity.barLp 의 rightMargin 과 같다. */
+    static final float GAP_DP = 3f;
+
+    /** 줄 번호 — rowOf 가 돌려주는 값(v1.0.6 은 흐름 배치라 참고용). */
     static final int ROW_TOP = 0;
     static final int ROW_MORE = 1;
     static final int ROW_BOTTOM = 2;
@@ -39,32 +43,45 @@ final class ToolBar {
     /** 간단 보기에서 한 열에 필요한 최소 폭 (dp). */
     static final float MIN_COL_DP = 130f;
 
+    // ────────────────────────────────────── [파일 정보] 오른쪽 세로 패널 (v1.0.6)
+
+    /** 이 폭(dp) 이상이면 [파일 정보]를 오른쪽 세로 패널로 옮긴다 — 펼친 폴드·가로 화면. */
+    static final float INFO_SIDE_MIN_DP = 560f;
+    /** 오른쪽 세로 패널 폭 (dp). */
+    static final int INFO_SIDE_DP = 200;
+    /** 접었을 때 남는 손잡이 폭 (dp) — 접기/펼치기 단추만 남는다. */
+    static final int INFO_RAIL_DP = 26;
+
     private ToolBar() {
     }
 
-    /** 지금 보이는 툴바 줄 수 — 접힘 2줄(1줄+3줄), 펼침 3줄. */
-    static int rows(boolean open) {
-        return open ? 3 : 2;
-    }
-
-    /** 1줄 오른쪽 고정 버튼의 글자 — 펼치면 접는 표시(▲), 접으면 내림 표시(∨). */
-    static String toggleLabel(boolean open) {
-        return open ? "\u25B2" : "\u25BC";
-    }
-
-    private static boolean in(String[] row, String item) {
-        for (String s : row) {
-            if (s.equals(item)) return true;
+    /**
+     * 흐름에 놓이는 항목 순서 — 늘 보이는 1줄·3줄, 펼쳤으면 그 사이에 가운데 줄.
+     * (폭에 따라 실제 줄 나눔은 {@link #rowOfItems} 가 정한다.)
+     */
+    static String[] flowItems(boolean open) {
+        int more = 0;
+        if (open) {
+            for (String[] row : MORE) more += row.length;
         }
-        return false;
+        String[] out = new String[TOP.length + more + BOTTOM.length];
+        int n = 0;
+        for (String s : TOP) out[n++] = s;
+        if (open) {
+            for (String[] row : MORE) {
+                for (String s : row) out[n++] = s;
+            }
+        }
+        for (String s : BOTTOM) out[n++] = s;
+        return out;
     }
 
-    /** 늘 보이는 줄(1줄·3줄)에 이 항목이 있는가. */
+    /** 늘 보이는 흐름(접힘)에 이 항목이 있는가. */
     static boolean inFolded(String item) {
         return in(TOP, item) || in(BOTTOM, item);
     }
 
-    /** [∨] 로 펼친 2줄에 이 항목이 있는가. */
+    /** [∨] 로 펼친 가운데 줄에 이 항목이 있는가. */
     static boolean inDropdown(String item) {
         for (String[] row : MORE) {
             if (in(row, item)) return true;
@@ -78,6 +95,66 @@ final class ToolBar {
         if (inDropdown(item)) return ROW_MORE;
         if (in(BOTTOM, item)) return ROW_BOTTOM;
         return -1;
+    }
+
+    /** [∨] 오른쪽 고정 버튼의 글자 — 펼치면 접는 표시(▲), 접으면 펼침 표시(∨). */
+    static String toggleLabel(boolean open) {
+        return open ? "\u25B2" : "\u25BC";
+    }
+
+    private static boolean in(String[] row, String item) {
+        for (String s : row) {
+            if (s.equals(item)) return true;
+        }
+        return false;
+    }
+
+    // ────────────────────────────────────── 자동 줄바꿈 (v1.0.6)
+
+    /**
+     * 항목 폭들을 왼쪽부터 gap 간격으로 채우고, 폭을 넘으면 다음 줄로 내린다.
+     *
+     * @param widths  항목마다 잰 폭 (px)
+     * @param gap     항목 사이 간격 (px)
+     * @param avail   한 줄에 쓸 수 있는 폭 (px)
+     * @param reserve 첫 줄 오른쪽에 고정하는 단추([∨])가 차지하는 폭 (px, 간격 포함)
+     * @return 항목마다의 줄 번호 (0 부터)
+     */
+    static int[] rowOfItems(int[] widths, float gap, float avail, float reserve) {
+        int[] out = new int[widths.length];
+        if (widths.length == 0) return out;
+        int row = 0;
+        float x = 0f;
+        for (int i = 0; i < widths.length; i++) {
+            float w = widths[i];
+            float limit = (row == 0 ? avail - reserve : avail);
+            float need = x > 0f ? w + gap : w;
+            if (x > 0f && x + need > limit) {
+                row++;
+                x = 0f;
+                need = w;
+            }
+            out[i] = row;
+            x += need;
+        }
+        return out;
+    }
+
+    /** 줄 번호 배열이 몇 줄인가 — 최소 1. */
+    static int rowsIn(int[] rowOf) {
+        int max = 0;
+        for (int r : rowOf) {
+            if (r > max) max = r;
+        }
+        return max + 1;
+    }
+
+    /**
+     * 이 폭(dp)에서 [파일 정보]를 오른쪽 세로 패널로 둘 수 있는가.
+     * 좁은(접힘·세로) 화면에서는 예전처럼 패널 아래 한 줄 상자로 둔다.
+     */
+    static boolean infoSideAllowed(float widthDp) {
+        return widthDp >= INFO_SIDE_MIN_DP;
     }
 
     // ────────────────────────────────────── 패널 배치 (1칸 크게 / 2패널)

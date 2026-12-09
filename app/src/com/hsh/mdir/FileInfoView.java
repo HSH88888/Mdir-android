@@ -14,14 +14,19 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * [파일 정보] 창 (v1.0.4) — 패널 아래·키보드 위에 붙는 한 줄짜리 정보 상자.
+ * [파일 정보] 창 — 좁은 화면에서는 패널 아래·키보드 위에 붙는 한 줄 상자(v1.0.4),
+ * 폭이 충분한 화면(펼친 폴드·가로)에서는 목록 오른쪽 세로 패널(v1.0.6)로 그린다.
  *
- *   ┌──────────────────────────────────────────────────────────┐
- *   │  ┌──────┐  이름 (커서가 가리키는 파일·폴더)                  │
- *   │  │ 아이콘│  전체 경로                                         │
- *   │  │/썸네일│  종류 · 크기 (바이트) · 수정 시각 · 권한            │
- *   │  └──────┘                                                 │
- *   └──────────────────────────────────────────────────────────┘
+ *   한 줄 상자(가로)                       오른쪽 세로 패널(vertical)
+ *   ┌──────────────────────────────────┐  ┌────────────┐
+ *   │  ┌──────┐  이름                     │  │  ┌──────┐  │
+ *   │  │ 아이콘│  전체 경로                 │  │  │ 아이콘│  │
+ *   │  │/썸네일│  종류 · 크기 (바이트)       │  │  └──────┘  │
+ *   │  └──────┘  수정 시각 · 권한          │  │  이름       │
+ *   └──────────────────────────────────┘  │  경로       │
+ *                                          │  종류·크기  │
+ *                                          │  수정·권한  │
+ *                                          └────────────┘
  *
  * 아이콘은 폴더·APK·ZIP·PDF·문서·음악·영상·그림을 도스 느낌의 선으로 직접 그린다.
  * 그림 파일은 실제 썸네일을 줄여서 보여 주고(실패하면 그림 아이콘), 결과는 경로별로 기억한다.
@@ -58,6 +63,8 @@ class FileInfoView extends View {
     private long mtime;
     private int kind = KIND_OTHER;
     private Bitmap thumb;
+    /** 세로 패널로 그리는가 — 펼친 폴드·가로 화면의 오른쪽 [파일 정보] (v1.0.6). */
+    private boolean vertical;
 
     FileInfoView(Context c) {
         super(c);
@@ -67,6 +74,12 @@ class FileInfoView extends View {
         pLine.setStrokeWidth(Math.max(1f, Dos.dp(c, 1f)));
         pFill.setStyle(Paint.Style.FILL);
         setBackgroundColor(Dos.BG);
+    }
+
+    /** 세로 패널 모드 — 아이콘을 위에, 이름·경로·종류·크기·수정·권한을 아래로 쌓는다. */
+    void setVertical(boolean v) {
+        vertical = v;
+        invalidate();
     }
 
     /** 커서가 가리키는 항목을 창에 채운다. r 이 null 이면 빈 상자를 그린다. */
@@ -208,6 +221,15 @@ class FileInfoView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
+        if (vertical) {
+            drawVertical(c);
+        } else {
+            drawHorizontal(c);
+        }
+    }
+
+    /** 한 줄 상자 — 왼쪽 아이콘, 오른쪽에 이름·경로·종류·크기·수정·권한 네 줄. */
+    private void drawHorizontal(Canvas c) {
         int w = getWidth();
         int h = getHeight();
         int pad = Dos.dp(getContext(), 4);
@@ -252,6 +274,97 @@ class FileInfoView extends View {
         }
         pText.setColor(Dos.PALE);
         c.drawText(fit(meta.toString(), maxW), x, baseline + lineH * 3, pText);
+    }
+
+    /**
+     * 오른쪽 세로 패널 (v1.0.6) — 아이콘을 위에 두고 이름·경로·종류·크기·수정·권한을 아래로 쌓는다.
+     * 폭이 좁으므로 긴 이름·경로는 여러 줄로 접고, 자리가 모자라면 그 자리에서 멈춘다.
+     */
+    private void drawVertical(Canvas c) {
+        int w = getWidth();
+        int h = getHeight();
+        int pad = Dos.dp(getContext(), 4);
+        if (w <= pad * 2 || h <= pad * 2) return;
+
+        // 테두리
+        pLine.setColor(Dos.CYAN);
+        float half = pLine.getStrokeWidth() / 2f;
+        c.drawRect(half, half, w - half, h - half, pLine);
+
+        float x = pad + Dos.dp(getContext(), 2);
+        float maxW = w - x - pad - Dos.dp(getContext(), 2);
+        if (maxW < Dos.dp(getContext(), 20)) return;
+
+        // 아이콘 칸 — 위쪽 정사각형 (세로 패널은 폭이 좁아 56dp 면 충분하다)
+        int box = Math.min(Math.round(maxW), Dos.dp(getContext(), 56));
+        drawIcon(c, Math.round(x), pad + Dos.dp(getContext(), 2), box);
+
+        float y = pad + Dos.dp(getContext(), 2) + box + Dos.dp(getContext(), 6);
+        float bottom = h - pad - Dos.dp(getContext(), 2);
+        pText.setTextAlign(Paint.Align.LEFT);
+
+        // 이름 (노랑, 최대 3줄)
+        pText.setTextSize(Dos.sp(getContext(), 11.5f));
+        pText.setColor(Dos.YELLOW);
+        y = drawLines(c, wrap(name, maxW, 3), x, y, maxW, bottom);
+        y += Dos.dp(getContext(), 3);
+
+        // 경로 (연한 시안, 최대 4줄)
+        pText.setTextSize(Dos.sp(getContext(), 9.5f));
+        pText.setColor(Dos.PALE);
+        y = drawLines(c, wrap(path, maxW, 4), x, y, maxW, bottom);
+        y += Dos.dp(getContext(), 5);
+
+        // 종류 (흰색) — 폭이 좁아 종류와 크기를 각각 한 덩이로 접는다
+        pText.setTextSize(Dos.sp(getContext(), 10f));
+        pText.setColor(Dos.WHITE);
+        y = drawLines(c, wrap(kindName, maxW, 3), x, y, maxW, bottom);
+        y = drawLines(c, wrap(sizeText, maxW, 3), x, y, maxW, bottom);
+        y += Dos.dp(getContext(), 5);
+
+        // 수정 시각 · 권한 (연한 시안)
+        pText.setColor(Dos.PALE);
+        if (mtime > 0) {
+            y = drawLines(c, wrap("수정 " + Dos.date(mtime), maxW, 2), x, y, maxW, bottom);
+        }
+        if (!permText.isEmpty()) {
+            drawLines(c, wrap("권한 " + permText, maxW, 2), x, y, maxW, bottom);
+        }
+    }
+
+    /** 줄 목록을 y 부터 한 줄씩 그리고 다음 y 를 돌려준다. 바닥을 넘으면 그만 그린다. */
+    private float drawLines(Canvas c, java.util.List<String> lines, float x, float y,
+                           float maxW, float bottom) {
+        float lh = (pText.descent() - pText.ascent()) + Dos.dp(getContext(), 2);
+        for (String ln : lines) {
+            if (y + lh > bottom) break;
+            c.drawText(ln, x, y - pText.ascent(), pText);
+            y += lh;
+        }
+        return y;
+    }
+
+    /** 글자를 폭에 맞춰 접는다(한글은 글자 단위) — maxLines 를 넘으면 끝을 …로 줄인다. */
+    private java.util.List<String> wrap(String s, float maxW, int maxLines) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        if (s == null || s.isEmpty() || maxW <= 0) return out;
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (cur.length() > 0 && pText.measureText(cur.toString() + ch) > maxW) {
+                out.add(cur.toString());
+                cur.setLength(0);
+                if (out.size() > maxLines) break;
+            }
+            cur.append(ch);
+        }
+        if (cur.length() > 0 && out.size() <= maxLines) out.add(cur.toString());
+        if (out.size() > maxLines) {
+            java.util.ArrayList<String> cut = new java.util.ArrayList<>(out.subList(0, maxLines));
+            cut.set(maxLines - 1, fit(cut.get(maxLines - 1) + "\u2026", maxW));
+            return cut;
+        }
+        return out;
     }
 
     private String fit(String s, float maxW) {
