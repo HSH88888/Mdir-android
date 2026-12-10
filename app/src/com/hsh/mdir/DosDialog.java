@@ -287,6 +287,10 @@ class DosDialog {
 
         FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        // v1.0.9 — 줄이 많은 창(F1 도움말·[연결] 목록)은 화면을 넘지 않게 높이를 잡고 그 안에서 민다.
+        if (lines != null && lines.length > 14) {
+            boxLp.height = (int) (activity.getResources().getDisplayMetrics().heightPixels * 0.78f);
+        }
         // 베이지 키보드가 떠 있으면 창을 화면 위쪽에 두어 키보드에 가리지 않게.
         boxLp.gravity = IME_OFF && input != null ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER;
         if (boxLp.gravity != Gravity.CENTER) boxLp.topMargin = Dos.dp(activity, 6);
