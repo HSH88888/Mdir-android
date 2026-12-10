@@ -1281,6 +1281,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 화면 가운데 큰 사진 팝업 — 뒤 화면은 어둡게 덮고, 뒤로 목록·키보드로 손이 가지 않는다. */
     private void showImagePopup(String path, String name) {
         if (path == null) return;
+        if (!path.startsWith("/")) {
+            // 폴더 접근(SAF) 목록의 항목은 content:// URI 라 파일로 바로 읽을 수 없다.
+            setMsg("폴더 접근 모드에서는 크게 보기를 할 수 없습니다 — Enter 로 앱에서 여세요");
+            return;
+        }
         hideImagePopup();
         imagePopup = new ImagePopup(this, path, name, new ImagePopup.Listener() {
             @Override
