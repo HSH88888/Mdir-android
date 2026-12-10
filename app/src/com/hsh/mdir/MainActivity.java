@@ -29,16 +29,25 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.6 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.7 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
  *
  * 조작 흐름(도스 그대로):
  *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / 파일은 그 형식을 여는
  *   안드로이드 앱으로 열기(.apk 는 설치기), F3 = 늘 내장 보기
  *   Space = 선택(여러 개 찍기) 후 커서 아래로
  *   F5/F6 = 선택한 것(없으면 커서 항목)을 반대편 패널 폴더로 복사/이동
+ *
+ * v1.0.7 에서 더한 것 — 외장 메모리(SD카드·USB OTG)와 사진 크게 보기:
+ *   · 상단 [외장] — StorageManager 로 꽂힌 외장 볼륨을 찾아 목록에 연다. 모든 파일 접근 권한이
+ *     켜져 있으면 /storage/&lt;볼륨ID&gt; 를 그대로 열어 내장과 똑같이 복사·이동·삭제가 되고,
+ *     막혀 있으면 안드로이드 폴더 선택(SAF)으로 그 볼륨의 맨 위 폴더를 골라 받은 권한으로 연다
+ *     (받아 둔 URI 는 저장해 두어 다음부터 바로 열린다).
+ *   · [파일 정보] 의 그림 썸네일을 탭하면 화면 가운데 큰 팝업(ImagePopup)으로 그 사진을 띄운다 —
+ *     두 손가락 확대·축소, 두 번 탭 2.5배, 파일 이름·해상도·용량·배율 표시, [✕]·바깥 탭으로 닫기.
  *
  * v1.0.6 에서 바뀐 것 — 화면 폭에 맞춘 툴바와 오른쪽 [파일 정보] 패널:
  *   · 상단 툴바가 화면 가로 폭에 맞춰 스스로 줄을 바꾼다(BarFlow = FlowRow). 폭이 넓으면
@@ -103,7 +112,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.6";
+    static final String VERSION_NAME = "v1.0.7";
+    /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
+    private static final int REQ_EXT_TREE = 1207;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
     static final int BAR_ROW_DP = 38;
     /** 줄 안쪽 위·아래 여백 (dp) — 줄끼리 버튼이 붙지 않게. */
@@ -170,6 +181,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private FullKeyboard fullKb;
     /** [파일 정보] 창 — 꺼져 있으면 null. */
     private FileInfoView infoView;
+    /** v1.0.7 — 사진 크게 보기 팝업 (떠 있지 않으면 null). */
+    private ImagePopup imagePopup;
+    /** v1.0.7 — 마지막으로 확인한 외장 볼륨 경로 (툴바 [외장] 켜짐 표시에 쓴다). */
+    private final ArrayList<String> extPaths = new ArrayList<>();
+    /** v1.0.7 — [모든 파일 권한]을 켜러 설정에 다녀오면 [외장]을 한 번 다시 연다. */
+    private boolean pendingExternal;
 
     // ────────────────────────────────────────────── 수명주기
 
@@ -195,6 +212,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshExtPaths();
         int state = hasAllFiles() ? 1 : 0;
         if (lastPermState != -1 && state != lastPermState) {
             buildUi();
@@ -204,6 +222,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         lastPermState = state;
         registerHinge();
         retryPendingInstall();
+        // [외장] 창에서 [모든 파일 권한]을 고르고 돌아왔으면 그대로 한 번 다시 열어 본다.
+        if (pendingExternal) {
+            pendingExternal = false;
+            if (hasAllFiles() && stage != null) doExternal();
+        }
     }
 
     @Override
@@ -373,6 +396,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         wide = horizontalSplit(layout, getResources().getConfiguration());
         root.setBackgroundColor(Dos.BG);
         root.removeAllViews();
+        imagePopup = null;      // 화면을 다시 그리면 떠 있던 사진 팝업도 정리된다
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -437,6 +461,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
             if (showInfo) {
                 infoView = new FileInfoView(this);
+                attachImageTap(infoView);
                 col.addView(infoView, lp(-1, Dos.dp(this, INFO_H_DP), 0));
             }
         }
@@ -630,6 +655,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (infoSideOpen) {
             infoView = new FileInfoView(this);
             infoView.setVertical(true);
+            attachImageTap(infoView);
             side.addView(infoView, lp(-1, 0, 1f));
         }
         return side;
@@ -706,6 +732,17 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return Dos.barKey(this, "내장", new Runnable() {
                 public void run() {
                     navigate(active, ROOT_PATH);
+                }
+            });
+        }
+        if ("외장".equals(item)) {
+            // v1.0.7 — SD카드·USB OTG. 지금 이 패널이 외장을 보고 있으면 앰버로 켜 둔다.
+            final Panel p = cur();
+            boolean on = p.safMode() || ExtRule.isExternalPath(p.path)
+                    || ExtRule.volumeOf(p.path, extPaths) != null;
+            return Dos.barToggle(this, "외장", on, new Runnable() {
+                public void run() {
+                    doExternal();
                 }
             });
         }
@@ -960,6 +997,317 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
+    // ────────────────────────────────────────────── 외장 메모리 (v1.0.7)
+
+    /**
+     * 꽂힌 외장 볼륨 경로를 다시 확인해 둔다 — 툴바 [외장] 의 켜짐 표시·안내에 쓴다.
+     * (목록을 여는 것과는 상관없이, SD카드·USB 가 빠지거나 꽂히면 다음에 다시 맞춘다.)
+     */
+    private void refreshExtPaths() {
+        extPaths.clear();
+        try {
+            for (ExtStorage.Volume v : ExtStorage.volumes(this)) {
+                if (v.path != null) extPaths.add(v.path);
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /**
+     * [외장] — SD카드·USB OTG 를 연다.
+     *
+     *   ① 이 패널이 이미 외장을 보고 있으면: 목록을 다시 읽어 준다.
+     *   ② 직접 열 수 있는(readable) 볼륨이 하나면: 바로 그 볼륨 뿌리로 이동(목록·복사·이동·삭제 모두 가능).
+     *      둘 이상이면 어느 볼륨인지 물어본다.
+     *   ③ 직접 열 수 없으면: 전에 받아 둔 폴더 접근(SAF) URI 가 있으면 바로 열고,
+     *      없으면 "접근 권한이 필요합니다" 창에서 [폴더 선택]·[모든 파일 권한] 을 고르게 한다.
+     */
+    private void doExternal() {
+        final Panel p = cur();
+        refreshExtPaths();
+        final ArrayList<ExtStorage.Volume> ready = new ArrayList<>(ExtStorage.readyVolumes(this));
+        final ArrayList<ExtStorage.Volume> all = new ArrayList<>(ExtStorage.volumes(this));
+        // 이미 폴더 접근(SAF)으로 보고 있고 직접 열 길도 없으면: 그 폴더를 다시 읽는다.
+        if (p.safMode() && ready.isEmpty()) {
+            loadPanel(active);
+            setMsg("외장 메모리 — 폴더 접근(SAF): " + p.safDisplayPath() + "  (F2 이름 · F7 새 폴더 · F8 삭제)");
+            return;
+        }
+
+        if (ready.size() == 1) {
+            openVolume(ready.get(0));
+            return;
+        }
+        if (ready.size() > 1) {
+            String[] labels = new String[ready.size()];
+            for (int i = 0; i < ready.size(); i++) labels[i] = ready.get(i).shortLabel();
+            dialog = DosDialog.show(this, stage, "외장 메모리 — 어느 볼륨을 열까요?",
+                    new String[]{"지금 바로 열 수 있는 외장 볼륨이 " + ready.size() + "개 있습니다."},
+                    null, labels, new DosDialog.OnResult() {
+                        @Override
+                        public void onChoose(int index, String input) {
+                            dialog = null;
+                            if (index < 0 || index >= ready.size()) return;
+                            openVolume(ready.get(index));
+                        }
+                    });
+            return;
+        }
+        // ③ 직접 접근이 막혔다 — 받아 둔 폴더 접근 URI 가 있으면 그리로.
+        String saved = ExtStorage.savedTree(this);
+        if (saved != null) {
+            openSafRoot(saved);
+            return;
+        }
+        String[] lines;
+        if (all.isEmpty()) {
+            lines = new String[]{
+                    "SD카드나 USB 메모리가 꽂혀 있는지",
+                    "확인해 주세요. (USB 는 OTG 어댑터로",
+                    "꽂으면 잠시 뒤 인식됩니다.)",
+                    "",
+                    "찾지 못했다면 [폴더 선택]으로 골라 주세요.",
+            };
+        } else {
+            ExtStorage.Volume v = all.get(0);
+            lines = new String[]{
+                    "외장 볼륨을 아직 읽을 수 없습니다.",
+                    v.label + "  " + new File(v.describePath()).getName(),
+                    v.describePath(),
+                    "",
+                    "[모든 파일 권한]을 켜면 바로 열립니다.",
+                    "아니면 [폴더 선택]으로 그 볼륨의",
+                    "맨 위 폴더를 골라 주세요.",
+            };
+        }
+        dialog = DosDialog.show(this, stage, "외장 메모리 — 접근 권한이 필요합니다", lines, null,
+                new String[]{"폴더 선택", "모든 파일 권한", "취소"}, new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                        if (index == 0) {
+                            pickExtTree();
+                        } else if (index == 1) {
+                            pendingExternal = true;
+                            openAllFilesSettings();
+                            setMsg("설정에서 MDIR 의 '모든 파일 접근 권한'을 켜면 외장 메모리를 바로 다시 엽니다");
+                        } else {
+                            setMsg("외장 메모리 열기를 취소했습니다");
+                        }
+                    }
+                });
+    }
+
+    /** 직접 열 수 있는 외장 볼륨 뿌리를 이 패널에 연다. */
+    private void openVolume(ExtStorage.Volume v) {
+        if (v.path == null) {
+            setMsg("이 볼륨의 경로를 알 수 없습니다 — [폴더 선택]으로 골라 주세요");
+            pickExtTree();
+            return;
+        }
+        Panel p = panels[active];
+        p.clearSaf();
+        navigate(active, v.path);
+        setMsg("외장 " + v.label + " — " + v.path
+                + "   Space=선택 · F5 복사 · F6 이동 · F8 삭제");
+    }
+
+    /** 안드로이드 폴더 선택 창을 연다 — SD카드·USB 의 맨 위 폴더를 고르게 한다. */
+    private void pickExtTree() {
+        try {
+            startActivityForResult(ExtStorage.treeIntent(), REQ_EXT_TREE);
+            setMsg("외장 메모리 — 폴더 선택 창에서 SD카드·USB 의 맨 위 폴더를 고르고 [이 폴더 사용]을 누르세요");
+        } catch (ActivityNotFoundException e) {
+            setMsg("폴더 선택 창을 열 수 없습니다 — 기기에 '파일'·'문서' 앱이 있는지 확인해 주세요");
+        } catch (RuntimeException e) {
+            setMsg("폴더 선택 창을 열지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_EXT_TREE) return;
+        Uri uri = (res == RESULT_OK && data != null) ? data.getData() : null;
+        if (uri == null) {
+            setMsg("외장 메모리 폴더 선택을 취소했습니다");
+            return;
+        }
+        String tree = ExtStorage.takeTree(this, uri);
+        if (tree == null) {
+            setMsg("폴더 접근 권한을 받지 못했습니다 — [이 폴더 사용]에서 [허용]을 눌러 주세요");
+            return;
+        }
+        openSafRoot(tree);
+    }
+
+    /** 받은 폴더 접근(SAF) 권한으로 이 패널을 그 폴더 뿌리에 연다. */
+    private void openSafRoot(String tree) {
+        String root = ExtStorage.rootDocId(tree);
+        if (root == null) {
+            setMsg("폴더 접근 URI 를 읽지 못했습니다 — [외장]을 다시 눌러 주세요");
+            return;
+        }
+        Panel p = panels[active];
+        p.clearSaf();
+        p.safTree = tree;
+        p.safRoot = root;
+        p.safDocId = root;
+        p.safLabel = ExtStorage.treeLabel(tree);
+        p.path = p.safLabel;
+        p.searchMode = false;
+        p.recentMode = false;
+        p.cursor = 0;
+        p.top = 0;
+        p.marks.clear();
+        loadPanel(active);
+        setMsg("외장 메모리 — 폴더 접근(SAF)으로 열었습니다: " + p.safLabel
+                + "   [..] 위로 · F2 이름 · F7 새 폴더 · F8 삭제");
+    }
+
+    /** SAF 모드 패널의 목록을 읽는다 — Rust 엔진 대신 안드로이드 폴더 접근으로. */
+    private void loadSafPanel(int idx) {
+        final Panel p = panels[idx];
+        String keep = p.current() == null ? null : p.current().name;
+        ArrayList<ExtStorage.Item> items;
+        try {
+            items = ExtStorage.children(this, p.safTree, p.safDocId);
+        } catch (Exception e) {
+            setMsg("외장 폴더를 읽지 못했습니다: " + e.getMessage()
+                    + " — [외장]을 다시 눌러 폴더를 고르세요");
+            return;
+        }
+        p.rows.clear();
+        p.marks.clear();
+        p.searchMode = false;
+        p.recentMode = false;
+        if (!p.safIds.isEmpty()) {
+            Panel.Row up = new Panel.Row();
+            up.name = "..";
+            up.parent = true;
+            up.isDir = true;
+            up.fullPath = p.safDisplayPath();
+            up.docId = p.safParentDocId();
+            p.rows.add(up);
+        }
+        int skipped = 0;
+        for (ExtStorage.Item it : items) {
+            boolean h = it.name.startsWith(".");
+            if (h && !showHidden) {
+                skipped++;
+                continue;
+            }
+            Panel.Row r = new Panel.Row();
+            r.name = it.name;
+            r.isDir = it.dir;
+            r.size = it.size;
+            r.mtime = it.mtime;
+            r.ext = it.ext;
+            r.hidden = h;
+            r.fullPath = it.uri;
+            r.docId = it.docId;
+            p.rows.add(r);
+        }
+        ExtRule.sort(p.rows, sortKey, sortDesc);
+        p.path = p.safDisplayPath();
+        p.cursor = 0;
+        p.top = 0;
+        if (keep != null) {
+            int k = indexOf(p, keep);
+            if (k >= 0) p.cursor = k;
+        }
+        if (views[idx] != null) {
+            views[idx].setPanel(p, idx == active);
+            views[idx].ensureCursorVisible();
+        }
+        updateInfo();
+    }
+
+    /** SAF 모드에서 Enter·한 번 더 탭 — 폴더면 들어가고, 파일이면 그 형식의 앱으로 넘긴다. */
+    private void openCursorSaf(int i) {
+        Panel p = panels[i];
+        Panel.Row r = p.current();
+        if (r == null) return;
+        if (r.parent) {
+            goParent();
+            return;
+        }
+        if (r.isDir) {
+            if (r.docId == null) {
+                setMsg("이 폴더를 열 수 없습니다 — [외장]을 다시 눌러 주세요");
+                return;
+            }
+            p.safIds.add(r.docId);
+            p.safNames.add(r.name);
+            p.safDocId = r.docId;
+            p.cursor = 0;
+            p.top = 0;
+            p.marks.clear();
+            loadPanel(i);
+            setMsg("외장: " + p.safDisplayPath());
+            return;
+        }
+        if (r.fullPath == null) return;
+        try {
+            Uri uri = Uri.parse(r.fullPath);
+            Intent it = new Intent(Intent.ACTION_VIEW);
+            it.setDataAndType(uri, OpenRule.mimeOf(r.name));
+            it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (OpenRule.kindOf(r.name) == OpenRule.OPEN_INSTALL) {
+                it.setClipData(android.content.ClipData.newRawUri(r.name, uri));
+            }
+            startActivity(it);
+            setMsg("앱으로 여는 중 — " + r.name + "   (" + OpenRule.mimeOf(r.name) + ")");
+        } catch (ActivityNotFoundException e) {
+            setMsg("이 형식(" + OpenRule.mimeOf(r.name) + ")을 여는 앱이 없습니다");
+        } catch (RuntimeException e) {
+            setMsg("앱으로 열지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    // ────────────────────────────────────────────── 사진 크게 보기 (v1.0.7)
+
+    /** [파일 정보] 의 썸네일 탭을 사진 크게 보기 팝업에 잇는다. */
+    private void attachImageTap(FileInfoView v) {
+        if (v == null) return;
+        v.setOnImageTap(new FileInfoView.OnImageTap() {
+            @Override
+            public void onImageTap(String path, String name) {
+                showImagePopup(path, name);
+            }
+        });
+    }
+
+    /** 화면 가운데 큰 사진 팝업 — 뒤 화면은 어둡게 덮고, 뒤로 목록·키보드로 손이 가지 않는다. */
+    private void showImagePopup(String path, String name) {
+        if (path == null) return;
+        hideImagePopup();
+        imagePopup = new ImagePopup(this, path, name, new ImagePopup.Listener() {
+            @Override
+            public void onClose() {
+                hideImagePopup();
+            }
+        });
+        root.addView(imagePopup, new FrameLayout.LayoutParams(-1, -1));
+        imagePopup.requestFocus();
+        setMsg("사진 크게 보기 — " + name + "   (두 손가락 확대 · [✕] 또는 바깥 탭으로 닫기)");
+    }
+
+    private void hideImagePopup() {
+        final ImagePopup v = imagePopup;
+        if (v == null) return;
+        imagePopup = null;
+        if (root == null) return;
+        // 누른 그 자리(터치 처리 중)에서 뷰를 떼지 않고, 이번 프레임이 끝난 뒤 붙었으면 뗀다.
+        root.post(new Runnable() {
+            public void run() {
+                if (v.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) v.getParent()).removeView(v);
+                }
+            }
+        });
+    }
+
     private View buildKeyBar() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1117,6 +1465,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void loadPanel(int i) {
         Panel p = panels[i];
+        // v1.0.7 — 외장 메모리를 폴더 접근(SAF)으로 보고 있으면 안드로이드 쪽에서 읽는다.
+        if (p.safMode()) {
+            loadSafPanel(i);
+            return;
+        }
         if (p.recentMode) {
             // 최근 파일 목록은 사용자가 다시 누를 때만 새로 훑는다.
             if (views[i] != null) {
@@ -1195,11 +1548,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         Panel a = panels[0];
         Panel b = panels[1];
         String sort = sortName() + (sortDesc ? "\u25BC" : "\u25B2");
+        String free = panels[active].safMode() ? "외장(SAF)" : Dos.freeSpace(panels[active].path);
         statusInfo.setText("A " + countText(a) + "  B " + countText(b)
                 + "  |  " + sort + (showHidden ? " 숨김ON" : "")
                 + "  |  " + (simpleView ? "간단" : "자세히") + " " + fontSpText()
                 + "  |  테마 " + Dos.themeName()
-                + "  |  여유 " + Dos.freeSpace(panels[active].path));
+                + "  |  여유 " + free);
     }
 
     /** 간단 보기 — 커서 항목의 전체 이름·크기·수정시각을 상태줄에 채운다. */
@@ -1362,6 +1716,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void navigate(int i, String path) {
         Panel p = panels[i];
+        p.clearSaf();          // v1.0.7 — 내장·다른 폴더로 옮기면 폴더 접근 모드도 끝난다
         p.path = path;
         p.searchMode = false;
         p.searchPattern = "";
@@ -1375,6 +1730,21 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void goParent() {
         Panel p = cur();
+        if (p.safMode()) {
+            if (p.safIds.isEmpty()) {
+                setMsg("외장 메모리의 맨 위 폴더입니다 — [내장]을 누르면 내장 메모리로 돌아갑니다");
+                return;
+            }
+            p.safIds.remove(p.safIds.size() - 1);
+            p.safNames.remove(p.safNames.size() - 1);
+            p.safDocId = p.safIds.isEmpty() ? p.safRoot : p.safIds.get(p.safIds.size() - 1);
+            p.cursor = 0;
+            p.top = 0;
+            p.marks.clear();
+            loadPanel(active);
+            setMsg("외장: " + p.safDisplayPath());
+            return;
+        }
         if (p.recentMode) {
             p.recentMode = false;
             loadPanel(active);
@@ -1397,6 +1767,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void openCursor(int i) {
         Panel p = panels[i];
+        if (p.safMode()) {          // v1.0.7 — 폴더 접근(SAF) 목록
+            openCursorSaf(i);
+            return;
+        }
         Panel.Row r = p.current();
         if (r == null) return;
         if (p.recentMode) {
@@ -1574,6 +1948,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     // ────────────────────────────────────────────── [최근 파일]
 
     private void doRecent() {
+        if (cur().safMode()) {
+            setMsg("외장 폴더 접근(SAF) 모드에서는 [최근 파일]을 쓸 수 없습니다 — [내장]으로 돌아가세요");
+            return;
+        }
         final int idx = active;
         final DosDialog busy = DosDialog.show(this, stage, "[최근 파일]",
                 new String[]{
@@ -1826,6 +2204,31 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             setMsg("복사/이동할 항목이 없습니다 — Space 로 선택하세요");
             return;
         }
+        // v1.0.7 — 폴더 접근(SAF) 모드에서는 스트림 복사를 하지 않는다.
+        //  모든 파일 접근 권한을 켜면 /storage/<볼륨ID> 를 직접 열어 Rust 엔진으로 복사·이동한다.
+        if (src.safMode() || dst.safMode()) {
+            dialog = DosDialog.show(this, stage,
+                    (copy ? "F5 복사" : "F6 이동") + " — 외장 폴더 접근 모드",
+                    new String[]{
+                            "외장을 '폴더 접근(SAF)'으로 열어 두었습니다.",
+                            "이 모드에서는 둘러보기·열기·이름·",
+                            "새 폴더·삭제만 됩니다.",
+                            "[모든 파일 권한]을 켜면 SD카드·USB 를",
+                            "직접 열어 복사·이동까지 됩니다.",
+                    }, null, new String[]{"모든 파일 권한 켜기", "취소"}, new DosDialog.OnResult() {
+                        @Override
+                        public void onChoose(int index, String input) {
+                            dialog = null;
+                            if (index == 0) {
+                                pendingExternal = true;
+                                openAllFilesSettings();
+                            } else {
+                                setMsg("복사·이동을 취소했습니다");
+                            }
+                        }
+                    });
+            return;
+        }
         String title = (copy ? "F5 복사" : "F6 이동") + " — MDIR 방식";
         StringBuilder names = new StringBuilder();
         for (int i = 0; i < targets.size() && i < 6; i++) {
@@ -1871,13 +2274,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return;
         }
         dialog = DosDialog.show(this, stage, "F2 이름 바꾸기",
-                new String[]{"현재: " + r.name, "새 이름을 입력하세요."},
+                new String[]{"현재: " + r.name, (p.safMode() ? "(외장 폴더 접근 모드) " : "") + "새 이름을 입력하세요."},
                 r.name, new String[]{"이름 바꾸기", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
                         dialog = null;
                         hangul.reset();
                         if (index != 0 || input == null) return;
+                        final boolean saf = p.safMode();
                         final String path = r.fullPath;
                         final String name = input.trim();
                         if (name.isEmpty() || name.equals(r.name)) {
@@ -1887,6 +2291,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                         runBg("이름 바꾸기", new Callable<String>() {
                             @Override
                             public String call() {
+                                if (saf) return ExtStorage.rename(MainActivity.this, path, name);
                                 return MdirCore.renameItem(path, name);
                             }
                         });
@@ -1897,6 +2302,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private void doMkdir() {
         final Panel p = cur();
         final String dir = p.path;
+        final boolean saf = p.safMode();
+        final String safParent = saf ? ExtStorage.docUri(p.safTree, p.safDocId) : null;
         dialog = DosDialog.show(this, stage, "F7 새 폴더",
                 new String[]{"현재: " + dir + (p.recentMode ? "  (최근 파일 목록이 아니라 현재 폴더에 만듭니다)" : "")},
                 "새 폴더", new String[]{"만들기", "취소"}, new DosDialog.OnResult() {
@@ -1909,6 +2316,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                         runBg("새 폴더", new Callable<String>() {
                             @Override
                             public String call() {
+                                if (saf) {
+                                    if (safParent == null) {
+                                        return "{\"ok\":false,\"err\":\"폴더 위치를 알 수 없습니다\"}";
+                                    }
+                                    return ExtStorage.makeDir(MainActivity.this, safParent, name);
+                                }
                                 return MdirCore.makeDir(dir, name);
                             }
                         });
@@ -1926,14 +2339,16 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         StringBuilder names = new StringBuilder();
         for (int i = 0; i < targets.size() && i < 5; i++) {
             if (i > 0) names.append(", ");
-            names.append(nameOf(targets.get(i)));
+            names.append(safNameOf(targets.get(i)));
         }
         if (targets.size() > 5) names.append(" ...");
+        final boolean saf = p.safMode();
         String[] lines = new String[]{
-                "위치: " + p.path,
+                "위치: " + (saf ? p.safDisplayPath() : p.path),
                 "지울 항목: " + names,
                 "대상 " + targets.size() + "개 — 폴더는 안의 내용까지 모두 지웁니다.",
-                "이 작업은 되돌릴 수 없습니다.",
+                saf ? "(외장 폴더 접근 모드) 이 작업은 되돌릴 수 없습니다."
+                        : "이 작업은 되돌릴 수 없습니다.",
         };
         final String[] srcCopy = targets.toArray(new String[0]);
         dialog = DosDialog.show(this, stage, "F8 삭제", lines, null,
@@ -1948,6 +2363,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                         runBg("삭제", new Callable<String>() {
                             @Override
                             public String call() {
+                                if (saf) return ExtStorage.delete(MainActivity.this, srcCopy);
                                 return MdirCore.deleteItems(srcCopy);
                             }
                         });
@@ -1955,10 +2371,23 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 });
     }
 
+    /** 대상 목록의 이름 — SAF 모드에서는 URI 대신 파일 이름을 보여 준다. */
+    private static String safNameOf(String pathOrUri) {
+        String s = String.valueOf(pathOrUri);
+        int slash = s.lastIndexOf('/');
+        int colon = s.lastIndexOf(':');
+        int cut = Math.max(slash, colon);
+        return cut < 0 || cut == s.length() - 1 ? s : s.substring(cut + 1);
+    }
+
     // ────────────────────────────────────────────── F3 / F9 / ZIP / 정렬
 
     private void doView() {
         Panel.Row r = cur().current();
+        if (cur().safMode()) {       // v1.0.7 — SAF 에서 F3 는 그 형식의 앱으로 연다
+            openCursor(active);
+            return;
+        }
         if (r == null) return;
         if (r.parent || r.isDir) {
             openCursor(active);
@@ -1969,6 +2398,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void doSearch() {
         final Panel p = cur();
+        if (p.safMode()) {
+            setMsg("외장 폴더 접근(SAF) 모드에서는 [찾기]를 쓸 수 없습니다 — [내장]으로 돌아가거나 모든 파일 권한을 켜세요");
+            return;
+        }
         dialog = DosDialog.show(this, stage, "F9 찾기",
                 new String[]{"기준 폴더: " + p.path, "이름 일부 또는 *.확장자 로 찾습니다."},
                 "*.jpg", new String[]{"찾기", "취소"}, new DosDialog.OnResult() {
@@ -2045,6 +2478,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void doZip() {
         final Panel p = cur();
+        if (p.safMode()) {
+            setMsg("외장 폴더 접근(SAF) 모드에서는 ZIP 을 만들 수 없습니다 — 모든 파일 권한을 켜면 됩니다");
+            return;
+        }
         final Panel.Row r = p.current();
         if (r != null && !r.parent && !r.isDir && "zip".equalsIgnoreCase(r.ext)) {
             zipDialog(r.fullPath);
@@ -2248,6 +2685,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (dialog != null && dialog.isShowing()) return super.dispatchKeyEvent(e);
+        if (imagePopup != null) {        // 사진 크게 보기 팝업이 떠 있으면 뒤 화면은 건드리지 않는다
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                hideImagePopup();
+            }
+            return true;
+        }
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
@@ -2323,12 +2766,20 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     @Override
     public void onBackPressed() {
+        if (imagePopup != null) {       // v1.0.7 — 사진 크게 보기를 먼저 닫는다
+            hideImagePopup();
+            return;
+        }
         if (dialog != null && dialog.isShowing()) {
             dialog.dismiss();
             dialog = null;
             return;
         }
         Panel p = cur();
+        if (p.safMode()) {          // v1.0.7 — 폴더 접근(SAF) 모드의 한 단계 위
+            goParent();
+            return;
+        }
         if (p.recentMode) {
             p.recentMode = false;
             loadPanel(active);

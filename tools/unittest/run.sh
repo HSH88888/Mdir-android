@@ -10,10 +10,11 @@ cp ../../app/src/com/hsh/mdir/Panel.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/Hangul.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/ToolBar.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/OpenRule.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/ExtRule.java com/hsh/mdir/
 "$JDK/bin/javac" -d out com/hsh/mdir/Panel.java com/hsh/mdir/Hangul.java com/hsh/mdir/ToolBar.java \
-    com/hsh/mdir/OpenRule.java \
+    com/hsh/mdir/OpenRule.java com/hsh/mdir/ExtRule.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
-    com/hsh/mdir/OpenRuleTest.java
+    com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
 echo "── Hangul"
@@ -22,3 +23,5 @@ echo "── ToolBar"
 "$JDK/bin/java" -cp out com.hsh.mdir.ToolBarTest
 echo "── OpenRule"
 "$JDK/bin/java" -cp out com.hsh.mdir.OpenRuleTest
+echo "── ExtRule"
+"$JDK/bin/java" -cp out com.hsh.mdir.ExtRuleTest

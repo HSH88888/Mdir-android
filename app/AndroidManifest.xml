@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hsh.mdir"
-    android:versionCode="7"
-    android:versionName="1.0.6">
+    android:versionCode="8"
+    android:versionName="1.0.7">
 
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
 
@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!-- v1.0.5 — 목록에서 .apk 를 누르면 안드로이드 패키지 설치기로 넘긴다. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- v1.0.7 — USB OTG 메모리. 없어도 되는 기능이라 required=false 로 둔다. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <!-- 다른 앱이 파일을 열 수 있는지(ACTION_VIEW) 물어볼 수 있게 — Android 11+ 패키지 가시성 -->
     <queries>

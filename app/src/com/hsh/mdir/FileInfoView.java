@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.io.File;
@@ -30,8 +31,16 @@ import java.util.Map;
  *
  * 아이콘은 폴더·APK·ZIP·PDF·문서·음악·영상·그림을 도스 느낌의 선으로 직접 그린다.
  * 그림 파일은 실제 썸네일을 줄여서 보여 주고(실패하면 그림 아이콘), 결과는 경로별로 기억한다.
+ *
+ * v1.0.7 — 그림 파일의 썸네일(아이콘)을 탭하면 {@link ImagePopup} 이 그 사진을 크게 띄운다.
+ * 썸네일 오른쪽 아래에 확대 표시(⤢)를 그려 눌러도 된다는 것을 알 수 있게 했다.
  */
 class FileInfoView extends View {
+
+    /** 썸네일 탭 — 이 파일을 크게 보여 달라. */
+    interface OnImageTap {
+        void onImageTap(String path, String name);
+    }
 
     /** 썸네일을 만들 파일 크기 한계 — 이보다 크면 아이콘만 그린다. */
     private static final long THUMB_MAX_BYTES = 32L * 1024 * 1024;
@@ -65,6 +74,10 @@ class FileInfoView extends View {
     private Bitmap thumb;
     /** 세로 패널로 그리는가 — 펼친 폴드·가로 화면의 오른쪽 [파일 정보] (v1.0.6). */
     private boolean vertical;
+    /** 썸네일을 탭했을 때 알려 줄 곳 (v1.0.7). */
+    private OnImageTap imageTap;
+    /** 지금 그려진 아이콘(썸네일) 상자 — 탭 판정에 쓴다. */
+    private final RectF iconBox = new RectF();
 
     FileInfoView(Context c) {
         super(c);
@@ -74,6 +87,17 @@ class FileInfoView extends View {
         pLine.setStrokeWidth(Math.max(1f, Dos.dp(c, 1f)));
         pFill.setStyle(Paint.Style.FILL);
         setBackgroundColor(Dos.BG);
+        setClickable(true);
+    }
+
+    /** 썸네일 탭을 받을 곳을 정한다 — MainActivity 가 사진 크게 보기 팝업을 연다. */
+    void setOnImageTap(OnImageTap l) {
+        imageTap = l;
+    }
+
+    /** 지금 커서 항목이 그림 파일인가 (탭하면 크게 보기가 되는가). */
+    boolean canZoom() {
+        return kind == KIND_IMAGE;
     }
 
     /** 세로 패널 모드 — 아이콘을 위에, 이름·경로·종류·크기·수정·권한을 아래로 쌓는다. */
@@ -244,7 +268,9 @@ class FileInfoView extends View {
         int box = Math.min(h - pad * 2, Dos.dp(getContext(), 76));
         int ix = pad + Dos.dp(getContext(), 2);
         int iy = (h - box) / 2;
+        iconBox.set(ix, iy, ix + box, iy + box);
         drawIcon(c, ix, iy, box);
+        if (kind == KIND_IMAGE) zoomMark(c);
 
         // 글자 — 이름 / 경로 / 종류·크기 / 수정·권한
         float x = ix + box + Dos.dp(getContext(), 8);
@@ -297,11 +323,22 @@ class FileInfoView extends View {
 
         // 아이콘 칸 — 위쪽 정사각형 (세로 패널은 폭이 좁아 56dp 면 충분하다)
         int box = Math.min(Math.round(maxW), Dos.dp(getContext(), 56));
+        iconBox.set(x, pad + Dos.dp(getContext(), 2), x + box, pad + Dos.dp(getContext(), 2) + box);
         drawIcon(c, Math.round(x), pad + Dos.dp(getContext(), 2), box);
+        if (kind == KIND_IMAGE) zoomMark(c);
 
         float y = pad + Dos.dp(getContext(), 2) + box + Dos.dp(getContext(), 6);
         float bottom = h - pad - Dos.dp(getContext(), 2);
         pText.setTextAlign(Paint.Align.LEFT);
+
+        // 그림 파일이면 썸네일을 누르면 커진다는 것을 바로 아래에 적어 둔다 (v1.0.7)
+        if (kind == KIND_IMAGE) {
+            pText.setTextSize(Dos.sp(getContext(), 8.5f));
+            pText.setColor(Dos.YELLOW);
+            y = drawLines(c, java.util.Collections.singletonList("탭 = 사진 크게 보기"),
+                    x, y, maxW, bottom);
+            y += Dos.dp(getContext(), 3);
+        }
 
         // 이름 (노랑, 최대 3줄)
         pText.setTextSize(Dos.sp(getContext(), 11.5f));
@@ -511,5 +548,38 @@ class FileInfoView extends View {
         pText.setTextAlign(Paint.Align.CENTER);
         c.drawText(s, x + box / 2f, y + box - grid * 1.6f, pText);
         pText.setTextAlign(Paint.Align.LEFT);
+    }
+
+    /**
+     * 그림 파일 썸네일 오른쪽 아래의 확대 표시(⤢) — v1.0.7.
+     * 탭하면 사진이 크게 뜬다는 것을 알려 준다(아이콘 그림을 가리지 않게 작게).
+     */
+    private void zoomMark(Canvas c) {
+        if (iconBox.width() <= 0) return;
+        float s = Dos.dp(getContext(), 11);
+        float r = iconBox.right - Dos.dp(getContext(), 1);
+        float b = iconBox.bottom - Dos.dp(getContext(), 1);
+        pFill.setColor(Dos.YELLOW);
+        c.drawRect(r - s, b - s, r, b, pFill);
+        pLine.setColor(Dos.BG);
+        float in = Dos.dp(getContext(), 2.5f);
+        c.drawLine(r - s + in, b - in, r - in, b - s + in, pLine);
+        c.drawLine(r - s + in, b - in, r - s + in, b - in - in, pLine);
+        c.drawLine(r - in, b - s + in, r - in - in, b - s + in, pLine);
+    }
+
+    /**
+     * 썸네일 탭 — 그림 파일일 때만 크게 보기를 알린다 (v1.0.7).
+     * 그 밖의 파일·폴더는 아무 일도 하지 않아 아래 목록 조작을 방해하지 않는다.
+     */
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+            if (kind == KIND_IMAGE && imageTap != null && iconBox.width() > 0
+                    && iconBox.contains(ev.getX(), ev.getY())) {
+                imageTap.onImageTap(path, name);
+            }
+        }
+        return true;
     }
 }

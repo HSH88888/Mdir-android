@@ -21,6 +21,8 @@ class Panel {
         boolean hidden;
         /** 목록 맨 위의 ".." 항목 */
         boolean parent;
+        /** v1.0.7 — SAF 목록에서 온 항목이면 그 document id (아니면 null). */
+        String docId;
         /** F9 검색 결과에서 온 항목이면 검색 기준 폴더 */
         String fromRoot;
 
@@ -43,8 +45,54 @@ class Panel {
     /** `[최근 파일]` 목록을 보여 주는 중인가 (누르면 최신순으로 다시 훑는다). */
     boolean recentMode = false;
 
+    // ── v1.0.7 외장 메모리 폴더 접근(SAF) 모드
+    //   safTree 가 있으면 path 는 화면에 보여 줄 이름("1A2B-3C4D/Download")이고,
+    //   실제 목록은 safDocId 폴더를 안드로이드 폴더 접근(SAF)으로 읽는다.
+    //   그때 Row.fullPath 에는 content:// URI 가 들어간다.
+    /** 고른 폴더의 트리 URI — null 이면 평소의 절대 경로 목록. */
+    String safTree;
+    /** 그 트리의 맨 위 폴더 document id. */
+    String safRoot;
+    /** 지금 보고 있는 폴더의 document id. */
+    String safDocId;
+    /** 화면에 보여 줄 맨 위 이름 — "1A2B-3C4D". */
+    String safLabel = "";
+    /** 맨 위부터 지금 폴더까지 내려온 document id 들. */
+    final ArrayList<String> safIds = new ArrayList<>();
+    /** 그때 고른 폴더 이름들 — 화면 표시 경로에 쓴다. */
+    final ArrayList<String> safNames = new ArrayList<>();
+
     Panel(String path) {
         this.path = norm(path);
+    }
+
+    /** 이 패널이 외장 메모리를 폴더 접근(SAF)으로 보고 있는가. */
+    boolean safMode() {
+        return safTree != null;
+    }
+
+    /** 폴더 접근 모드를 그만둔다 — 내장 메모리로 옮겨 갈 때. */
+    void clearSaf() {
+        safTree = null;
+        safRoot = null;
+        safDocId = null;
+        safLabel = "";
+        safIds.clear();
+        safNames.clear();
+    }
+
+    /** SAF 모드의 화면 표시 경로 — "1A2B-3C4D/Download". */
+    String safDisplayPath() {
+        StringBuilder b = new StringBuilder(safLabel == null ? "외장 메모리" : safLabel);
+        for (String n : safNames) b.append('/').append(n);
+        return b.toString();
+    }
+
+    /** 지금 폴더의 한 단계 위 document id — 맨 위면 null. */
+    String safParentDocId() {
+        if (safIds.isEmpty()) return null;
+        int n = safIds.size();
+        return n >= 2 ? safIds.get(n - 2) : safRoot;
     }
 
     /** 끝의 '/' 를 지운 경로 ("/" 는 그대로). */

@@ -4,7 +4,7 @@ package com.hsh.mdir;
  * ToolBar 단위 시험 — v1.0.6 상단 툴바 흐름 배치·[파일 정보] 오른쪽 패널 기하.
  *
  * 사용자가 정한 규칙을 그대로 검사한다:
- *   · 항목은 한 줄기다 — 내장 … 파일 정보 / 1칸 … 노트북 / 가- … 간단.
+ *   · 항목은 한 줄기다 — 내장 외장 다운로드 … 파일 정보 / 1칸 … 노트북 / 가- … 간단.
  *   · 1·3줄(저장소 이동·보기)은 늘 흐름에 있고, 가운데 배치·환경 줄만 [∨] 로 넣고 뺀다.
  *   · 화면 폭에 맞춰 줄이 바뀐다 — 넓으면 1~2줄, 좁으면 2~3줄 ([∨] 단추 폭은 첫 줄에서 뺀다).
  *   · 폭 560dp 이상이면 [파일 정보]를 오른쪽 세로 패널로 둔다.
@@ -46,26 +46,27 @@ public class ToolBarTest {
 
     public static void main(String[] args) {
         System.out.println("[항목 순서 — 한 줄기]");
-        check("1줄 항목 순서", same(ToolBar.TOP, "내장", "다운로드", "사진", "문서", "최근 파일", "파일 정보"),
+        check("1줄 항목 순서", same(ToolBar.TOP, "내장", "외장", "다운로드", "사진", "문서", "최근 파일", "파일 정보"),
                 java.util.Arrays.toString(ToolBar.TOP));
+        check("1줄 두 번째 칸이 외장", "외장".equals(ToolBar.TOP[1]), ToolBar.TOP[1]);
         check("3줄 항목 순서", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히", "간단"),
                 java.util.Arrays.toString(ToolBar.BOTTOM));
         check("2줄 칸 수", ToolBar.MORE.length == 1 && ToolBar.MORE[0].length == 6,
                 "" + ToolBar.MORE.length);
 
         String[] folded = ToolBar.flowItems(false);
-        check("접힘 = 1줄+3줄 (11칸)", folded.length == 11, "" + folded.length);
+        check("접힘 = 1줄+3줄 (12칸)", folded.length == 12, "" + folded.length);
         check("접힘 첫 칸은 내장", folded[0].equals("내장"), folded[0]);
         check("접힘 끝 칸은 간단", folded[folded.length - 1].equals("간단"),
                 folded[folded.length - 1]);
         check("접힘에 배치·환경 없음", !ToolBar.inFolded("노트북"), "");
 
         String[] open = ToolBar.flowItems(true);
-        check("펼침 = 17칸", open.length == 17, "" + open.length);
-        check("펼침 — 6번째 뒤가 1칸", open[5].equals("파일 정보") && open[6].equals("1칸"),
-                open[5] + "/" + open[6]);
-        check("펼침 — 노트북 뒤가 가-", open[11].equals("노트북") && open[12].equals("가-"),
-                open[11] + "/" + open[12]);
+        check("펼침 = 18칸", open.length == 18, "" + open.length);
+        check("펼침 — 파일 정보 뒤가 1칸", open[6].equals("파일 정보") && open[7].equals("1칸"),
+                open[6] + "/" + open[7]);
+        check("펼침 — 노트북 뒤가 가-", open[12].equals("노트북") && open[13].equals("가-"),
+                open[12] + "/" + open[13]);
 
         for (String s : ToolBar.TOP) {
             check("늘 보임 — " + s, ToolBar.inFolded(s), s);
@@ -104,7 +105,7 @@ public class ToolBarTest {
         check("빈 흐름은 1줄", ToolBar.rowsIn(ToolBar.rowOfItems(new int[0], 3f, 100f, 0f)) == 1, "");
 
         // 실제 화면 크기 — 접힘 380dp, 펼침 673dp. 버튼 폭은 글자 폭 근사(한글 12.5dp, 여백 12dp, 최소 34dp)
-        int[] topW = {37, 62, 37, 37, 63, 63};
+        int[] topW = {37, 37, 62, 37, 37, 63, 63};
         int[] moreW = {37, 49, 49, 62, 74, 86};
         int[] botW = {34, 34, 62, 49, 37};
         int[] foldedW = concat(topW, botW);
