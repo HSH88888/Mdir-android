@@ -43,6 +43,9 @@ import java.util.Locale;
  *   │ [회전 0°] [소리 8/15] [밝기 60%]          │     펼친 화면은 6칸씩 2줄 (PlayerBars)
  *   └────────────────────────────────────────────┘
  *
+ *  · v1.0.11 — 화면이 돌아가도(회전·반접힘) 재생을 끊지 않는다: 겹침 판이 창에 붙은 채 남아
+ *    TextureView 의 Surface 가 살아 있고, 자리는 {@link VideoFit} 이 **매번 다시** 잰다.
+ *    바를 숨긴 상태의 안내 글씨("가운데 탭 = 제어 바 …")는 지웠다 — 영상만 보인다.
  *  · v1.0.10 — 단추를 키보드 단추(38dp)보다 큰 46dp 로 키우고 글자를 12.5sp 로 키웠다.
  *    화면 폭에 따라 한 줄 칸 수를 바꿔 380dp 접은 화면에서도 잘리거나 뭉개지지 않는다.
  *  · 화면 **가운데를 한 번 탭** = 위·아래 바가 나오고, 다시 탭하면 즉시 사라진다
@@ -89,6 +92,9 @@ class VideoPlayer {
     private boolean hasSurface;
     private boolean prepared;
     private boolean closed;
+    /** v1.0.11 — Surface 가 잠깐 사라졌다 돌아올 때 이어 볼 자리·재생 여부. */
+    private long resumeAt;
+    private boolean resumePlay;
     private boolean bars = true;
     private boolean locked;
     private int videoW;
@@ -157,10 +163,12 @@ class VideoPlayer {
 
             @Override
             public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) {
+                layoutVideo();      // v1.0.11 — 화면 크기가 바뀌면 자리를 다시 잰다
             }
 
             @Override
             public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
+                rememberPosition();     // v1.0.11 — 돌아오면 보던 자리에서 이어 본다
                 hasSurface = false;
                 releasePlayer();
                 return true;
@@ -229,9 +237,24 @@ class VideoPlayer {
         return i >= 0 && i + 1 < path.length() ? path.substring(i + 1) : path;
     }
 
+    /**
+     * Surface 를 잃기 직전의 자리·재생 여부를 기억한다 (v1.0.11).
+     * 정상적인 회전에서는 Surface 가 살아 있어 이 값을 쓸 일이 없지만, 기기가 화면을 다시 만들거나
+     * 앱이 잠깐 배경으로 갔다 오면 처음(0초)부터 다시 틀지 않고 보던 자리로 돌아온다.
+     */
+    private void rememberPosition() {
+        if (!prepared) return;
+        resumeAt = position();
+        resumePlay = playing();
+    }
+
     /** 지금 편을 처음부터 준비한다. */
     private void startCurrent() {
         if (!hasSurface || closed) return;
+        long resume = resumeAt;
+        boolean wasPlaying = resumePlay;
+        resumeAt = 0;
+        resumePlay = false;
         releasePlayer();
         error = null;
         duration = 0;
@@ -263,9 +286,17 @@ class VideoPlayer {
                     videoW = mp.getVideoWidth();
                     videoH = mp.getVideoHeight();
                     applySpeed();
-                    try {
-                        mp.start();
-                    } catch (RuntimeException ignored) {
+                    if (resume > 0 && duration > 0) {      // v1.0.11 — 보던 자리로
+                        try {
+                            mp.seekTo((int) Math.min(Integer.MAX_VALUE, resume));
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                    if (resume <= 0 || wasPlaying) {       // 멈춰 두었던 영상은 멈춘 채로
+                        try {
+                            mp.start();
+                        } catch (RuntimeException ignored) {
+                        }
                     }
                     layoutVideo();
                     if (controls != null) controls.invalidate();
@@ -385,6 +416,8 @@ class VideoPlayer {
         }
         index = to;
         state.reset();          // 다음 편은 1.0x · 맞춤 · 0° 로
+        resumeAt = 0;           // 다음 편은 처음부터 (v1.0.11)
+        resumePlay = true;
         startCurrent();
         if (listener != null) listener.onPage(index, pathNow());
     }
@@ -459,37 +492,48 @@ class VideoPlayer {
 
     // ────────────────────────────────────── 영상 자리 (비율·회전)
 
-    /** 비율·회전에 맞춰 TextureView 의 자리와 각도를 잡는다. */
+    /**
+     * 비율·회전에 맞춰 TextureView 의 자리와 각도를 **매번 처음부터** 잡는다 (v1.0.11 — VideoFit).
+     * 회전·반접힘으로 화면 크기가 바뀌면 layout 이 바뀌며 이 함수가 다시 불리고, 바 높이도
+     * 새 폭으로 다시 재므로 단추 3줄↔2줄이 바뀌어도 영상이 바 밑으로 들어가지 않는다.
+     */
     private void layoutVideo() {
         if (layer == null || texture == null) return;
         int w = layer.getWidth();
         int h = layer.getHeight();
-        if (w <= 0 || h <= 0) return;
+        if (w <= 0 || h <= 0) return;       // 아직 자리가 안 잡혔으면 다음 layout 에서 다시
 
-        // 바가 차지하는 만큼은 비워 둔다 — 영상이 제어 바 밑으로 들어가지 않게.
-        // v1.0.10 — 바 높이는 PlayerBars 가 폭에 따라 잰다(단추 46dp · 접은 화면 3줄).
+        // 바가 차지하는 만큼은 비워 둔다 — v1.0.10 바 높이는 PlayerBars 가 폭에 따라 잰다
+        // (단추 46dp · 접은 화면 3줄 / 펼친 화면 2줄).
         float topPad = PlayerBars.topHeight(density());
         float botPad = controls != null ? controls.bottomHeight(w)
                 : PlayerBars.bottomHeight(w, density());
-        int areaH = Math.max(1, h - Math.round(topPad + botPad));
-        float[] rect = PlayerState.rect(state.ratio(), w, areaH, videoW, videoH, state.rotation());
-        float cx = w / 2f;
-        float cy = topPad + areaH / 2f;
-        boolean side = PhotoFit.sideways(state.rotation());
-        float preW = side ? rect[3] : rect[2];
-        float preH = side ? rect[2] : rect[3];
-        if (preW < 1f || preH < 1f) {
-            preW = w;
-            preH = areaH;
-        }
+        float[] r = VideoFit.place(w, h, topPad, botPad,
+                state.ratio(), videoW, videoH, state.rotation());
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) texture.getLayoutParams();
-        lp.width = Math.round(preW);
-        lp.height = Math.round(preH);
-        lp.gravity = Gravity.TOP | Gravity.START;
-        texture.setLayoutParams(lp);
-        texture.setRotation(state.rotation());
-        texture.setX(cx - preW / 2f);
-        texture.setY(cy - preH / 2f);
+        int nw = Math.max(1, Math.round(r[VideoFit.W]));
+        int nh = Math.max(1, Math.round(r[VideoFit.H]));
+        if (lp.width != nw || lp.height != nh) {
+            lp.width = nw;
+            lp.height = nh;
+            lp.gravity = Gravity.TOP | Gravity.START;
+            texture.setLayoutParams(lp);
+        }
+        texture.setRotation(state.rotation());      // 회전은 가운데를 축으로 — 재는 값은 이미 뒤집힌 크기
+        texture.setX(r[VideoFit.X]);
+        texture.setY(r[VideoFit.Y]);
+        if (controls != null) controls.invalidate();
+    }
+
+    /**
+     * 화면이 돌아갔다(회전·반접힘) — 겹침은 그대로 두고 자리만 다시 잡는다 (v1.0.11).
+     * 전체화면으로 숨긴 시스템 바를 다시 숨기고, 화면 꺼짐 방지도 다시 건다.
+     */
+    void onConfigChanged() {
+        if (closed) return;
+        hideSystemBars(true);
+        if (layer != null) layer.setKeepScreenOn(true);
+        layoutVideo();
         if (controls != null) controls.invalidate();
     }
 
@@ -587,13 +631,7 @@ class VideoPlayer {
             }
 
             if (!bars) {
-                // 바가 숨은 상태 — 안내 한 줄만 아주 흐리게
-                pText.setTextAlign(Paint.Align.CENTER);
-                pText.setTextSize(Dos.sp(getContext(), 9.5f));
-                pText.setColor(0x66FFFFFF);
-                c.drawText("가운데 탭 = 제어 바 · 왼쪽/오른쪽 1/3 = 이전/다음", w / 2f,
-                        h - 12f * d, pText);
-                pText.setTextAlign(Paint.Align.LEFT);
+                // 바가 숨은 상태 (v1.0.11) — 안내 글씨 없이 영상만 보인다.
                 return;
             }
 

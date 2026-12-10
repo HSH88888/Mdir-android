@@ -880,6 +880,15 @@ class ImagePopup extends View {
         toggleChrome();                 // 사진 밖(테두리·바 여백) — 바 접기/되살리기
     }
 
+    /**
+     * 화면이 돌아갔다(회전·반접힘) — v1.0.11. 자리·맞춤 배율은 그릴 때마다(getWidth/getHeight)
+     * 다시 재므로 여기서는 전체화면 상태에 맞춰 시스템 바만 다시 맞춘다.
+     */
+    void onConfigChanged() {
+        applySystemBars(chrome);
+        invalidate();
+    }
+
     /** 위·아래 테두리와 바를 켜고 끈다 — 화면 끝까지 볼 때. */
     private void toggleChrome() {
         chrome = !chrome;

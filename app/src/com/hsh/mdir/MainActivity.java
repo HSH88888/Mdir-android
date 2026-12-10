@@ -33,7 +33,11 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.9 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.11 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.11 — 겹침 판(`overlayHost`): 사진 크게 보기·동영상 플레이어를 떼지 않는 판에 얹는다.
+ *   회전·반접힘으로 `buildUi()` 가 화면을 다시 그려도 두 겹침은 창에 붙은 채 남아,
+ *   재생 중인 동영상의 Surface 가 살아 있다(넘기다 다운되던 것의 원인).
  *
  * v1.0.9 에서 더한 것 — 사진·동영상 열기 선택, 자체 동영상 플레이어, 아이콘 격자 보기, F1 도움말:
  *   · 목록에서 **사진**을 열면 도스 선택 창으로 [MDIR 사진 뷰어] ↔ [다른 앱으로 열기] 를,
@@ -123,7 +127,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.10";
+    static final String VERSION_NAME = "v1.0.11";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
@@ -208,6 +212,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private ExtLink extLink = new ExtLink();
     /** v1.0.9 — 내장 동영상 플레이어 (떠 있지 않으면 null). */
     private VideoPlayer videoPlayer;
+    /**
+     * v1.0.11 — 사진 크게 보기·동영상 플레이어를 얹는 **떼지 않는** 겹침 판.
+     *
+     * v1.0.10 까지는 두 겹침을 root 에 바로 얹어서, 회전·반접힘으로 buildUi() 가 화면을 다시
+     * 그릴 때 root.removeAllViews() 가 겹침까지 창에서 떼어 냈다 — TextureView 의 Surface 가
+     * 사라져 재생이 끊기고(기기에 따라 강제 종료) 사진 팝업도 닫혔다. 이제 buildUi() 는
+     * 이 판만은 그대로 두고 그 아래 화면만 다시 그린 뒤 맨 위로 올린다.
+     */
+    private FrameLayout overlayHost;
 
     // ────────────────────────────────────────────── 수명주기
 
@@ -223,6 +236,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         root = new FrameLayout(this);
         root.setBackgroundColor(Dos.BG);
         setContentView(root);
+        overlayHost();          // v1.0.11 — 겹침 판을 먼저 만들어 둔다(회전해도 안 떼진다)
         buildUi();
 
         loadPanel(0);
@@ -260,6 +274,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     public void onConfigurationChanged(Configuration cfg) {
         super.onConfigurationChanged(cfg);
         buildUi();
+        // v1.0.11 — 겹침(재생 중인 동영상·떠 있는 사진)은 buildUi() 가 건드리지 않는다.
+        //  화면 크기만 새로 맞추고, 동영상이면 전체화면 시스템 바를 다시 숨긴다.
+        if (videoPlayer != null) videoPlayer.onConfigChanged();
+        if (imagePopup != null) imagePopup.onConfigChanged();
     }
 
     private void loadPrefs() {
@@ -423,11 +441,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         layout = resolveLayout();
         wide = horizontalSplit(layout, getResources().getConfiguration());
         root.setBackgroundColor(Dos.BG);
-        root.removeAllViews();
-        imagePopup = null;      // 화면을 다시 그리면 떠 있던 사진 팝업도 정리된다
-        if (videoPlayer != null) {  // v1.0.9 — 동영상 플레이어도 정리(밝기·시스템 바 복구)
-            videoPlayer.close();
-            videoPlayer = null;
+        // v1.0.11 — 겹침 판(overlayHost)은 창에 붙인 채로 두고 그 아래 화면만 다시 그린다.
+        //  (root.removeAllViews() 로 겹침까지 떼면 TextureView 의 Surface 가 사라져
+        //   회전할 때 동영상이 끊기거나 강제 종료되고, 사진 팝업도 닫혔다)
+        for (int i = root.getChildCount() - 1; i >= 0; i--) {
+            if (root.getChildAt(i) != overlayHost) root.removeViewAt(i);
         }
 
         LinearLayout col = new LinearLayout(this);
@@ -550,8 +568,26 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         col.addView(buildStatusBar(), lp(-1, -2, 0));
 
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        if (overlayHost != null && overlayHost.getParent() == root) {
+            root.bringChildToFront(overlayHost);   // 떠 있는 사진·동영상은 늘 맨 위
+        }
         updateInfo();
         updateBadge();
+    }
+
+    /**
+     * v1.0.11 — 겹침(사진 크게 보기·동영상 플레이어)을 얹는 판. buildUi() 가 다시 그려도
+     * 이 판과 그 안의 뷰는 창에 붙은 채로 남는다(회전해도 재생·확대 상태 유지).
+     */
+    private ViewGroup overlayHost() {
+        if (overlayHost == null) {
+            overlayHost = new FrameLayout(this);
+        }
+        if (root != null && overlayHost.getParent() != root) {
+            root.addView(overlayHost, new FrameLayout.LayoutParams(-1, -1));
+        }
+        if (root != null) root.bringChildToFront(overlayHost);
+        return overlayHost;
     }
 
     private View scrolling(View inner) {
@@ -1490,7 +1526,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 hideImagePopup();
             }
         });
-        root.addView(imagePopup, new FrameLayout.LayoutParams(-1, -1));
+        overlayHost().addView(imagePopup, new FrameLayout.LayoutParams(-1, -1));
         imagePopup.requestFocus();
         String msg = images.length > 1
                 ? "사진 " + images.length + "장 — 좌우로 밀거나 끝을 탭해 넘기기 · 한 번 탭 = 전체화면 · [자동] = 3·5초"
@@ -2189,7 +2225,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         hideImagePopup();
         imagePanel = active;
         if (videoPlayer != null) videoPlayer.close();
-        videoPlayer = VideoPlayer.open(this, root, videos, at, new VideoPlayer.Listener() {
+        videoPlayer = VideoPlayer.open(this, overlayHost(), videos, at, new VideoPlayer.Listener() {
             @Override
             public void onPage(int index, String now) {
                 syncImageCursor(now);

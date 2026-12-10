@@ -22,6 +22,7 @@ cp ../../app/src/com/hsh/mdir/PhotoFit.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/PhotoBars.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/PlayerBars.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/PlayerState.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/VideoFit.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/ExtLink.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/IconGrid.java com/hsh/mdir/
 "$JDK/bin/javac" -d out com/hsh/mdir/Panel.java com/hsh/mdir/Hangul.java com/hsh/mdir/ToolBar.java \
@@ -30,14 +31,16 @@ cp ../../app/src/com/hsh/mdir/IconGrid.java com/hsh/mdir/
     com/hsh/mdir/GalleryNav.java com/hsh/mdir/Slideshow.java \
     com/hsh/mdir/MediaRule.java com/hsh/mdir/PhotoFit.java com/hsh/mdir/PhotoBars.java \
     com/hsh/mdir/PlayerBars.java \
-    com/hsh/mdir/PlayerState.java com/hsh/mdir/ExtLink.java com/hsh/mdir/IconGrid.java \
+    com/hsh/mdir/PlayerState.java com/hsh/mdir/VideoFit.java \
+    com/hsh/mdir/ExtLink.java com/hsh/mdir/IconGrid.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
     com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java \
     com/hsh/mdir/ListScrollTest.java com/hsh/mdir/KeyLayoutTest.java \
     com/hsh/mdir/GalleryNavTest.java com/hsh/mdir/SlideshowTest.java \
     com/hsh/mdir/MediaRuleTest.java com/hsh/mdir/PhotoFitTest.java \
     com/hsh/mdir/PhotoBarsTest.java com/hsh/mdir/PlayerBarsTest.java \
-    com/hsh/mdir/PlayerStateTest.java com/hsh/mdir/ExtLinkTest.java com/hsh/mdir/IconGridTest.java
+    com/hsh/mdir/PlayerStateTest.java com/hsh/mdir/VideoFitTest.java \
+    com/hsh/mdir/ExtLinkTest.java com/hsh/mdir/IconGridTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
 echo "── Hangul"
@@ -66,6 +69,8 @@ echo "── PlayerBars (동영상 제어 바 단추 자리)"
 "$JDK/bin/java" -cp out com.hsh.mdir.PlayerBarsTest
 echo "── PlayerState (동영상 제어)"
 "$JDK/bin/java" -cp out com.hsh.mdir.PlayerStateTest
+echo "── VideoFit (회전 때 동영상 자리 다시 재기)"
+"$JDK/bin/java" -cp out com.hsh.mdir.VideoFitTest
 echo "── ExtLink (확장자별 연결 기억)"
 "$JDK/bin/java" -cp out com.hsh.mdir.ExtLinkTest
 echo "── IconGrid (아이콘 격자 열 수·타일)"

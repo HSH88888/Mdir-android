@@ -1,12 +1,39 @@
-# MDIR v1.0.10 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
+# MDIR v1.0.11 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
 
 코발트 블루 바탕에 시안 경로·노란 선택, 모노스페이스 1dp 직선 박스 — 도스 시절
 MDIR III 의 2패널 화면과 조작 감각을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-- 패키지: `com.hsh.mdir` · versionCode **11** · versionName **`1.0.10`**
+- 패키지: `com.hsh.mdir` · versionCode **12** · versionName **`1.0.11`**
 - minSdk 30 (Android 11) / targetSdk 34
 - ABI: **arm64-v8a 단독** · `extractNativeLibs="true"`
-- APK: **약 353 KB** (Rust 엔진 + dex, `dist/mdir-1.0.10.apk`)
+- APK: **약 353 KB** (Rust 엔진 + dex, `dist/mdir-1.0.11.apk`)
+
+## v1.0.11 에서 고친 것 — 회전해도 동영상이 끊기지 않는다, 바 숨김 안내 글씨 삭제
+
+### 1. 동영상 재생 중 기기를 돌리면 앱이 다운되던 것
+
+- 원인: 회전·반접힘 센서로 `MainActivity.onConfigurationChanged` → `buildUi()` 가 불리면
+  화면을 다시 그리며 `root.removeAllViews()` 로 **동영상 겹침까지 창에서 떼어 냈습니다.**
+  TextureView 의 Surface 가 사라지고 `videoPlayer.close()` 가 메인 스레드에서 `MediaPlayer.stop()`
+  ·`release()` 를 부르면서, 기기에 따라 재생이 끊기는 정도가 아니라 강제 종료/멈춤(ANR)까지 갔습니다.
+  같은 이유로 떠 있던 **사진 크게 보기 팝업도 닫혔습니다.**
+- 고침: 사진 팝업과 동영상 플레이어를 **떼지 않는 겹침 판(`overlayHost`)** 에 얹었습니다.
+  `buildUi()` 는 이 판만 남겨 두고 그 아래 화면(제목·툴바·2패널·키보드)만 다시 그린 뒤
+  `bringChildToFront` 로 겹침을 맨 위에 올립니다 — **Surface 가 살아 있어 재생이 그대로 이어집니다.**
+- 영상 자리는 `VideoFit`(순수 자바)이 **매번 처음부터** 다시 잽니다. 폭이 바뀌면 아래 바가
+  3줄↔2줄로 달라지므로 영상 영역(`areaH`)도 새로 재고, 위·아래 바를 비운 자리에 가운데로 놓습니다.
+  화면 크기가 0 이거나 비율이 이상해도 0px·NaN 이 나오지 않습니다(TextureView 행렬이 깨지지 않게).
+- 화면이 돌아간 뒤에도 전체화면 시스템 바를 다시 숨기고 화면 꺼짐 방지를 다시 겁니다
+  (`VideoPlayer.onConfigChanged()`). 사진 팝업은 전체화면 상태에 맞춰 시스템 바만 다시 맞춥니다.
+- Surface 가 어쩌다 다시 만들어지는 경우(앱이 잠깐 배경으로 갔다 오는 등)에는 처음 0초가 아니라
+  **보던 자리에서 이어 봅니다**(`rememberPosition()`).
+- 플레이어 안 `[회전]` 단추도 같은 `VideoFit` 을 쓰므로 Surface 를 새로 만들지 않고 크기·각도만 바꿉니다.
+
+### 2. 바를 숨겼을 때 나오던 아래 안내 글씨
+
+- `VideoPlayer` 의 `if (!bars)` 블록이 `"가운데 탭 = 제어 바 · 왼쪽/오른쪽 1/3 = 이전/다음"`
+  한 줄을 늘 그렸습니다. **지웠습니다** — 바가 숨으면 영상만 보입니다.
+  조작은 그대로입니다(가운데 탭 = 바, 좌·우 1/3 = 이전/다음, 가운데 바깥을 탭하면 바 접기).
 
 ## v1.0.10 에서 바뀐 것 — 사진 아래 바 2줄 큰 단추, [고정]·[자동맞춤], 동영상 큰 단추
 
@@ -484,7 +511,7 @@ mdir-android/
 필요한 것: Rust(arm64 target), Android SDK build-tools 34, platform android-34, NDK clang 래퍼, JDK 17.
 
 ```sh
-sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.10.apk
+sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.11.apk
 sh build.sh --no-rust    # 앱만 다시 빌드
 ```
 
@@ -510,10 +537,12 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 ## 시험
 
 ```sh
-cd rust && cargo test -p mdir-core   # 엔진 37개 (gallery 9 포함)
-sh tools/unittest/run.sh             # JVM 407개 — 패널 37 · 한글 24 · 툴바 81 · 열기 규칙 109 ·
-                                     #   외장 37 · ListScroll 40 · KeyLayout 16 · GalleryNav 36 · Slideshow 27
-sh tools/jnitest/run.sh              # JNI 경계 51개 (JVM + libmdir.so, gallery 포함)
+cd rust && cargo test -p mdir-core   # 엔진 46개 (gallery·photo 포함)
+sh tools/unittest/run.sh             # JVM 768개 — 패널 37 · 한글 24 · 열기 규칙 109 · 툴바 86 ·
+                                     #   외장 37 · ListScroll 40 · KeyLayout 39 · GalleryNav 36 · Slideshow 27
+                                     #   MediaRule 43 · PhotoFit 57 · PhotoBars 23 · PlayerBars 27 ·
+                                     #   PlayerState 70 · VideoFit 25(회전 시 영상 자리) · ExtLink 42 · IconGrid 46
+sh tools/jnitest/run.sh              # JNI 경계 59개 (JVM + libmdir.so, gallery·photo 포함)
 ```
 
 - 목록/정렬/한글 파일명/경계(``, `/`, 숨김, 깨진 링크)
@@ -536,7 +565,9 @@ sh tools/jnitest/run.sh              # JNI 경계 51개 (JVM + libmdir.so, galle
   (`.hwp`/`.hwpx` 는 한컴오피스나 뷰어가 없으면 늘 내장 보기).
 - `.apk` 설치는 '출처를 알 수 없는 앱 설치'를 한 번 허용해야 하고, 설치 화면은 Play 프로텍트가
   한 번 더 확인할 수 있습니다(정상 동작).
-- 미리보기 이미지(`downloads/mdir-1.0.8-preview.png`, `tools/preview_108.py`)는 실제 화면 코드의 색·치수·글꼴을
+- 동영상 재생 중 **회전**은 이제 끊기지 않지만, 앱이 화면에서 완전히 벗어나(다른 앱 전체화면 등)
+  Surface 가 사라지면 그때는 플레이어가 닫힙니다 — 돌아오면 보던 자리에서 이어 봅니다.
+- 미리보기 이미지(`downloads/mdir-1.0.11-preview.png`, `tools/preview_111.py`)는 실제 화면 코드의 색·치수·글꼴을
   그대로 옮겨 그린 목업입니다. 실기기 캡처가 아닙니다.
 - 사진 뷰어의 GIF 는 첫 장면만 보입니다(움직이는 GIF 재생 아님). HEIC 는 기기 디코더가 있을 때만 열립니다.
 - 폴더 접근(SAF) 목록의 `content://` 항목은 파일로 읽을 수 없어 사진 크게 보기를 하지 않습니다(안내만).
