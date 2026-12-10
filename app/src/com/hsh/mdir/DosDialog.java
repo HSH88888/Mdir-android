@@ -28,6 +28,11 @@ class DosDialog {
         void onChoose(int index, String input);
     }
 
+    /** v1.0.9 — 단추 아래 '늘 이렇게 열기' 같은 확인칸이 함께 있는 창. */
+    interface OnResultCheck {
+        void onChoose(int index, String input, boolean checked);
+    }
+
     /** 풀 키보드가 떠 있는 동안 true — 시스템 키보드를 올리지 않는다. */
     static boolean IME_OFF = false;
 
@@ -36,6 +41,8 @@ class DosDialog {
     private View overlay;
     private EditText input;
     private View firstButton;
+    /** v1.0.9 — 확인칸(늘 이렇게 열기). 없으면 null. */
+    private android.widget.CheckBox remember;
 
     private DosDialog(Activity a, FrameLayout root) {
         this.activity = a;
@@ -45,8 +52,40 @@ class DosDialog {
     static DosDialog show(Activity a, FrameLayout root, String title, String[] lines,
                           String inputDefault, String[] buttons, final OnResult cb) {
         DosDialog d = new DosDialog(a, root);
-        d.build(title, lines, inputDefault, buttons, cb);
+        d.build(title, lines, inputDefault, buttons, cb, null, false);
         return d;
+    }
+
+    /**
+     * v1.0.9 — 아래에 확인칸이 붙는 창. 단추를 누를 때 확인칸의 상태를 함께 돌려준다.
+     * 사진·동영상을 열 때 [MDIR 뷰어] ↔ [다른 앱] 을 고르며 '이 확장자를 늘 이렇게 열기'를
+     * 함께 정하는 데 쓴다.
+     */
+    static DosDialog showCheck(Activity a, FrameLayout root, String title, String[] lines,
+                               String checkText, boolean checkDefault,
+                               String[] buttons, final OnResultCheck cb) {
+        DosDialog d = new DosDialog(a, root);
+        d.build(title, lines, null, buttons, new OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        // build 의 단추 클릭이 확인칸 상태와 함께 cbCheck 로 넘긴다.
+                    }
+                }, checkText, checkDefault);
+        d.cbCheck = cb;
+        return d;
+    }
+
+    /** showCheck 로 만든 창의 결과를 받는 곳 — build 의 단추 클릭이 이걸 부른다. */
+    private OnResultCheck cbCheck;
+
+    /** 확인칸이 있는 창인가 (시험·안내용). */
+    boolean hasCheck() {
+        return remember != null;
+    }
+
+    /** 확인칸 상태 — 확인칸이 없으면 false. */
+    boolean isChecked() {
+        return remember != null && remember.isChecked();
     }
 
     boolean isShowing() {
@@ -140,7 +179,8 @@ class DosDialog {
     // ─────────────────────────────── 창 만들기
 
     private void build(final String title, String[] lines, String inputDefault,
-                       String[] buttons, final OnResult cb) {
+                       String[] buttons, final OnResult cb,
+                       String checkText, boolean checkDefault) {
         FrameLayout layer = new FrameLayout(activity);
         layer.setBackgroundColor(0x99000000);
         layer.setClickable(true);
@@ -187,6 +227,19 @@ class DosDialog {
             box.addView(input, lp);
         }
 
+        if (checkText != null) {
+            // v1.0.9 — '늘 이렇게 열기' 확인칸. 단추를 누를 때 이 상태를 함께 돌려준다.
+            remember = new android.widget.CheckBox(activity);
+            remember.setText(" " + checkText);
+            remember.setTextColor(Dos.YELLOW);
+            remember.setTypeface(Dos.mono());
+            remember.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            remember.setChecked(checkDefault);
+            remember.setPadding(0, Dos.dp(activity, 2), 0, Dos.dp(activity, 2));
+            box.addView(remember, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
         if (buttons != null && buttons.length > 0) {
             int perRow = 3;
             for (int start = 0; start < buttons.length; start += perRow) {
@@ -200,8 +253,12 @@ class DosDialog {
                         @Override
                         public void onClick(View v) {
                             String text = input == null ? null : input.getText().toString();
+                            boolean ck = isChecked();
+                            OnResultCheck check = cbCheck;
+                            cbCheck = null;
                             dismiss();
-                            if (cb != null) cb.onChoose(idx, text);
+                            if (check != null) check.onChoose(idx, text, ck);
+                            else if (cb != null) cb.onChoose(idx, text);
                         }
                     });
                     if (firstButton == null) firstButton = b;

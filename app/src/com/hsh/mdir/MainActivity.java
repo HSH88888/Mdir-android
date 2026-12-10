@@ -33,7 +33,18 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.7 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.9 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.9 에서 더한 것 — 사진·동영상 열기 선택, 자체 동영상 플레이어, 아이콘 격자 보기, F1 도움말:
+ *   · 목록에서 **사진**을 열면 도스 선택 창으로 [MDIR 사진 뷰어] ↔ [다른 앱으로 열기] 를,
+ *     **동영상**을 열면 [MDIR 동영상 플레이어] ↔ [다른 앱으로 열기] 를 고른다.
+ *     '이 확장자를 늘 이렇게 열기'를 고르면 확장자별로 기억하고, 상단 [연결] 에서 다시 바꾼다.
+ *   · 사진 뷰어에 [회전] 을 더해 0°→90°→180°→270° 로 돌려 보고, 회전한 채로 확대·패닝한다.
+ *   · 동영상은 내장 플레이어(MediaPlayer + TextureView)로 — 재생/일시정지·시크바·-10초/+10초·
+ *     배속·비율·회전·소리·밝기·화면 잠금·같은 폴더 이전/다음을 한 화면에서 다룬다.
+ *   · 상단 [아이콘] — 2~8열 격자로 사진·동영상 썸네일과 도스 아이콘을 본다(화면에 보이는 타일만
+ *     뒤에서 읽어 3,000장 폴더도 끊기지 않음). 두 손가락 핀치로도 열 수가 바뀐다.
+ *   · [F1 도움말] — MDIR 설명과 사용법을 도스 창으로 본다.
  *
  * 조작 흐름(도스 그대로):
  *   탭 한 번 = 커서 이동, 커서가 있는 줄을 한 번 더 탭(또는 Enter) = 폴더 진입 / 파일은 그 형식을 여는
@@ -112,7 +123,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.8";
+    static final String VERSION_NAME = "v1.0.9";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
@@ -189,6 +200,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private final ArrayList<String> extPaths = new ArrayList<>();
     /** v1.0.7 — [모든 파일 권한]을 켜러 설정에 다녀오면 [외장]을 한 번 다시 연다. */
     private boolean pendingExternal;
+    /** v1.0.9 — 아이콘(격자) 보기 — 켜져 있으면 목록 대신 타일 격자로 본다. */
+    private boolean iconView = false;
+    /** v1.0.9 — 아이콘 열 수 (2·3·4·5·6·8). */
+    private int iconCols = IconGrid.DEFAULT;
+    /** v1.0.9 — 확장자별 연결 프로그램 기억 (`[연결]` 창에서 바꾸다). */
+    private ExtLink extLink = new ExtLink();
+    /** v1.0.9 — 내장 동영상 플레이어 (떠 있지 않으면 null). */
+    private VideoPlayer videoPlayer;
 
     // ────────────────────────────────────────────── 수명주기
 
@@ -255,6 +274,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (layoutPref < LAYOUT_AUTO || layoutPref > LAYOUT_BIG) layoutPref = LAYOUT_AUTO;
         fontSp = DirPanelView.clampSp(p.getFloat("fontsp", FONT_SP_DEFAULT));
         simpleView = p.getBoolean("simple", false);
+        iconView = p.getBoolean("icons", false);
+        iconCols = IconGrid.clampCols(p.getInt("iconcols", IconGrid.DEFAULT));
+        if (iconView) simpleView = false;      // 둘은 함께 켜지지 않는다
+        extLink = ExtLink.decode(p.getString("extlink", ""));
         barOpen = p.getBoolean("baropen", false);
         showInfo = p.getBoolean("info", false);
         infoSideOpen = p.getBoolean("infoside", true);
@@ -271,6 +294,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putInt("layout", layoutPref)
                 .putFloat("fontsp", fontSp)
                 .putBoolean("simple", simpleView)
+                .putBoolean("icons", iconView)
+                .putInt("iconcols", iconCols)
+                .putString("extlink", extLink.encode())
                 .putBoolean("baropen", barOpen)
                 .putBoolean("info", showInfo)
                 .putBoolean("infoside", infoSideOpen)
@@ -399,6 +425,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         root.setBackgroundColor(Dos.BG);
         root.removeAllViews();
         imagePopup = null;      // 화면을 다시 그리면 떠 있던 사진 팝업도 정리된다
+        if (videoPlayer != null) {  // v1.0.9 — 동영상 플레이어도 정리(밝기·시스템 바 복구)
+            videoPlayer.close();
+            videoPlayer = null;
+        }
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -430,6 +460,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             }
             DirPanelView v = new DirPanelView(this, fontSp);
             v.setSimple(simpleView);
+            v.setIconCols(iconCols);
+            v.setIcons(iconView);
             v.setPanel(panels[i], i == active);
             v.setListener(this);
             views[i] = v;
@@ -730,6 +762,23 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 }
             });
         }
+        if ("아이콘".equals(item)) {
+            // v1.0.9 — 격자 보기. 열 수를 바로 고르는 창을 연다 (켜져 있으면 [목록 보기] 도 있다).
+            return Dos.barToggle(this, "아이콘 " + (iconView ? iconCols + "열" : "\u25BE"), iconView,
+                    new Runnable() {
+                        public void run() {
+                            iconColsDialog();
+                        }
+                    });
+        }
+        if ("연결".equals(item)) {
+            // v1.0.9 — 확장자별 '늘 이렇게 열기' 기억을 보고 다시 정한다.
+            return Dos.barKey(this, "연결", new Runnable() {
+                public void run() {
+                    linkDialog();
+                }
+            });
+        }
         if ("내장".equals(item)) {
             return Dos.barKey(this, "내장", new Runnable() {
                 public void run() {
@@ -886,6 +935,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** [자세히] ↔ [간단] — 이름만 다단 열로 보기. 설정에 저장한다. */
     private void toggleSimple() {
         simpleView = !simpleView;
+        if (simpleView) iconView = false;      // 간단 보기와 아이콘 보기는 하나만
         savePrefs();
         for (int i = 0; i < 2; i++) {
             if (views[i] != null) {
@@ -898,6 +948,112 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 ? "간단 보기 — 이름만 다단 열 (커서 항목 정보는 상태줄) · ◀▶ 열 이동, Tab 패널"
                 : "자세히 보기 — 이름·크기·날짜");
         updateInfo();
+    }
+
+    // ────────────────────────────────────── 아이콘(격자) 보기 · 연결 (v1.0.9)
+
+    /**
+     * [아이콘 ▾] — 열 수(2·3·4·5·6·8)를 바로 고르는 도스 창.
+     * 이미 아이콘 보기면 [목록 보기] 로 되돌릴 수 있다.
+     */
+    private void iconColsDialog() {
+        final String[] labels = IconGrid.optionLabels();
+        String[] lines = new String[labels.length + 1];
+        for (int i = 0; i < labels.length; i++) {
+            lines[i] = (iconView && IconGrid.at(i) == iconCols ? "* " : "  ") + labels[i];
+        }
+        lines[labels.length] = iconView
+                ? "지금: 아이콘 " + iconCols + "열 — 두 손가락 핀치로도 바뀝니다"
+                : "지금: 목록 보기 — 열 수를 고르면 아이콘 보기로 바뀝니다";
+        String[] buttons = new String[labels.length + 1];
+        for (int i = 0; i < labels.length; i++) {
+            buttons[i] = IconGrid.at(i) + "열";
+        }
+        buttons[labels.length] = iconView ? "목록 보기" : "취소";
+        dialog = DosDialog.show(this, stage, "[아이콘 ▾] — 한 줄에 몇 칸", lines, null, buttons,
+                new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                        hangul.reset();
+                        if (index >= 0 && index < labels.length) {
+                            applyIconCols(IconGrid.at(index));
+                        } else if (iconView) {
+                            setIconView(false);
+                            setMsg("목록 보기로 돌아왔습니다");
+                        }
+                    }
+                });
+    }
+
+    /** 아이콘 보기를 켜고 열 수를 정한다 (핀치·창에서 함께 쓴다). */
+    private void applyIconCols(int cols) {
+        iconCols = IconGrid.clampCols(cols);
+        iconView = true;
+        simpleView = false;
+        savePrefs();
+        buildUi();
+        setMsg("아이콘 보기 — " + iconCols + "열 · 사진·동영상은 축소 그림, 폴더·문서는 도스 아이콘 · "
+                + "두 손가락 핀치로 열 수 변경");
+        updateInfo();
+    }
+
+    /** 아이콘 보기 ↔ 목록 보기. */
+    private void setIconView(boolean on) {
+        iconView = on;
+        if (on) simpleView = false;
+        savePrefs();
+        buildUi();
+        updateInfo();
+    }
+
+    /**
+     * [연결] — 확장자별로 기억한 '늘 이렇게 열기'를 보여 주고 다시 정한다.
+     * 확장자 단추를 누르면 그 하나만 지우고(다시 물어보게), [모두 재설정] 은 전부 지운다.
+     */
+    private void linkDialog() {
+        if (extLink.isEmpty()) {
+            dialog = DosDialog.show(this, stage, "[연결] — 확장자별 열기 프로그램",
+                    new String[]{
+                            "아직 기억해 둔 연결이 없습니다.",
+                            "목록에서 사진·동영상을 열면 [MDIR 뷰어/플레이어] 와 [다른 앱으로 열기] 를 묻습니다.",
+                            "그때 '이 확장자를 늘 이렇게 열기'를 체크하면 그 선택을 기억합니다.",
+                            "기억한 연결은 이 창에서 하나씩, 또는 모두 지울 수 있습니다.",
+                    }, null, new String[]{"닫기"}, new DosDialog.OnResult() {
+                        @Override
+                        public void onChoose(int index, String input) {
+                            dialog = null;
+                            hangul.reset();
+                        }
+                    });
+            return;
+        }
+        final java.util.List<String> exts = extLink.sortedExts();
+        String[] lines = extLink.summaryLines();
+        String[] buttons = new String[exts.size() + 1];
+        for (int i = 0; i < exts.size(); i++) {
+            buttons[i] = "." + exts.get(i) + " 해제";
+        }
+        buttons[exts.size()] = "모두 재설정";
+        dialog = DosDialog.show(this, stage, "[연결] — 확장자별 열기 프로그램", lines, null, buttons,
+                new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                        hangul.reset();
+                        if (index >= 0 && index < exts.size()) {
+                            String e = exts.get(index);
+                            extLink.clear(e);
+                            savePrefs();
+                            setMsg("." + e + " 연결을 지웠습니다 — 다음에 열 때 다시 묻습니다");
+                        } else {
+                            int n = extLink.clearAll();
+                            savePrefs();
+                            setMsg("연결 " + n + "개를 모두 지웠습니다 — 사진·동영상을 열 때 다시 묻습니다");
+                        }
+                        linkDialog();
+                    }
+                });
     }
 
     /** [파일 정보] 켜고 끄기 — 켜면 넓은 화면은 오른쪽 세로 패널, 좁은 화면은 아래 상자. */
@@ -1426,6 +1582,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, Dos.dp(this, 3), 0, 0);
 
+        row.addView(Dos.key(this, "F1 도움말", new Runnable() {
+            public void run() {
+                help();
+            }
+        }), keyLp());
         row.addView(Dos.key(this, "Tab 전환", new Runnable() {
             public void run() {
                 switchActive();
@@ -1705,6 +1866,18 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
+    /** ▲▼ — 아이콘 보기에서는 한 줄(열 수만큼), 목록에서는 한 항목씩 (v1.0.9). */
+    private void moveRow(int d) {
+        DirPanelView v = views[active];
+        int step = v != null && v.isIcons() ? d * Math.max(1, v.iconCols()) : d;
+        moveCursor(step);
+    }
+
+    /** 아이콘 보기에서 ◀▶ — 타일 하나 옆으로. */
+    private void moveTile(int d) {
+        moveCursor(d);
+    }
+
     private void moveCursorTo(int idx) {
         Panel p = cur();
         if (p.rows.isEmpty()) return;
@@ -1888,8 +2061,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     }
 
     /**
-     * 목록에서 파일을 열 때(한 번 더 탭·Enter) — 그 형식을 다루는 안드로이드 앱으로 넘긴다.
-     * .apk → 패키지 설치기, .zip → 내장 ZIP 창, 나머지 → ACTION_VIEW + content:// URI.
+     * 목록에서 파일을 열 때(한 번 더 탭·Enter) — 형식에 맞는 곳으로 보낸다 (v1.0.9).
+     * .apk → 패키지 설치기, .zip → 내장 ZIP 창,
+     * **사진 → [MDIR 사진 뷰어] ↔ [다른 앱으로 열기] 선택**, **동영상 → [MDIR 동영상 플레이어] ↔ [다른 앱]** 선택,
+     * 나머지 → ACTION_VIEW + content:// URI.
      */
     private void openFile(String path) {
         switch (OpenRule.kindOf(path)) {
@@ -1900,8 +2075,157 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 installApk(path);
                 return;
             default:
+                if (MediaRule.isMedia(path)) {
+                    openMedia(path);
+                    return;
+                }
                 openWithApp(path);
         }
+    }
+
+    // ────────────────────────────────────── 사진·동영상 열기 (v1.0.9)
+
+    /**
+     * 사진·동영상을 열 때 — 기억해 둔 연결이 있으면 그대로, 없으면 도스 선택 창을 띄운다.
+     * 선택 창의 '이 확장자를 늘 이렇게 열기'를 체크하면 확장자별로 기억한다([연결] 에서 다시 정함).
+     */
+    private void openMedia(String path) {
+        if (path == null) return;
+        final boolean video = MediaRule.isVideo(path);
+        String ext = ExtLink.extOf(path);
+        if (!path.startsWith("/")) {
+            // 폴더 접근(SAF) 목록의 content:// — MDIR 뷰어는 파일로 바로 읽지 못한다.
+            setMsg("폴더 접근 모드의 항목은 MDIR " + (video ? "플레이어" : "뷰어")
+                    + "로 열 수 없습니다 — 다른 앱으로 엽니다");
+            openWithApp(path);
+            return;
+        }
+        int saved = extLink.get(ext);
+        if (saved == ExtLink.MDIR) {
+            openInMdir(path, video);
+            return;
+        }
+        if (saved == ExtLink.APP) {
+            openWithApp(path);
+            return;
+        }
+        final String[] buttons = {
+                ExtLink.buttonLabel(video),
+                "[다른 앱으로 열기]",
+                "취소",
+        };
+        String[] lines = video
+                ? new String[]{
+                        "동영상: " + nameOf(path),
+                        "MDIR 동영상 플레이어 — 재생·시크바·배속·비율·회전·소리·밝기, 같은 폴더 이전/다음",
+                        "다른 앱으로 열기 — 기기에 설치된 동영상 앱으로 넘깁니다",
+                }
+                : new String[]{
+                        "사진: " + nameOf(path),
+                        "MDIR 사진 뷰어 — 확대·회전·전체화면·자동 넘김, 같은 폴더 이전/다음",
+                        "다른 앱으로 열기 — 기기에 설치된 사진 앱으로 넘깁니다",
+                };
+        dialog = DosDialog.showCheck(this, stage,
+                video ? "[MDIR 동영상 플레이어] — 어떻게 열까요" : "[MDIR 사진 뷰어] — 어떻게 열까요",
+                lines,
+                "이 확장자(." + (ext.isEmpty() ? "?" : ext) + ")를 늘 이렇게 열기  — [연결] 에서 다시 정할 수 있습니다",
+                false, buttons, new DosDialog.OnResultCheck() {
+                    @Override
+                    public void onChoose(int index, String input, boolean remember) {
+                        dialog = null;
+                        hangul.reset();
+                        int choice = ExtLink.choiceOfButton(index);
+                        if (choice == ExtLink.NONE) {
+                            setMsg("열기를 취소했습니다");
+                            return;
+                        }
+                        if (remember) {
+                            String e = ExtLink.extOf(path);
+                            extLink.put(e, choice);
+                            savePrefs();
+                            setMsg("." + e + " → " + ExtLink.label(choice, video) + " (기억함 · [연결] 에서 변경)");
+                        }
+                        if (choice == ExtLink.MDIR) openInMdir(path, video);
+                        else openWithApp(path);
+                    }
+                });
+    }
+
+    /** 고른 사진·동영상을 MDIR 안에서 연다. */
+    private void openInMdir(String path, boolean video) {
+        if (video) openVideo(path);
+        else showImagePopup(path, nameOf(path));
+    }
+
+    /**
+     * 내장 동영상 플레이어 — 같은 폴더의 동영상만 원래 목록 순서대로 모아 이전/다음을 만든다.
+     * 폴더 접근(SAF)·검색·최근 목록은 한 편만(그 파일만) 연다.
+     */
+    private void openVideo(String path) {
+        if (!path.startsWith("/")) {
+            setMsg("폴더 접근 모드의 항목은 내장 플레이어로 열 수 없습니다 — 다른 앱으로 엽니다");
+            openWithApp(path);
+            return;
+        }
+        String[] videos = new String[]{path};
+        int at = 0;
+        Panel p = panels[active];
+        if (!p.safMode() && !p.searchMode && !p.recentMode) {
+            int n = p.rows.size();
+            String[] paths = new String[n];
+            boolean[] dirs = new boolean[n];
+            for (int k = 0; k < n; k++) {
+                Panel.Row r = p.rows.get(k);
+                paths[k] = r.fullPath;
+                dirs[k] = r.isDir;
+            }
+            String[] list = MediaRule.videos(paths, dirs);
+            int idx = MediaRule.indexOf(list, path);
+            if (list.length > 0 && idx >= 0) {
+                videos = list;
+                at = idx;
+            }
+        }
+        hideImagePopup();
+        imagePanel = active;
+        if (videoPlayer != null) videoPlayer.close();
+        videoPlayer = VideoPlayer.open(this, root, videos, at, new VideoPlayer.Listener() {
+            @Override
+            public void onPage(int index, String now) {
+                syncImageCursor(now);
+            }
+
+            @Override
+            public void onClose(int index, String now) {
+                syncImageCursor(now);
+                hideVideoPlayer();
+            }
+
+            @Override
+            public void onOpenWithOther(String now) {
+                hideVideoPlayer();
+                openWithApp(now);
+            }
+        });
+        setMsg(videos.length > 1
+                ? "동영상 " + videos.length + "편 — 한 번 탭 = 제어 바 · -10초/+10초 · [배속][비율][회전]"
+                : "동영상 — 한 번 탭 = 제어 바 · -10초/+10초 · [배속][비율][회전] · [✕] 로 닫기");
+    }
+
+    /** 떠 있는 동영상 플레이어를 정리한다 (닫기는 플레이어가 먼저 한다). */
+    private void hideVideoPlayer() {
+        final VideoPlayer v = videoPlayer;
+        if (v == null) return;
+        videoPlayer = null;
+        if (root == null) {
+            v.close();
+            return;
+        }
+        root.post(new Runnable() {
+            public void run() {
+                v.close();
+            }
+        });
     }
 
     /** 다른 앱의 ACTION_VIEW 로 연다. 그 형식을 다루는 앱이 없으면 내장 보기로 돌아온다. */
@@ -2097,14 +2421,16 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         } else if ("PARENT".equals(token)) {
             goParent();
         } else if ("UP".equals(token)) {
-            moveCursor(-1);
+            moveRow(-1);
             hangul.reset();
         } else if ("DOWN".equals(token)) {
-            moveCursor(1);
+            moveRow(1);
             hangul.reset();
         } else if ("LEFT".equals(token)) {
             if (simpleView) {
                 moveColumn(-1);
+            } else if (iconView) {
+                moveTile(-1);
             } else {
                 setActive(0);
                 setMsg("패널 A 활성 — " + cur().path);
@@ -2112,6 +2438,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         } else if ("RIGHT".equals(token)) {
             if (simpleView) {
                 moveColumn(1);
+            } else if (iconView) {
+                moveTile(1);
             } else {
                 setActive(1);
                 setMsg("패널 B 활성 — " + cur().path);
@@ -2255,8 +2583,61 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
+    /** F1 도움말 — MDIR 설명과 사용법을 도스 창으로 띄운다 (v1.0.9). */
     private void help() {
-        setMsg("키: ▲▼ 커서 · PgUp/PgDn 페이지 · Tab 패널 · Space 선택 · Enter 열기(형식에 맞는 앱, .apk 는 설치) · F2 이름 · F3 보기(내장) · F5 복사 · F6 이동 · F7 새폴더 · F8 삭제 · F9 찾기 · ZIP · F10 정렬 · 최근파일 · 위의 [가-][가+] 글자 · [자세히][간단] 보기");
+        String[] lines = {
+                "",
+                "▌ MDIR 모바일 " + VERSION_NAME + " — 도스 MDIR III 감성 2패널 파일 관리자",
+                "  왼쪽/오른쪽 두 패널을 번갈아 보며 복사·이동을 합니다.",
+                "",
+                "▌ 손가락",
+                "  · 한 번 탭 = 커서 이동, 커서가 있는 줄을 한 번 더 탭 = 폴더 진입 / 파일 열기",
+                "  · 위아래로 밀기 = 목록 스크롤 (손을 떼면 관성으로 쭉)",
+                "  · 두 손가락 벌리기/오므리기 = 글자 크기 (아이콘 보기에서는 열 수)",
+                "",
+                "▌ 상단 버튼",
+                "  [내장][외장][다운로드][사진][문서][최근 파일] — 자리를 바로 열기",
+                "  [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜 (넓으면 오른쪽 패널)",
+                "  [1칸][상·하][좌·우] — 패널 배치   [테마] 파랑↔블랙   [키보드] 도킹 키보드",
+                "  [노트북] 폴드8 반접힘 6행 키보드",
+                "  [가-][가+] — 글자 크기   [자세히][간단] — 목록 모양",
+                "  [아이콘 ▾] — 2·3·4·5·6·8열 격자 보기 (사진·동영상은 실제 축소 그림)",
+                "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기",
+                "",
+                "▌ 기능키",
+                "  F1 도움말   F2 이름   F3 보기(내장 줄·헥사·그림)   F5 복사   F6 이동",
+                "  F7 새폴더   F8 삭제   F9 찾기   F10 정렬   Space 선택   Tab 패널 전환",
+                "  PgUp/PgDn 페이지   Enter 열기   ZIP 묶기   ▲◀▼▶ 커서",
+                "",
+                "▌ 사진 — [MDIR 사진 뷰어]",
+                "  · 사진을 열면 [MDIR 사진 뷰어] ↔ [다른 앱으로 열기] 를 먼저 묻습니다",
+                "    ('이 확장자를 늘 이렇게 열기'를 체크하면 기억 · [연결] 에서 초기화)",
+                "  · 한 번 탭 = 상·하단 바 보이기/숨기기 (전체화면에서도), 두 번 탭 = 2.5배",
+                "  · 왼쪽 1/3 탭 = 이전, 오른쪽 1/3 탭 = 다음, 좌우로 밀어도 넘어갑니다",
+                "  · [회전] 0°→90°→180°→270°   [자동] 꺼짐→3초→5초   [전체] 화면 가득",
+                "",
+                "▌ 동영상 — [MDIR 동영상 플레이어]",
+                "  · 한 번 탭 = 제어 바 (3초 뒤 자동 숨김)   재생/일시정지 · 시크바 · -10초/+10초",
+                "  · [배속] 0.5~2.0x   [비율] 맞춤/꽉 채우기/4:3/16:9   [회전] 90°씩",
+                "  · [소리][밝기] 한 칸씩   [잠금] 잠그면 잠금 해제 단추만 남습니다   [✕] 닫기",
+                "  · 같은 폴더의 다른 동영상으로 ◀ ▶ / 좌우 밀기   재생 오류 시 [다른 앱으로 열기]",
+                "",
+                "▌ 외장 메모리 (SD카드·USB OTG)",
+                "  · [외장] — 꽂힌 볼륨을 찾습니다. '모든 파일 접근'이 꺼져 있으면",
+                "    안드로이드 폴더 선택으로 그 볼륨의 맨 위 폴더를 골라 주세요 (한 번 고르면 기억).",
+                "",
+                "  [닫기] 또는 뒤로 가기로 창을 닫습니다.",
+        };
+        dialog = DosDialog.show(this, stage, "F1 — MDIR 사용법", lines, null,
+                new String[]{"닫기"}, new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                        hangul.reset();
+                        setMsg("도움말을 닫았습니다 — F1 을 다시 누르면 언제든 볼 수 있습니다");
+                    }
+                });
+        setMsg("F1 — MDIR 설명과 사용법을 열었습니다 (아래로 밀어 끝까지 보세요)");
     }
 
     // ────────────────────────────────────────────── F5 / F6
@@ -2831,6 +3212,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     @Override
     public void onBackPressed() {
+        if (videoPlayer != null) {      // v1.0.9 — 동영상 플레이어를 먼저 닫는다
+            videoPlayer.back();
+            return;
+        }
         if (imagePopup != null) {       // v1.0.7 — 사진 크게 보기를 먼저 닫는다
             imagePopup.back();
             return;
@@ -2895,5 +3280,17 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     @Override
     public void onPanelZoom(DirPanelView v, float textSp) {
         setFontSp(textSp, false);
+    }
+
+    /** 아이콘 보기에서 핀치로 열 수가 바뀌었다 — 저장하고 나머지 패널도 맞춘다 (v1.0.9). */
+    @Override
+    public void onPanelIconCols(DirPanelView v, int cols) {
+        iconCols = IconGrid.clampCols(cols);
+        iconView = true;
+        savePrefs();
+        for (int i = 0; i < 2; i++) {
+            if (views[i] != null && views[i] != v) views[i].setIconCols(iconCols);
+        }
+        setMsg("아이콘 " + iconCols + "열 — 두 손가락으로 열 수를 바꿨습니다");
     }
 }

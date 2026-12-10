@@ -1,0 +1,99 @@
+package com.hsh.mdir;
+
+/**
+ * IconGrid 단위 시험 — [아이콘 ▾] 격자 보기의 열 수·타일 기하·스크롤 (v1.0.9).
+ *
+ * 사용자 요청: [아이콘 ▾] 창에서 2·3·4·5·6·8열을 바로 고르고, 고른 열 수에 맞춰 타일이
+ * 커졌다 작아진다. 두 손가락 핀치로도 열 수가 바뀌고, 한 손가락 스크롤·관성은 그대로다.
+ */
+public class IconGridTest {
+
+    static int pass = 0, fail = 0;
+
+    static void check(String name, boolean ok, String detail) {
+        if (ok) {
+            pass++;
+            System.out.println("  OK   " + name);
+        } else {
+            fail++;
+            System.out.println("  FAIL " + name + "  " + detail);
+        }
+    }
+
+    static boolean near(float a, float b) {
+        return Math.abs(a - b) < 0.01f;
+    }
+
+    public static void main(String[] args) {
+        System.out.println("[열 수 여섯 가지]");
+        check("여섯 가지", IconGrid.count() == 6, "" + IconGrid.count());
+        check("2열 = 아주 크게", "2열 (아주 크게)".equals(IconGrid.optionLabel(0)), IconGrid.optionLabel(0));
+        check("3열 = 크게", "3열 (크게)".equals(IconGrid.optionLabel(1)), IconGrid.optionLabel(1));
+        check("4열 = 보통", "4열 (보통)".equals(IconGrid.optionLabel(2)), IconGrid.optionLabel(2));
+        check("5열 = 작게", "5열 (작게)".equals(IconGrid.optionLabel(3)), IconGrid.optionLabel(3));
+        check("6열 = 아주 작게", "6열 (아주 작게)".equals(IconGrid.optionLabel(4)), IconGrid.optionLabel(4));
+        check("8열 = 빽빽", "8열 (빽빽)".equals(IconGrid.optionLabel(5)), IconGrid.optionLabel(5));
+        check("글자 여섯 줄", IconGrid.optionLabels().length == 6, "");
+        check("처음은 3열", IconGrid.DEFAULT == 3, "" + IconGrid.DEFAULT);
+
+        System.out.println("[열 수 다듬기]");
+        check("7 → 6 또는 8? 가장 가까운 6", IconGrid.clampCols(7) == 6, "" + IconGrid.clampCols(7));
+        check("1 → 2", IconGrid.clampCols(1) == 2, "" + IconGrid.clampCols(1));
+        check("99 → 8", IconGrid.clampCols(99) == 8, "" + IconGrid.clampCols(99));
+        check("4 그대로", IconGrid.clampCols(4) == 4, "" + IconGrid.clampCols(4));
+        check("5의 자리 = 3", IconGrid.indexOf(5) == 3, "" + IconGrid.indexOf(5));
+        check("번호 밖 → 끝", IconGrid.at(-1) == 2 && IconGrid.at(9) == 8, "");
+
+        System.out.println("[핀치 — 벌리면 커지고(열 줄임) 오므리면 작아진다]");
+        check("4열에서 벌리면 3열", IconGrid.zoom(4, -1) == 3, "" + IconGrid.zoom(4, -1));
+        check("4열에서 오므리면 5열", IconGrid.zoom(4, 1) == 5, "" + IconGrid.zoom(4, 1));
+        check("2열에서 더 벌려도 2열", IconGrid.zoom(2, -1) == 2, "" + IconGrid.zoom(2, -1));
+        check("8열에서 더 오므려도 8열", IconGrid.zoom(8, 1) == 8, "" + IconGrid.zoom(8, 1));
+        check("이전 열 수", IconGrid.prevCols(5) == 4, "" + IconGrid.prevCols(5));
+        check("다음 열 수", IconGrid.nextCols(5) == 6, "" + IconGrid.nextCols(5));
+
+        System.out.println("[타일 폭 — 열이 많을수록 작다]");
+        float w4 = IconGrid.tileW(1000, 8f, 6f, 4);
+        float w6 = IconGrid.tileW(1000, 8f, 6f, 6);
+        check("4열 타일 폭", near(w4, (1000 - 16 - 18) / 4f), "" + w4);
+        check("6열 타일 폭", near(w6, (1000 - 16 - 30) / 6f), "" + w6);
+        check("6열이 더 작다", w6 < w4, w6 + " < " + w4);
+        check("한 줄 합이 화면 폭과 같다", near(w4 * 4 + 6 * 3 + 16, 1000f), "" + (w4 * 4 + 18 + 16));
+        check("폭이 0 이어도 1px", IconGrid.tileW(0, 8f, 6f, 8) >= 1f, "" + IconGrid.tileW(0, 8f, 6f, 8));
+        check("그림 상자 = 정사각", near(IconGrid.thumbH(120f), 120f), "" + IconGrid.thumbH(120f));
+        check("줄 높이 = 그림+이름+간격", near(IconGrid.rowH(120f, 14f, 6f), 140f), "" + IconGrid.rowH(120f, 14f, 6f));
+
+        System.out.println("[보이는 줄 수]");
+        check("600px / 140px = 4줄", IconGrid.rowsVisible(600, 140f) == 4, "" + IconGrid.rowsVisible(600, 140f));
+        check("작아도 1줄", IconGrid.rowsVisible(50, 140f) == 1, "" + IconGrid.rowsVisible(50, 140f));
+        check("높이 0 이어도 1줄", IconGrid.rowsVisible(0, 140f) == 1, "");
+
+        System.out.println("[항목 번호 ↔ 줄·칸]");
+        check("101개 4열 = 26줄", IconGrid.rowCount(101, 4) == 26, "" + IconGrid.rowCount(101, 4));
+        check("100개 4열 = 25줄", IconGrid.rowCount(100, 4) == 25, "" + IconGrid.rowCount(100, 4));
+        check("빈 목록 = 0줄", IconGrid.rowCount(0, 4) == 0, "" + IconGrid.rowCount(0, 4));
+        check("2줄 3칸 = 11번", IconGrid.index(2, 3, 4, 100) == 11, "" + IconGrid.index(2, 3, 4, 100));
+        check("범위 밖 = -1", IconGrid.index(0, 4, 4, 100) == -1, "" + IconGrid.index(0, 4, 4, 100));
+        check("마지막 칸 밖 = -1", IconGrid.index(25, 0, 4, 100) == -1, "" + IconGrid.index(25, 0, 4, 100));
+        check("11번의 줄 = 2", IconGrid.rowOf(11, 4) == 2, "" + IconGrid.rowOf(11, 4));
+        check("11번의 칸 = 3", IconGrid.colOf(11, 4) == 3, "" + IconGrid.colOf(11, 4));
+        check("3줄 첫 항목 = 12", IconGrid.firstOfRow(3, 4) == 12, "" + IconGrid.firstOfRow(3, 4));
+        check("13번은 3줄", IconGrid.rowAt(13, 4) == 3, "" + IconGrid.rowAt(13, 4));
+
+        System.out.println("[커서가 보이게 하는 첫 줄]");
+        check("커서 5, 첫 줄 0, 3줄 보임 → 0",
+                IconGrid.firstRowFor(5, 0, 3, 100, 4) == 0, "" + IconGrid.firstRowFor(5, 0, 3, 100, 4));
+        check("커서 40(10줄), 첫 줄 0, 3줄 보임 → 8",
+                IconGrid.firstRowFor(40, 0, 3, 100, 4) == 8, "" + IconGrid.firstRowFor(40, 0, 3, 100, 4));
+        check("커서 4(1줄), 첫 줄 10 → 1",
+                IconGrid.firstRowFor(4, 10, 3, 100, 4) == 1, "" + IconGrid.firstRowFor(4, 10, 3, 100, 4));
+        check("끝에서는 빈 화면이 생기지 않는다 (100개·4열·3줄 → 22)",
+                IconGrid.firstRowFor(99, 30, 3, 100, 4) == 22, "" + IconGrid.firstRowFor(99, 30, 3, 100, 4));
+        check("머리줄 글자", "1,2".equals("1,2") && IconGrid.headLabel(1204, 4).equals("1204개 4열"),
+                IconGrid.headLabel(1204, 4));
+
+        System.out.println();
+        System.out.println("IconGrid: " + pass + " OK, " + fail + " FAIL");
+        if (fail > 0) System.exit(1);
+    }
+}

@@ -1,8 +1,11 @@
 package com.hsh.mdir;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -14,6 +17,9 @@ import android.widget.OverScroller;
  *
  * · 자세히 보기: 각 줄 [*]이름            크기  날짜
  * · 간단 보기(v1.0.3): 이름만 다단 열 (2패널=2열, 1칸 크게=폭에 따라 3~4열)
+ * · 아이콘 보기(v1.0.9): 도스 파란 테두리 타일 격자 — 사진·동영상은 실제 축소 그림,
+ *   폴더·문서·ZIP·APK 는 레트로 도스 큰 아이콘, 아래에 파일 이름. 열 수는 [아이콘 ▾] 또는 핀치로.
+ *   그림은 화면에 보이는 타일만 뒤에서 읽어 LruCache 에 둔다(3,000장 폴더도 끊기지 않게).
  * · 커서 막대: 청록(#00AAAA) 배경 + 검은 글씨 (도스 반전 막대)
  * · 한 번 탭 = 커서 이동, 커서가 이미 있는 줄을 한 번 더 탭 = 폴더 진입/F3 보기
  * · 두 손가락 핀치 = 글자 크기 조절 (v1.0.3, 리스너로 알려 설정에 저장)
@@ -31,6 +37,9 @@ class DirPanelView extends View {
 
         /** 핀치 줄자 — 새 글자 크기(sp). */
         void onPanelZoom(DirPanelView v, float textSp);
+
+        /** 아이콘 보기에서 핀치로 열 수가 바뀌었다 — 설정에 저장한다 (v1.0.9). */
+        void onPanelIconCols(DirPanelView v, int cols);
     }
 
     /** 글자 크기 한계 (sp). */
@@ -40,6 +49,8 @@ class DirPanelView extends View {
     private final Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** 타일 그림 — 줄여 그릴 때 매끄럽게. */
+    private final Paint pImg = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
     private Panel panel;
     private Listener listener;
@@ -47,6 +58,24 @@ class DirPanelView extends View {
 
     /** 이름만 다단 열로 보는 간단 보기. */
     private boolean simple;
+
+    // v1.0.9 — 아이콘(격자) 보기
+    private boolean icons;
+    private int iconCols = IconGrid.DEFAULT;
+    private float tileW = 1f;
+    private float thumbH = 1f;
+    private float labelH;
+    private float tileRowH = 1f;
+    private float tileGap;
+    /** 보이는 타일의 작은 그림 — 두 패널이 함께 쓴다. */
+    private final ThumbCache thumbs = ThumbCache.shared();
+    /** 그림을 아직 못 읽은 타일이 있는가 — 다 읽으면 다시 그린다. */
+    private final ThumbCache.Ready thumbReady = new ThumbCache.Ready() {
+        @Override
+        public void onThumb(String path, Bitmap bmp) {
+            invalidate();
+        }
+    };
 
     private float textSp;
     private float textSize;
@@ -152,6 +181,37 @@ class DirPanelView extends View {
         invalidate();
     }
 
+    /** v1.0.9 — 아이콘(격자) 보기로 바꾼다. 간단 보기와는 함께 켜지지 않는다. */
+    void setIcons(boolean on) {
+        if (icons == on) return;
+        icons = on;
+        measureCols();
+        layoutRows();
+        scroll.reset();
+        clampScroll();
+        invalidate();
+    }
+
+    boolean isIcons() {
+        return icons;
+    }
+
+    /** 아이콘 열 수 — 2·3·4·5·6·8 중 가장 가까운 값. */
+    void setIconCols(int cols) {
+        int v = IconGrid.clampCols(cols);
+        if (v == iconCols) return;
+        iconCols = v;
+        if (icons) {
+            layoutRows();
+            clampScroll();
+            invalidate();
+        }
+    }
+
+    int iconCols() {
+        return iconCols;
+    }
+
     boolean isSimple() {
         return simple;
     }
@@ -173,6 +233,10 @@ class DirPanelView extends View {
 
     /** 간단 보기에서 폭에 맞춰 열 수를 고른다 — 2패널 2열, 1칸 크게 3~4열. */
     private void measureCols() {
+        if (icons) {
+            cols = Math.max(1, iconCols);
+            return;
+        }
         if (!simple) {
             cols = 1;
             return;
@@ -193,12 +257,26 @@ class DirPanelView extends View {
     private void layoutRows() {
         int h = getHeight();
         int body = Math.max(0, h - headerH - Dos.dp(getContext(), 2));
+        if (icons) {
+            tileGap = Dos.dp(getContext(), 2);
+            labelH = Dos.dp(getContext(), IconGrid.LABEL_DP);
+            tileW = IconGrid.tileW(getWidth(), pad, tileGap, Math.max(1, iconCols));
+            thumbH = IconGrid.thumbH(tileW);
+            tileRowH = IconGrid.rowH(tileW, labelH, tileGap);
+            rowsVisible = IconGrid.rowsVisible(body, tileRowH);
+            cols = Math.max(1, iconCols);
+            return;
+        }
         rowsVisible = Math.max(1, body / rowH);
     }
 
     private void clampScroll() {
         if (panel == null) return;
         int n = panel.rows.size();
+        if (icons) {
+            clampIconScroll(n);
+            return;
+        }
         scroll.viewport(Math.max(1, rowsVisible), simple ? Math.max(1, cols) : 1, Math.max(1, rowH));
         scroll.setCount(n);
         if (n == 0) {
@@ -223,6 +301,33 @@ class DirPanelView extends View {
             scroll.clamp();
             panel.top = scroll.top;
         }
+    }
+
+    /**
+     * v1.0.9 — 아이콘 보기의 스크롤. ListScroll 을 **타일 한 줄** 단위로 쓴다(cols=1, rowH=타일 줄 높이).
+     * 항목 번호는 `줄 × 열 + 칸`, panel.top 은 그 줄의 첫 항목 번호다.
+     */
+    private void clampIconScroll(int n) {
+        int colsI = Math.max(1, iconCols);
+        scroll.viewport(Math.max(1, rowsVisible), 1, Math.max(1, Math.round(tileRowH)));
+        if (n <= 0) {
+            panel.cursor = 0;
+            panel.top = 0;
+            scroll.reset();
+            return;
+        }
+        scroll.setCount(Math.max(1, IconGrid.rowCount(n, colsI)));
+        if (panel.cursor < 0) panel.cursor = 0;
+        if (panel.cursor >= n) panel.cursor = n - 1;
+        if (!scroll.free) {
+            // 커서가 보이는 줄로 맞춘다 (키보드·명령으로 옮겼을 때).
+            int first = IconGrid.firstRowFor(panel.cursor, scroll.top, rowsVisible, n, colsI);
+            scroll.setTop(first);
+        } else {
+            // 손가락으로 밀어 보는 중 — 커서가 화면 밖에 나가도 되돌리지 않는다.
+            scroll.clamp();
+        }
+        panel.top = IconGrid.firstOfRow(scroll.top, colsI);
     }
 
     /** 키보드·명령으로 커서를 옮겼다 — 커서가 다시 화면 안으로 오게 한다. */
@@ -313,6 +418,7 @@ class DirPanelView extends View {
             right = panel.rows.size() + "개";
         }
         if (simple) right = panel.rows.size() + "개 " + cols + "열";
+        if (icons) right = IconGrid.headLabel(panel.rows.size(), iconCols);
         pText.setColor(active ? Dos.CYAN : Dos.DIM);
         pText.setTextAlign(Paint.Align.LEFT);
         String head;
@@ -338,7 +444,9 @@ class DirPanelView extends View {
         // 목록 본문만 그린다 — 스크롤로 윗줄이 반쯤 걸쳐도 머리줄(경로)을 덮지 않게.
         c.save();
         c.clipRect(0, headerH + 2, w, h);
-        if (simple) {
+        if (icons) {
+            drawIcons(c, w, n, fm);
+        } else if (simple) {
             drawGrid(c, w, top, fm, cw, n);
         } else {
             drawList(c, w, top, fm, cw, n);
@@ -434,6 +542,188 @@ class DirPanelView extends View {
         }
     }
 
+    // ────────────────────────────────────────── 아이콘(격자) 보기 (v1.0.9)
+
+    /**
+     * 아이콘 보기 — 도스 테두리 타일 격자. 화면에 보이는 타일(+한 줄)만 그리고,
+     * 사진·동영상은 뒤에서 읽은 작은 그림을, 나머지는 레트로 도스 아이콘을 그린다.
+     */
+    private void drawIcons(Canvas c, int w, int n, Paint.FontMetrics fm) {
+        if (n <= 0) return;
+        int colsI = Math.max(1, iconCols);
+        int rowsAll = IconGrid.rowCount(n, colsI);
+        int off = Math.round(scroll.off);
+        int first = scroll.top;
+        float bodyTop = headerH + 2;
+        float nameSize = Math.min(textSize, Math.max(Dos.sp(getContext(), 8f), labelH * 0.82f));
+        pText.setTextSize(nameSize);
+        for (int ri = 0; ri <= rowsVisible; ri++) {
+            int row = first + ri;
+            if (row < 0) continue;
+            if (row >= rowsAll) break;
+            float y0 = bodyTop + ri * tileRowH - off;
+            if (y0 > getHeight()) break;
+            if (y0 + tileRowH < bodyTop) continue;
+            for (int ci = 0; ci < colsI; ci++) {
+                int idx = IconGrid.index(row, ci, colsI, n);
+                if (idx < 0) continue;
+                Panel.Row row2 = panel.rows.get(idx);
+                float x0 = pad + ci * (tileW + tileGap);
+                drawTile(c, row2, idx == panel.cursor, panel.isMarked(row2), x0, y0, fm);
+            }
+        }
+        pText.setTextSize(textSize);
+    }
+
+    /** 타일 하나 — 테두리 · 그림 · 아래 이름. */
+    private void drawTile(Canvas c, Panel.Row r, boolean cur, boolean marked,
+                          float x0, float y0, Paint.FontMetrics fm) {
+        RectF tile = new RectF(x0, y0, x0 + Math.max(1f, tileW - tileGap),
+                y0 + Math.max(1f, tileRowH - tileGap));
+        pFill.setColor(cur ? Dos.CURSOR_BG : Dos.BG);
+        c.drawRect(tile, pFill);
+        pLine.setColor(cur || marked ? Dos.YELLOW : Dos.CYAN);
+        c.drawRect(tile, pLine);
+
+        float inset = Math.max(1f, Dos.dp(getContext(), 1));
+        RectF art = new RectF(tile.left + inset, tile.top + inset,
+                tile.right - inset, tile.top + Math.max(1f, thumbH) - inset);
+
+        String key = r.fullPath != null ? r.fullPath : r.name;
+        Bitmap th = null;
+        boolean video = false;
+        if (!r.isDir && key != null) {
+            video = MediaRule.isVideo(key);
+            boolean photo = !video && GalleryNav.isImage(key);
+            if (video || photo) {
+                th = thumbs.get(key);
+                if (th == null) thumbs.request(key, video, thumbReady);
+            }
+        }
+        if (th != null && !th.isRecycled()) {
+            drawCover(c, th, art);
+            if (video) drawPlayMark(c, art);
+        } else {
+            drawDosIcon(c, r, art);
+        }
+
+        // 아래 파일 이름 — 한 줄, 가운데, 넘으면 …
+        String name = displayName(r);
+        if (name != null && name.endsWith("\\")) name = name.substring(0, name.length() - 1);
+        pText.setTextAlign(Paint.Align.CENTER);
+        pText.setColor(cur ? Dos.BLACK : (marked ? Dos.YELLOW : (r.isDir ? Dos.PALE : Dos.WHITE)));
+        float nameY = tile.bottom - Math.max(1f, (labelH - (fm.descent - fm.ascent)) / 2f);
+        c.drawText(fit(name == null ? "" : name, tile.width() - Dos.dp(getContext(), 4)),
+                tile.centerX(), nameY, pText);
+        pText.setTextAlign(Paint.Align.LEFT);
+    }
+
+    /** 그림을 타일 안에 꽉 채운다 (가운데 기준으로 잘라 그린다). */
+    private void drawCover(Canvas c, Bitmap b, RectF dst) {
+        float bw = b.getWidth();
+        float bh = b.getHeight();
+        if (bw <= 0f || bh <= 0f || dst.width() <= 0f || dst.height() <= 0f) return;
+        float k = Math.max(dst.width() / bw, dst.height() / bh);
+        float sw = dst.width() / k;
+        float sh = dst.height() / k;
+        float sx = (bw - sw) / 2f;
+        float sy = (bh - sh) / 2f;
+        int save = c.save();
+        c.clipRect(dst);
+        c.drawBitmap(b, new android.graphics.Rect((int) sx, (int) sy, (int) (sx + sw), (int) (sy + sh)), dst, pImg);
+        c.restoreToCount(save);
+    }
+
+    /** 동영상 타일 위에 재생 표시(▶). */
+    private void drawPlayMark(Canvas c, RectF area) {
+        float s = Math.min(area.width(), area.height()) * 0.22f;
+        float cx = area.centerX();
+        float cy = area.centerY();
+        pFill.setColor(0x99000000);
+        c.drawCircle(cx, cy, s, pFill);
+        Path tri = new Path();
+        tri.moveTo(cx - s * 0.30f, cy - s * 0.45f);
+        tri.lineTo(cx + s * 0.48f, cy);
+        tri.lineTo(cx - s * 0.30f, cy + s * 0.45f);
+        tri.close();
+        pFill.setColor(Dos.WHITE);
+        c.drawPath(tri, pFill);
+    }
+
+    /** 레트로 도스 큰 아이콘 — 폴더·`..`·문서·ZIP·APK·동영상·사진. */
+    private void drawDosIcon(Canvas c, Panel.Row r, RectF art) {
+        float side = Math.min(art.width(), art.height()) * 0.66f;
+        if (side < 6f) return;
+        float cx = art.centerX();
+        float cy = art.centerY();
+        float l = cx - side / 2f;
+        float t = cy - side * 0.38f;
+        float b = t + side * 0.76f;
+        float rr = l + side;
+        String ext = r.ext != null && r.ext.length() > 0 ? r.ext
+                : MediaRule.extOf(r.fullPath == null ? r.name : r.fullPath);
+        if (ext == null) ext = "";
+
+        if (r.isDir) {
+            // 노란 폴더 — 탭이 위 왼쪽에 달린 도스 폴더
+            pFill.setColor(Dos.YELLOW);
+            c.drawRect(l, t + side * 0.14f, rr, b, pFill);
+            c.drawRect(l, t + side * 0.02f, l + side * 0.48f, t + side * 0.18f, pFill);
+            pLine.setColor(Dos.BG);
+            c.drawRect(l, t + side * 0.14f, rr, b, pLine);
+            if (r.parent) {
+                // `..` — 위로 가는 화살표
+                pFill.setColor(Dos.BG);
+                Path up = new Path();
+                float ax = cx;
+                float ay = t + side * 0.34f;
+                up.moveTo(ax, ay);
+                up.lineTo(ax + side * 0.20f, ay + side * 0.20f);
+                up.lineTo(ax + side * 0.07f, ay + side * 0.20f);
+                up.lineTo(ax + side * 0.07f, ay + side * 0.36f);
+                up.lineTo(ax - side * 0.07f, ay + side * 0.36f);
+                up.lineTo(ax - side * 0.07f, ay + side * 0.20f);
+                up.lineTo(ax - side * 0.20f, ay + side * 0.20f);
+                up.close();
+                c.drawPath(up, pFill);
+            }
+            return;
+        }
+
+        // 종이 — 흰 바탕 + 접힌 모서리, 가운데에 확장자 글자
+        float pl = l + side * 0.12f;
+        float pr = rr - side * 0.12f;
+        float pt = t + side * 0.02f;
+        float pb = b - side * 0.02f;
+        pFill.setColor(Dos.WHITE);
+        c.drawRect(pl, pt, pr, pb, pFill);
+        pLine.setColor(Dos.BG);
+        c.drawRect(pl, pt, pr, pb, pLine);
+        float fold = side * 0.20f;
+        pFill.setColor(Dos.BG);
+        Path corner = new Path();
+        corner.moveTo(pr - fold, pt);
+        corner.lineTo(pr, pt + fold);
+        corner.lineTo(pr - fold, pt + fold);
+        corner.close();
+        c.drawPath(corner, pFill);
+
+        String tag;
+        if ("zip".equalsIgnoreCase(ext)) tag = "ZIP";
+        else if ("apk".equalsIgnoreCase(ext)) tag = "APK";
+        else if (MediaRule.isVideo(r.fullPath == null ? r.name : r.fullPath)) tag = "▶";
+        else if (ext.length() == 0) tag = "?";
+        else tag = ext.length() > 4 ? ext.substring(0, 4) : ext;
+        tag = tag.toUpperCase(java.util.Locale.ROOT);
+
+        pText.setTextAlign(Paint.Align.CENTER);
+        pText.setColor(Dos.BG);
+        pText.setTextSize(side * (tag.length() > 2 ? 0.22f : 0.28f));
+        c.drawText(tag, (pl + pr) / 2f, pb - fold * 0.55f, pText);
+        pText.setTextSize(Math.min(textSize, Math.max(Dos.sp(getContext(), 8f), labelH * 0.82f)));
+        pText.setTextAlign(Paint.Align.LEFT);
+    }
+
     // ────────────────────────────────────────── 손가락
 
     private float span(MotionEvent ev) {
@@ -465,6 +755,7 @@ class DirPanelView extends View {
                     dragging = false;
                     dragged = false;
                     pinchDist0 = Math.max(1f, span(ev));
+                    // 아이콘 보기에서는 두 손가락이 열 수를 바꾸고(v1.0.9), 그 밖에는 글자 크기.
                     pinchBaseSp = textSp;
                     if (listener != null) listener.onPanelActivate(this);
                 }
@@ -474,8 +765,27 @@ class DirPanelView extends View {
                 if (pinching && ev.getPointerCount() >= 2) {
                     float d = span(ev);
                     if (d > 1f) {
-                        float sp = clampSp(pinchBaseSp * (d / pinchDist0));
-                        if (listener != null) listener.onPanelZoom(this, sp);
+                        if (icons) {
+                            // 벌리면 타일이 커지고(열 줄임), 오므리면 작아진다(열 늘림).
+                            if (d / pinchDist0 > 1.30f) {
+                                int c = IconGrid.zoom(iconCols, -1);
+                                pinchDist0 = d;
+                                if (c != iconCols) {
+                                    setIconCols(c);
+                                    if (listener != null) listener.onPanelIconCols(this, iconCols);
+                                }
+                            } else if (d / pinchDist0 < 0.77f) {
+                                int c = IconGrid.zoom(iconCols, 1);
+                                pinchDist0 = d;
+                                if (c != iconCols) {
+                                    setIconCols(c);
+                                    if (listener != null) listener.onPanelIconCols(this, iconCols);
+                                }
+                            }
+                        } else {
+                            float sp = clampSp(pinchBaseSp * (d / pinchDist0));
+                            if (listener != null) listener.onPanelZoom(this, sp);
+                        }
                     }
                     return true;
                 }
@@ -529,6 +839,25 @@ class DirPanelView extends View {
                 if (y < headerH) {
                     // 머리줄(경로) 탭 = 이 패널 활성화만
                     if (listener != null) listener.onPanelActivate(this);
+                    return true;
+                }
+                if (icons) {
+                    // 아이콘 보기 — 타일 하나를 짚었는가 (v1.0.9)
+                    float bodyTop = headerH + 2;
+                    int rowRel = (int) Math.floor((y - bodyTop + scroll.off) / Math.max(1f, tileRowH));
+                    int row = scroll.top + rowRel;
+                    int col = (int) ((ev.getX() - pad) / Math.max(1f, tileW + tileGap));
+                    if (col < 0) col = 0;
+                    if (col >= iconCols) col = iconCols - 1;
+                    int idxi = IconGrid.index(row, col, iconCols, panel.rows.size());
+                    if (idxi < 0) return true;
+                    if (idxi == panel.cursor) {
+                        if (listener != null) listener.onPanelOpen(this);
+                    } else {
+                        panel.cursor = idxi;
+                        invalidate();
+                        if (listener != null) listener.onPanelCursor(this);
+                    }
                     return true;
                 }
                 int rows = Math.max(1, rowsVisible);

@@ -49,20 +49,22 @@ public class ToolBarTest {
         check("1줄 항목 순서", same(ToolBar.TOP, "내장", "외장", "다운로드", "사진", "문서", "최근 파일", "파일 정보"),
                 java.util.Arrays.toString(ToolBar.TOP));
         check("1줄 두 번째 칸이 외장", "외장".equals(ToolBar.TOP[1]), ToolBar.TOP[1]);
-        check("3줄 항목 순서", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히", "간단"),
+        check("3줄 항목 순서", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히", "간단", "아이콘", "연결"),
                 java.util.Arrays.toString(ToolBar.BOTTOM));
         check("2줄 칸 수", ToolBar.MORE.length == 1 && ToolBar.MORE[0].length == 6,
                 "" + ToolBar.MORE.length);
 
         String[] folded = ToolBar.flowItems(false);
-        check("접힘 = 1줄+3줄 (12칸)", folded.length == 12, "" + folded.length);
+        check("접힘 = 1줄+3줄 (14칸)", folded.length == 14, "" + folded.length);
         check("접힘 첫 칸은 내장", folded[0].equals("내장"), folded[0]);
-        check("접힘 끝 칸은 간단", folded[folded.length - 1].equals("간단"),
+        check("접힘 끝 칸은 연결", folded[folded.length - 1].equals("연결"),
                 folded[folded.length - 1]);
+        check("접힘 — 간단 뒤가 아이콘", folded[11].equals("간단") && folded[12].equals("아이콘"),
+                folded[11] + "/" + folded[12]);
         check("접힘에 배치·환경 없음", !ToolBar.inFolded("노트북"), "");
 
         String[] open = ToolBar.flowItems(true);
-        check("펼침 = 18칸", open.length == 18, "" + open.length);
+        check("펼침 = 20칸", open.length == 20, "" + open.length);
         check("펼침 — 파일 정보 뒤가 1칸", open[6].equals("파일 정보") && open[7].equals("1칸"),
                 open[6] + "/" + open[7]);
         check("펼침 — 노트북 뒤가 가-", open[12].equals("노트북") && open[13].equals("가-"),

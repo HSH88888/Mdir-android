@@ -1,0 +1,103 @@
+package com.hsh.mdir;
+
+/**
+ * PhotoFit 단위 시험 — 사진 회전·맞춤·패닝 한계·3등분 터치 (v1.0.9).
+ *
+ * [회전] 은 0° → 90° → 180° → 270° → 0°. 90°·270° 에서는 사진의 가로·세로가 뒤바뀐 것으로
+ * 보고 화면에 맞추며(세로 사진이 화면을 가로로 채운다), 확대해 밀 때의 한계도 그 크기로 잡는다.
+ * 한 번 탭은 왼쪽 1/3 = 이전, 가운데 1/3 = 바 토글, 오른쪽 1/3 = 다음.
+ */
+public class PhotoFitTest {
+
+    static int pass = 0, fail = 0;
+
+    static void check(String name, boolean ok, String detail) {
+        if (ok) {
+            pass++;
+            System.out.println("  OK   " + name);
+        } else {
+            fail++;
+            System.out.println("  FAIL " + name + "  " + detail);
+        }
+    }
+
+    static boolean near(float a, float b) {
+        return Math.abs(a - b) < 0.01f;
+    }
+
+    public static void main(String[] args) {
+        System.out.println("[회전 4단계]");
+        check("0 → 90", PhotoFit.next(0) == 90, "" + PhotoFit.next(0));
+        check("90 → 180", PhotoFit.next(90) == 180, "" + PhotoFit.next(90));
+        check("180 → 270", PhotoFit.next(180) == 270, "" + PhotoFit.next(180));
+        check("270 → 0", PhotoFit.next(270) == 0, "" + PhotoFit.next(270));
+        check("음수도 정리", PhotoFit.next(-90) == 0, "" + PhotoFit.next(-90));
+        check("각도 정리", PhotoFit.norm(450) == 90 && PhotoFit.norm(-90) == 270, "");
+        check("90° 는 가로세로 바뀜", PhotoFit.sideways(90) && PhotoFit.sideways(270), "");
+        check("0°·180° 는 그대로", !PhotoFit.sideways(0) && !PhotoFit.sideways(180), "");
+        check("버튼 글자", "회전 180°".equals(PhotoFit.label(180)), PhotoFit.label(180));
+
+        System.out.println("[맞춤 배율 — 세로 사진 1080×1920, 영역 1000×1600]");
+        float f0 = PhotoFit.fit(1080, 1920, 1000f, 1600f, 0);
+        check("0° = min(1000/1080, 1600/1920)", near(f0, Math.min(1000f / 1080f, 1600f / 1920f)),
+                "" + f0);
+        float f90 = PhotoFit.fit(1080, 1920, 1000f, 1600f, 90);
+        check("90° = min(1000/1920, 1600/1080) = 가로에 꽉 참", near(f90, 1000f / 1920f),
+                "" + f90);
+        float f180 = PhotoFit.fit(1080, 1920, 1000f, 1600f, 180);
+        check("180° 는 0° 와 같다", near(f180, f0), "" + f180);
+        check("0° 일 때 세로가 영역보다 작다", 1920 * f0 <= 1600.01f, "" + (1920 * f0));
+        check("90° 일 때 가로가 영역을 꽉 채운다", near(1920 * f90, 1000f), "" + (1920 * f90));
+        check("90° 일 때 세로는 남는다 (레터박스)", 1080 * f90 < 1600f, "" + (1080 * f90));
+        check("크기 0 이면 0", PhotoFit.fit(0, 1000, 100f, 100f, 0) == 0f, "");
+        check("영역 0 이면 0", PhotoFit.fit(100, 100, 0f, 100f, 0) == 0f, "");
+
+        System.out.println("[화면에 그려지는 크기]");
+        float[] d0 = PhotoFit.drawn(1080, 1920, 0.5f, 0);
+        check("0° = 540×960", near(d0[0], 540f) && near(d0[1], 960f), d0[0] + "x" + d0[1]);
+        float[] d90 = PhotoFit.drawn(1080, 1920, 0.5f, 90);
+        check("90° = 960×540 (뒤바뀜)", near(d90[0], 960f) && near(d90[1], 540f),
+                d90[0] + "x" + d90[1]);
+        float[] d270 = PhotoFit.drawn(1080, 1920, 0.5f, 270);
+        check("270° = 960×540", near(d270[0], 960f) && near(d270[1], 540f),
+                d270[0] + "x" + d270[1]);
+
+        System.out.println("[패닝 한계 — 회전해도 넘치지 않는다]");
+        float[] p0 = PhotoFit.clampPan(999f, -999f, 540f, 960f, 1000f, 1600f);
+        check("작으면 가운데 고정", near(p0[0], 0f) && near(p0[1], 0f), p0[0] + "," + p0[1]);
+        // 90° — 화면 1040×540(영역보다 조금 넓다), 영역 1000×1600 → 가로는 20px 씩, 세로는 0
+        float[] p90 = PhotoFit.clampPan(500f, 500f, 1040f, 540f, 1000f, 1600f);
+        check("90° 가로 한계 20px", near(p90[0], 20f), "" + p90[0]);
+        check("90° 세로 한계 0", near(p90[1], 0f), "" + p90[1]);
+        // 회전해도 사진이 영역보다 작으면 밀 수 없다 — 가운데 고정
+        float[] pFit = PhotoFit.clampPan(500f, 500f, 960f, 540f, 1000f, 1600f);
+        check("영역보다 작으면 가운데 고정 (90°)", near(pFit[0], 0f) && near(pFit[1], 0f),
+                pFit[0] + "," + pFit[1]);
+        // 확대 2배 — 화면 1080×1920, 영역 1000×1600 → 가로 40, 세로 160
+        float[] pz = PhotoFit.clampPan(-9999f, 9999f, 1080f, 1920f, 1000f, 1600f);
+        check("확대 시 가로 한계 40", near(pz[0], -40f), "" + pz[0]);
+        check("확대 시 세로 한계 160", near(pz[1], 160f), "" + pz[1]);
+
+        System.out.println("[3등분 터치]");
+        check("왼쪽 1/3 = 이전", PhotoFit.third(100f, 0f, 900f) == -1, "");
+        check("가운데 = 바 토글", PhotoFit.third(450f, 0f, 900f) == 0, "");
+        check("오른쪽 1/3 = 다음", PhotoFit.third(800f, 0f, 900f) == 1, "");
+        check("경계 1/3 바로 앞", PhotoFit.third(299f, 0f, 900f) == -1, "");
+        check("경계 1/3 바로 뒤", PhotoFit.third(301f, 0f, 900f) == 0, "");
+        check("경계 2/3 바로 앞", PhotoFit.third(599f, 0f, 900f) == 0, "");
+        check("경계 2/3 바로 뒤", PhotoFit.third(601f, 0f, 900f) == 1, "");
+        check("창이 여백 있을 때도 상대 위치", PhotoFit.third(140f, 100f, 900f) == -1, "");
+        check("폭 0 이면 가운데", PhotoFit.third(50f, 0f, 0f) == 0, "");
+        check("구역 글자", "다음".equals(PhotoFit.thirdLabel(1))
+                && "이전".equals(PhotoFit.thirdLabel(-1)), "");
+
+        System.out.println("[배율 글자]");
+        check("1배", "확대 1.0×".equals(PhotoFit.zoomLabel(2f, 2f)), PhotoFit.zoomLabel(2f, 2f));
+        check("2.5배", "확대 2.5×".equals(PhotoFit.zoomLabel(2.5f, 1f)),
+                PhotoFit.zoomLabel(2.5f, 1f));
+
+        System.out.println();
+        System.out.println("PhotoFit: " + pass + " OK, " + fail + " FAIL");
+        if (fail > 0) System.exit(1);
+    }
+}

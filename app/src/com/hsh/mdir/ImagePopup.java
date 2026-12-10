@@ -32,7 +32,8 @@ import java.util.Map;
  *   │ [◀ 이전]  3 / 12  [다음 ▶] [자동] [전체] │
  *   └──────────────────────────────────────┘
  *
- *  · 좌우 스와이프(1배일 때) · 화면 좌우 끝 탭 · 아래 [◀ 이전]/[다음 ▶] 로 이동
+ *  · [회전] 0° → 90° → 180° → 270° — 회전한 채로 확대·패닝이 그대로 맞는다 (장을 넘기면 0°)
+ *  · 좌우 스와이프(1배일 때) · 화면 좌우 **1/3** 탭 · 아래 [◀ 이전]/[다음 ▶] 로 이동
  *  · 한 번 탭 = 전체화면(제목줄·하단 바를 숨기고 화면 끝까지) ↔ 다시 탭하면 바가 돌아온다
  *  · 두 번 탭 = 2.5배 ↔ 맞춤 · 두 손가락 = 확대·축소(맞춤~8배) · 확대 중에는 사진을 민다
  *  · [자동] = 꺼짐 → 3초 → 5초 (켜져 있으면 그 간격으로 다음 장, 마지막에서 멈춤, 화면 꺼짐 방지)
@@ -87,6 +88,9 @@ class ImagePopup extends View {
     /** 제목줄·하단 넘김 바를 보이는가 — 끄면 화면 가득(전체화면). */
     private boolean chrome = true;
 
+    /** v1.0.9 — 회전 각도 (0·90·180·270). 장을 넘기면 0° 로 돌아간다. */
+    private int rotation;
+
     /**
      * 전체화면일 때는 상태줄·내비게이션 바까지 숨겨 사진이 화면 끝까지 차지하게 한다.
      * (minSdk 30 → WindowInsetsController 사용. 앱 창이 바 높이만큼 넓어진다)
@@ -115,6 +119,7 @@ class ImagePopup extends View {
     private final RectF nextBox = new RectF();
     private final RectF autoBox = new RectF();
     private final RectF fullBox = new RectF();
+    private final RectF rotateBox = new RectF();
     private final RectF imgArea = new RectF();
 
     /** 맞춤 배율(px/사진px) 과 지금 배율. */
@@ -253,6 +258,7 @@ class ImagePopup extends View {
         scale = 1f;
         tx = 0f;
         ty = 0f;
+        rotation = 0;           // v1.0.9 — 장을 넘기면 회전도 처음으로
         swipeDx = 0f;
         invalidate();
         final int req = ++requestId;
@@ -335,6 +341,7 @@ class ImagePopup extends View {
             nextBox.setEmpty();
             autoBox.setEmpty();
             fullBox.setEmpty();
+            rotateBox.setEmpty();
             imgArea.set(box);
             return;
         }
@@ -375,6 +382,9 @@ class ImagePopup extends View {
         fullBox.set(right - fw, navTop, right, navTop + navH);
         float aw = Math.max(Dos.dp(getContext(), 52), pText.measureText("자동 꺼짐") + Dos.dp(getContext(), 10));
         autoBox.set(fullBox.left - gap - aw, navTop, fullBox.left - gap, navTop + navH);
+        // v1.0.9 — [회전 90°] 는 [자동] 왼쪽
+        float rw2 = Math.max(Dos.dp(getContext(), 48), pText.measureText("회전 270°") + Dos.dp(getContext(), 10));
+        rotateBox.set(autoBox.left - gap - rw2, navTop, autoBox.left - gap, navTop + navH);
     }
 
     /** 맞춤 배율을 잡고, 화면 크기가 바뀌었으면 보던 배율을 유지한다. */
@@ -383,7 +393,7 @@ class ImagePopup extends View {
             return;
         }
         Bitmap b = shot.bmp;
-        float f = Math.min(imgArea.width() / b.getWidth(), imgArea.height() / b.getHeight());
+        float f = PhotoFit.fit(b.getWidth(), b.getHeight(), imgArea.width(), imgArea.height(), rotation);
         if (f <= 0f) f = 1f;
         if (fit <= 0f) {
             fit = f;
@@ -408,12 +418,10 @@ class ImagePopup extends View {
             ty = 0f;
             return;
         }
-        float dw = shot.bmp.getWidth() * scale;
-        float dh = shot.bmp.getHeight() * scale;
-        float lx = Math.max(0f, (dw - imgArea.width()) / 2f);
-        float ly = Math.max(0f, (dh - imgArea.height()) / 2f);
-        tx = Math.max(-lx, Math.min(lx, tx));
-        ty = Math.max(-ly, Math.min(ly, ty));
+        float[] d = PhotoFit.drawn(shot.bmp.getWidth(), shot.bmp.getHeight(), scale, rotation);
+        float[] p = PhotoFit.clampPan(tx, ty, d[0], d[1], imgArea.width(), imgArea.height());
+        tx = p[0];
+        ty = p[1];
     }
 
     /** 배율을 바꾸되 (cx,cy) 아래에 있던 사진 부분이 그 자리에 남게 한다. */
@@ -537,9 +545,13 @@ class ImagePopup extends View {
             Bitmap b = shot.bmp;
             float dw = b.getWidth() * scale;
             float dh = b.getHeight() * scale;
-            float left = imgArea.centerX() + tx - dw / 2f;
-            float top = imgArea.centerY() + ty - dh / 2f;
-            c.drawBitmap(b, null, new RectF(left, top, left + dw, top + dh), pImg);
+            // v1.0.9 — 회전은 그릴 때만 canvas 에 얹고, 옮긴 거리(tx·ty)는 화면 기준이라
+            // 회전한 상태에서도 손가락을 그대로 따라간다.
+            c.save();
+            c.translate(imgArea.centerX() + tx, imgArea.centerY() + ty);
+            c.rotate(rotation);
+            c.drawBitmap(b, null, new RectF(-dw / 2f, -dh / 2f, dw / 2f, dh / 2f), pImg);
+            c.restore();
         } else {
             pText.setTextAlign(Paint.Align.CENTER);
             pText.setTextSize(Dos.sp(getContext(), 11f));
@@ -576,6 +588,10 @@ class ImagePopup extends View {
             if (b.length() > 0) b.append("   ");
             b.append(GalleryNav.label(index, paths.length));
         }
+        if (rotation != 0) {
+            if (b.length() > 0) b.append("   ");
+            b.append("회전 ").append(rotation).append("\u00B0");
+        }
         return b.toString();
     }
 
@@ -594,6 +610,7 @@ class ImagePopup extends View {
         c.drawText(fit(GalleryNav.label(index, paths.length), pageBox.width() - Dos.dp(getContext(), 6)),
                 pageBox.centerX(), pageBox.centerY() + pText.getTextSize() * 0.36f, pText);
 
+        navKey(c, rotateBox, PhotoFit.label(rotation), true);
         navKey(c, autoBox, auto.label(), true);
         navKey(c, fullBox, "전체", true);
 
@@ -602,8 +619,8 @@ class ImagePopup extends View {
         pText.setTextSize(Dos.sp(getContext(), 8.5f));
         pText.setColor(Dos.PALE);
         String hint = paths.length > 1
-                ? "좌우로 밀기·끝 탭 = 이전/다음   ·   한 번 탭 = 전체화면   ·   두 번 탭 = 2.5배   ·   [✕] = 닫기"
-                : "두 손가락 = 확대·축소   ·   한 번 탭 = 전체화면   ·   두 번 탭 = 2.5배   ·   [✕] = 닫기";
+                ? "좌우로 밀기·좌우 1/3 탭 = 이전/다음   ·   한 번 탭 = 바 보이기   ·   두 번 탭 = 2.5배   ·   [회전] 90°"
+                : "두 손가락 = 확대·축소   ·   한 번 탭 = 바 보이기   ·   두 번 탭 = 2.5배   ·   [회전] 90°";
         c.drawText(fit(hint, box.width() - Dos.dp(getContext(), 12)), box.centerX(),
                 box.bottom - Dos.dp(getContext(), 3), pText);
         pText.setTextAlign(Paint.Align.LEFT);
@@ -780,11 +797,15 @@ class ImagePopup extends View {
                 invalidate();
                 return;
             }
+            if (rotateBox.contains(x, y)) {
+                rotate();               // v1.0.9 — [회전] 90° 씩
+                return;
+            }
         }
         if (imgArea.contains(x, y)) {
-            int step = GalleryNav.edgeStep(x, imgArea.left, imgArea.width());
+            int step = PhotoFit.third(x, imgArea.left, imgArea.width());
             if (step != 0) {
-                page(step);             // 화면 좌우 끝 탭 = 이전/다음 (전체화면에서도)
+                page(step);             // 가로 1/3 탭 = 이전/다음 (전체화면에서도)
                 return;
             }
         }
@@ -819,6 +840,20 @@ class ImagePopup extends View {
         // 한 번 탭은 두 번 탭과 겹치지 않게 잠깐 미룬다.
         ui.removeCallbacks(tapAction);
         ui.postDelayed(tapAction, 240);
+    }
+
+    /**
+     * v1.0.9 — [회전] 한 번에 90°. 회전하면 맞춤 배율이 다시 잡혀(세로 사진이 화면을 가로로 채운다)
+     * 확대·패닝도 그 크기 기준으로 다시 제한된다.
+     */
+    private void rotate() {
+        rotation = PhotoFit.next(rotation);
+        fit = 0f;               // 새 각도로 맞춤 배율을 다시 잡는다
+        scale = 1f;
+        tx = 0f;
+        ty = 0f;
+        ensureFit();
+        invalidate();
     }
 
     private void close() {

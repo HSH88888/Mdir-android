@@ -1,0 +1,104 @@
+package com.hsh.mdir;
+
+import java.util.Locale;
+
+/**
+ * 사진 회전·맞춤·3등분 터치 계산 (v1.0.9) — `ImagePopup` 이 쓰는 순수 자바 부분.
+ *
+ *  · 회전: 0° → 90° → 180° → 270° → 0° (장을 넘기면 0° 로 돌아간다)
+ *  · 맞춤: 90°/270° 에서는 사진의 가로·세로가 뒤바뀐 것으로 보고 화면에 맞춘다
+ *    (그래서 세로 사진을 90° 돌리면 화면을 가로로 꽉 채운다)
+ *  · 확대·패닝: 화면에 그려진 크기(회전 반영)로 미는 한계를 잡는다 — 회전해도 넘치지 않는다
+ *  · 3등분 터치: 왼쪽 1/3 = 이전, 가운데 1/3 = 상·하단 바 토글, 오른쪽 1/3 = 다음
+ *
+ * 화면(px)과 손가락 좌표는 모두 화면 기준이다. 회전은 사진을 그릴 때만 canvas 회전으로 얹고,
+ * 옮긴 거리(tx·ty)는 화면 기준으로 다뤄 회전 상태에서도 손가락을 그대로 따라간다.
+ */
+class PhotoFit {
+
+    /** 회전 한 번에 더하는 각도. */
+    static final int STEP_DEG = 90;
+    /** 3등분 경계 — 이 비율보다 왼쪽은 이전, 오른쪽은 다음. */
+    static final float THIRD = 1f / 3f;
+
+    private PhotoFit() {
+    }
+
+    /** 0·90·180·270 으로 맞춘 각도. */
+    static int norm(int deg) {
+        int d = deg % 360;
+        if (d < 0) d += 360;
+        return (d / STEP_DEG) * STEP_DEG;
+    }
+
+    /** [회전] 을 한 번 눌렀을 때의 각도. */
+    static int next(int deg) {
+        return norm(norm(deg) + STEP_DEG);
+    }
+
+    /** 90°·270° — 사진의 가로·세로가 뒤바뀌는 각도인가. */
+    static boolean sideways(int deg) {
+        return norm(deg) % 180 == STEP_DEG;
+    }
+
+    /** 버튼에 그릴 글자. */
+    static String label(int deg) {
+        return "회전 " + norm(deg) + "\u00B0";
+    }
+
+    /**
+     * 맞춤 배율(화면 px / 사진 px). 90°·270° 에서는 사진의 가로·세로를 바꿔 계산한다.
+     * 사진이나 영역 크기가 0 이면 0.
+     */
+    static float fit(int bw, int bh, float areaW, float areaH, int deg) {
+        if (bw <= 0 || bh <= 0 || areaW <= 0f || areaH <= 0f) return 0f;
+        float w = sideways(deg) ? bh : bw;
+        float h = sideways(deg) ? bw : bh;
+        return Math.min(areaW / w, areaH / h);
+    }
+
+    /** 화면에 실제로 그려지는 사진 크기 {가로, 세로} — 회전을 반영한다. */
+    static float[] drawn(float bw, float bh, float scale, int deg) {
+        float w = bw * scale;
+        float h = bh * scale;
+        if (sideways(deg)) return new float[]{h, w};
+        return new float[]{w, h};
+    }
+
+    /**
+     * 미는 거리를 한계 안으로 — 사진이 영역보다 작으면 0(가운데), 크면 넘치는 만큼까지.
+     * dw·dh 는 {@link #drawn} 이 준 화면 크기다.
+     */
+    static float[] clampPan(float tx, float ty, float dw, float dh, float areaW, float areaH) {
+        float lx = Math.max(0f, (dw - areaW) / 2f);
+        float ly = Math.max(0f, (dh - areaH) / 2f);
+        float nx = Math.max(-lx, Math.min(lx, tx));
+        float ny = Math.max(-ly, Math.min(ly, ty));
+        return new float[]{nx, ny};
+    }
+
+    /**
+     * 한 번 탭한 자리 — -1 이전, 0 가운데(바 토글), +1 다음.
+     * left·width 는 사진이 그려지는 영역 기준이고, 경계는 가로 1/3·2/3 다.
+     */
+    static int third(float x, float left, float width) {
+        if (width <= 0f) return 0;
+        float f = (x - left) / width;
+        if (f < THIRD) return -1;
+        if (f > 1f - THIRD) return 1;
+        return 0;
+    }
+
+    /** 3등분 구역의 글자 — 시험·안내에 쓴다. */
+    static String thirdLabel(int step) {
+        if (step < 0) return "이전";
+        if (step > 0) return "다음";
+        return "가운데(바)";
+    }
+
+    /** 배율 글자 — `확대 1.0×`. */
+    static String zoomLabel(float scale, float fit) {
+        if (fit <= 0f) return "확대 1.0\u00D7";
+        return String.format(Locale.US, "확대 %.1f\u00D7", scale / fit);
+    }
+}

@@ -1,28 +1,29 @@
 package com.hsh.mdir;
 
 /**
- * 2줄 도킹 베이지 키보드의 키 배치 (v1.0.8) — 화면을 그리는 `KeyDock` 과 단위 시험이 함께 쓴다.
+ * 2줄 도킹 베이지 키보드의 키 배치 (v1.0.9) — 화면을 그리는 `KeyDock` 과 단위 시험이 함께 쓴다.
  *
- *   1줄: [PgUp] [Tab] [F2 이름] [F3 보기] [F5 복사] [..] [Space] [Enter] [▲]
- *   2줄: [PgDn] [F6 이동] [F7 새폴더] [F8 삭제] [F9 찾기] [ZIP] [◀] [▼] [▶]
+ *   1줄: [PgUp] [F1 도움말] [F2 이름] [F3 보기] [F5 복사] [Space] [Tab] [▲] [ZIP]
+ *   2줄: [PgDn] [F6 이동] [F7 새폴더] [F8 삭제] [F9 찾기] [Enter] [◀] [▼] [▶]
  *
- * v1.0.8 에서 사용자 요청대로 **PgUp 을 1행 첫 칸**, **PgDn 을 2행 첫 칸**으로 옮겼다
- * (도스·PC 키보드처럼 PgUp 이 위 왼쪽, PgDn 이 그 아래). Enter 는 1행 Space 옆으로 올렸고,
- * 나머지 순서는 그대로다. 좁은(접은) 화면에서는 부모 HorizontalScrollView 가 가로로 밀어 주며,
- * 처음에는 오른쪽 끝(엄지 구역)에서 시작한다 — 왼쪽으로 밀면 첫 칸의 PgUp·PgDn 이 나온다.
+ * v1.0.9 에서 사용자 요청대로 **1행 2칸에 [F1 도움말]** 을 넣고 **[..]** 을 뺐다
+ * (상위 폴더는 목록 맨 위의 `..` 줄과 [◀]·뒤로 가기로 간다). PgUp·PgDn 은 1·2행 첫 칸,
+ * `▲◀▼▶` 와 Space·Tab·Enter·ZIP 은 오른손 엄지 구역에 모았다.
+ * 좁은(접은) 화면에서는 부모 HorizontalScrollView 가 가로로 밀어 주며,
+ * 처음에는 오른쪽 끝(엄지 구역)에서 시작한다 — 왼쪽으로 밀면 첫 칸의 PgUp·F1·F2 가 나온다.
  */
 class KeyLayout {
 
     /** 키가 보내는 토큰 — `MainActivity.onPadKey` 가 받는다. */
     static final String[][] TOKENS = {
-            {"PGUP", "TAB", "F2", "F3", "F5", "PARENT", "SPACE", "ENTER", "UP"},
-            {"PGDN", "F6", "F7", "F8", "F9", "ZIP", "LEFT", "DOWN", "RIGHT"},
+            {"PGUP", "F1", "F2", "F3", "F5", "SPACE", "TAB", "UP", "ZIP"},
+            {"PGDN", "F6", "F7", "F8", "F9", "ENTER", "LEFT", "DOWN", "RIGHT"},
     };
 
     /** 키캡에 그리는 글자. */
     static final String[][] LABELS = {
-            {"PgUp", "Tab", "F2 이름", "F3 보기", "F5 복사", "..", "Space", "Enter", "\u25B2"},
-            {"PgDn", "F6 이동", "F7 새폴더", "F8 삭제", "F9 찾기", "ZIP", "\u25C0", "\u25BC", "\u25B6"},
+            {"PgUp", "F1 도움말", "F2 이름", "F3 보기", "F5 복사", "Space", "Tab", "\u25B2", "ZIP"},
+            {"PgDn", "F6 이동", "F7 새폴더", "F8 삭제", "F9 찾기", "Enter", "\u25C0", "\u25BC", "\u25B6"},
     };
 
     private KeyLayout() {
