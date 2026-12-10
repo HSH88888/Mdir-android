@@ -87,6 +87,26 @@ class ImagePopup extends View {
     /** 제목줄·하단 넘김 바를 보이는가 — 끄면 화면 가득(전체화면). */
     private boolean chrome = true;
 
+    /**
+     * 전체화면일 때는 상태줄·내비게이션 바까지 숨겨 사진이 화면 끝까지 차지하게 한다.
+     * (minSdk 30 → WindowInsetsController 사용. 앱 창이 바 높이만큼 넓어진다)
+     */
+    private void applySystemBars(boolean show) {
+        Context c = getContext();
+        if (!(c instanceof android.app.Activity)) return;
+        android.view.Window w = ((android.app.Activity) c).getWindow();
+        if (w == null) return;
+        android.view.WindowInsetsController ic = w.getInsetsController();
+        if (ic == null) return;
+        if (show) {
+            ic.show(android.view.WindowInsets.Type.systemBars());
+        } else {
+            ic.setSystemBarsBehavior(
+                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            ic.hide(android.view.WindowInsets.Type.systemBars());
+        }
+    }
+
     /** 창·닫기 단추·넘김 단추·사진 영역 (px). onDraw 에서 매번 잰다. */
     private final RectF box = new RectF();
     private final RectF closeBox = new RectF();
@@ -132,6 +152,7 @@ class ImagePopup extends View {
         @Override
         public void run() {
             chrome = !chrome;
+            applySystemBars(chrome);
             invalidate();
         }
     };
@@ -167,6 +188,7 @@ class ImagePopup extends View {
         pLine.setStrokeWidth(Math.max(1f, Dos.dp(c, 1f)));
         pFill.setStyle(Paint.Style.FILL);
         maxFling = ViewConfiguration.get(c).getScaledMaximumFlingVelocity();
+        applySystemBars(true);      // 지난번 전체화면이 남긴 숨김을 되살린다
         gotoImage(this.index, false);
     }
 
@@ -754,6 +776,7 @@ class ImagePopup extends View {
             }
             if (fullBox.contains(x, y)) {
                 chrome = false;         // [전체] — 화면 가득
+                applySystemBars(false);
                 invalidate();
                 return;
             }
@@ -808,6 +831,7 @@ class ImagePopup extends View {
     protected void onDetachedFromWindow() {
         ui.removeCallbacksAndMessages(null);
         setKeepScreenOn(false);
+        applySystemBars(true);          // 팝업을 닫으면 상태줄·내비게이션 바를 되살린다
         if (velocities != null) {
             velocities.recycle();
             velocities = null;
