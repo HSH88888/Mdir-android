@@ -1,12 +1,61 @@
-# MDIR v1.0.7 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
+# MDIR v1.0.8 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
 
 코발트 블루 바탕에 시안 경로·노란 선택, 모노스페이스 1dp 직선 박스 — 도스 시절
 MDIR III 의 2패널 화면과 조작 감각을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-- 패키지: `com.hsh.mdir` · versionCode **8** · versionName **`1.0.7`**
+- 패키지: `com.hsh.mdir` · versionCode **9** · versionName **`1.0.8`**
 - minSdk 30 (Android 11) / targetSdk 34
 - ABI: **arm64-v8a 단독** · `extractNativeLibs="true"`
-- APK: **약 305 KB** (Rust 엔진 394 KB → 압축 205 KB, dex 157 KB)
+- APK: **약 317 KB** (Rust 엔진 + dex, `dist/mdir-1.0.8.apk`)
+
+## v1.0.8 에서 바뀐 것 — 한 손가락 스크롤, PgUp/PgDn 자리, 사진 넘기기·전체화면·자동
+
+### 1. 파일 목록을 손가락으로 밀어 스크롤 + 관성 플링
+파일이 100개가 넘는 폴더에서 손가락으로 위아래로 밀어 볼 수 없어, 커서를 한 줄씩
+옮겨야 했습니다. `DirPanelView` 의 `onTouchEvent` 에 한 손가락 드래그를 더했습니다.
+
+- `ViewConfiguration.getScaledTouchSlop()` 을 넘겨야 **스크롤**로 보고, 그 안에서 손을 떼야
+  **탭**(커서 이동 / 한 번 더 탭 = 열기·진입)입니다 — 밀다가 손을 떼도 엉뚱한 파일이 열리지 않습니다.
+- 스크롤 위치는 `ListScroll` 이 **픽셀 단위**로 들고 있습니다(`panel.top` + `scroll.off`).
+  한 줄 높이 안에서도 부드럽게 따라오고, **간단 보기(다단 열)** 도 열 경계에 맞추지 않고
+  위에서 아래로 채우는 흐름 그대로 밀립니다.
+- 손을 떼면 `VelocityTracker` 로 속도를 재어 `OverScroller` 로 **관성**을 굴립니다
+  (끝에서 멈춤, `computeScroll` 이 프레임마다 위치를 반영).
+- **스크롤만으로 커서가 화면 밖으로 나가도 `ensureCursorVisible` 이 되돌리지 않습니다**
+  (`ListScroll.free`). 키보드·`▲▼`·PgUp/PgDn·글자 점프처럼 커서를 옮기면 그때 다시 커서를 따라갑니다.
+- 두 손가락 핀치(글자 크기)와 충돌하지 않습니다 — 핀치 중에는 스크롤·탭을 하지 않습니다.
+
+### 2. 2줄 도킹 키보드 — PgUp 은 1행 첫 칸, PgDn 은 2행 첫 칸
+
+```
+1줄  [PgUp] [Tab] [F2 이름] [F3 보기] [F5 복사] [..] [Space] [Enter] [▲]
+2줄  [PgDn] [F6 이동] [F7 새폴더] [F8 삭제] [F9 찾기] [ZIP] [◀] [▼] [▶]
+```
+
+- 배치는 `KeyLayout`(순수 자바) 하나에 있고 `KeyDock` 과 단위 시험이 같은 표를 봅니다.
+- `Enter` 는 1행 `Space` 옆으로 올라왔고 나머지 순서는 그대로입니다. 접은 화면에서는
+  오른쪽 끝(엄지 구역)에서 시작하므로 **왼쪽으로 밀면** 첫 칸의 PgUp·PgDn 이 나옵니다.
+
+### 3. 사진 뷰어 — 이전/다음 넘기기 · 전체화면 · 자동 넘김
+`[파일 정보]` 썸네일을 탭해 열리는 사진 뷰어가 한 장짜리 팝업에서 **폴더 갤러리 뷰어**가 되었습니다.
+
+- **그림 목록·현재 위치는 Rust 가 계산**합니다 — `mdir-core::gallery` 가 목록에서 그림
+  (`.jpg .jpeg .png .gif .webp .bmp .heic .heif`)만 원래 순서대로 추리고, 지금 사진의
+  이전·다음 위치를 냅니다. `MdirCore.gallery(paths, isDir, current)` → `{"ok":true,"images":[…],"index":n,…}`.
+  폴더·F9 검색·`[최근 파일]` 어느 목록에서 열어도 그 순서 그대로 넘어갑니다.
+- **좌우로 밀기(스와이프)** — 1배로 볼 때 폭의 18% 를 넘기거나 빠르게 튕기면 이전/다음.
+  **화면 좌우 끝 탭**(폭의 15% 구역)과 아래 **`[◀ 이전]  3 / 12  [다음 ▶]`** 바로도 넘깁니다.
+  **전체화면에서도 같이 동작**합니다.
+- **전체화면** — 위 `[전체]` 단추 또는 화면 **한 번 탭**이면 여백·제목줄·하단 바를 모두 감추고
+  사진이 화면 끝까지 차지합니다. 다시 한 번 탭하면 바가 돌아옵니다(`[✕]`·바깥 탭으로 닫기 유지).
+- **확대 중에는 넘기지 않고 사진을 밀어 옮깁니다** — 두 손가락 핀치(맞춤~8배), 두 번 탭 = 2.5배 ↔ 맞춤.
+- **자동 넘김(슬라이드쇼)** — `[자동]` 을 누를 때마다 **꺼짐 → 3초 → 5초 → 꺼짐**.
+  켜져 있는 동안 `setKeepScreenOn(true)` 로 화면이 꺼지지 않고, 마지막 장에 닿거나
+  스와이프·이전/다음·끝 탭·확대(핀치·두 번 탭)·닫기로 손을 대면 자연스럽게 멈춥니다.
+- **다음·이전 장 미리 읽기** — 지금 장을 보는 동안 양옆 한 장씩을 백그라운드에서
+  `MAX_SIDE=2560` 기준으로 미리 디코딩해 두고(인접 3장만 기억) 넘길 때 끊기지 않습니다.
+- **넘기면 1배 맞춤으로 초기화**(`scale=1·tx=0·ty=0`)하고, **넘기거나 닫으면 뒤쪽 활성 패널의
+  커서도 그 사진으로** 옮깁니다.
 
 ## v1.0.7 에서 더한 것 — 외장 메모리(SD카드·USB OTG), 사진 크게 보기
 
@@ -314,6 +363,7 @@ mdir-android/
 │   │   ├── src/text.rs     F3 텍스트·이미지 판별
 │   │   ├── src/search.rs   F9 재귀 검색(와일드카드)
 │   │   ├── src/recent.rs   [최근 파일] 사용자 폴더 훑기 (v1.0.2)
+│   │   ├── src/gallery.rs  그림만 추리기·이전/다음 위치 (v1.0.8)
 │   │   └── src/zip/        ZIP 컨테이너 + CRC32 + DEFLATE 압축/해제 직접 구현
 │   └── mdir-jni/           Java ↔ Rust 다리 (JSON 문자열)
 ├── app/
@@ -326,13 +376,17 @@ mdir-android/
 │       ├── ToolBar             상단 툴바 구성·줄바꿈 식·1칸 패널 기하 (Android 의존 없음, v1.0.6)
 │       ├── BarFlow             폭에 맞춰 줄을 바꾸는 툴바 상자 (v1.0.6)
 │       ├── FileInfoView        [파일 정보] 한 줄 상자·오른쪽 세로 패널 (v1.0.6 세로, v1.0.7 썸네일 탭)
-│       ├── ImagePopup          사진 크게 보기 팝업 (핀치·두 번 탭·[✕], v1.0.7)
+│       ├── ImagePopup          사진 뷰어 — 넘기기·전체화면·자동 넘김·미리 읽기 (v1.0.8)
+│       ├── ListScroll          목록 스크롤 위치(픽셀·관성·커서 유지) (Android 의존 없음, v1.0.8)
+│       ├── GalleryNav          사진 넘기기 임계값·끝 탭 구역 (Android 의존 없음, v1.0.8)
+│       ├── Slideshow           자동 넘김 간격·정지 규칙 (Android 의존 없음, v1.0.8)
+│       ├── KeyLayout           2줄 키보드 배치 표 (Android 의존 없음, v1.0.8)
 │       ├── ExtStorage          외장 볼륨 찾기·폴더 접근(SAF) 권한·목록·삭제·이름·새 폴더 (v1.0.7)
 │       ├── ExtRule             볼륨 ID·외장 경로·SAF 목록 정렬 규칙 (Android 의존 없음, v1.0.7)
 │       ├── Dos                 색·글꼴·테마 팔레트
 │       ├── DosDialog           도스 창 모양 확인/입력 상자 (외부 글쇠 입력 지원)
 │       ├── Caps                베이지 키캡 그리기 (v1.0.2)
-│       ├── KeyDock             2줄 도킹 키보드 (v1.0.2, v1.0.3 기본값 ON·오른쪽 엄지 배치)
+│       ├── KeyDock             2줄 도킹 키보드 (v1.0.2, v1.0.8 PgUp/PgDn 왼쪽 첫 칸)
 │       ├── FullKeyboard        6행 풀 키보드 (v1.0.2)
 │       ├── Hangul              두벌식 한글 조합기 (v1.0.2, Android 의존 없음)
 │       ├── MdirCore            JNI 다리
@@ -347,7 +401,7 @@ mdir-android/
 
 ### 엔진 API (JNI 로 노출되는 것)
 `list` · `copy` · `moveItems` · `deleteItems` · `renameItem` · `makeDir` ·
-`readText` · `searchFiles` · `recentFiles` · `zipCreate` · `zipExtract` · `zipList` · `version`
+`readText` · `searchFiles` · `recentFiles` · `gallery` · `zipCreate` · `zipExtract` · `zipList` · `version`
 
 모두 JSON 한 덩어리를 돌려줍니다: `{"ok":true,...}` 또는 `{"ok":false,"err":"한국어 메시지"}`.
 `panic = "abort"` 로 빌드하므로 엔진 안에서는 panic 없이 Result 로만 흐릅니다.
@@ -357,7 +411,7 @@ mdir-android/
 필요한 것: Rust(arm64 target), Android SDK build-tools 34, platform android-34, NDK clang 래퍼, JDK 17.
 
 ```sh
-sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.6.apk
+sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.8.apk
 sh build.sh --no-rust    # 앱만 다시 빌드
 ```
 
@@ -383,9 +437,10 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 ## 시험
 
 ```sh
-cd rust && cargo test -p mdir-core   # 엔진 28개
-sh tools/unittest/run.sh             # 패널 37 + 한글 24 + 툴바 78 + 열기 규칙 109 (JVM)
-sh tools/jnitest/run.sh              # JNI 경계 39개 (JVM + libmdir.so)
+cd rust && cargo test -p mdir-core   # 엔진 37개 (gallery 9 포함)
+sh tools/unittest/run.sh             # JVM 407개 — 패널 37 · 한글 24 · 툴바 81 · 열기 규칙 109 ·
+                                     #   외장 37 · ListScroll 40 · KeyLayout 16 · GalleryNav 36 · Slideshow 27
+sh tools/jnitest/run.sh              # JNI 경계 51개 (JVM + libmdir.so, gallery 포함)
 ```
 
 - 목록/정렬/한글 파일명/경계(``, `/`, 숨김, 깨진 링크)
@@ -408,5 +463,7 @@ sh tools/jnitest/run.sh              # JNI 경계 39개 (JVM + libmdir.so)
   (`.hwp`/`.hwpx` 는 한컴오피스나 뷰어가 없으면 늘 내장 보기).
 - `.apk` 설치는 '출처를 알 수 없는 앱 설치'를 한 번 허용해야 하고, 설치 화면은 Play 프로텍트가
   한 번 더 확인할 수 있습니다(정상 동작).
-- 미리보기 이미지(`downloads/mdir-1.0.6-preview.png`, `tools/preview_106.py`)는 실제 화면 코드의 색·치수·글꼴을
+- 미리보기 이미지(`downloads/mdir-1.0.8-preview.png`, `tools/preview_108.py`)는 실제 화면 코드의 색·치수·글꼴을
   그대로 옮겨 그린 목업입니다. 실기기 캡처가 아닙니다.
+- 사진 뷰어의 GIF 는 첫 장면만 보입니다(움직이는 GIF 재생 아님). HEIC 는 기기 디코더가 있을 때만 열립니다.
+- 폴더 접근(SAF) 목록의 `content://` 항목은 파일로 읽을 수 없어 사진 크게 보기를 하지 않습니다(안내만).

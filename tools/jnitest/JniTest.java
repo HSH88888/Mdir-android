@@ -32,7 +32,7 @@ public class JniTest {
 
         System.out.println("[1] version");
         String v = MdirCore.version();
-        check("version == 1.0.5", "1.0.5".equals(v), v);
+        check("version == 1.0.8", "1.0.8".equals(v), v);
 
         System.out.println("[2] list");
         File a = new File(tmp, "한글 폴더");
@@ -149,6 +149,38 @@ public class JniTest {
         check("recent max 1", rec1.contains("\"count\":1"), rec1);
         String recBad = MdirCore.recentFiles("/no/such/dir", 60);
         check("recent bad root", recBad.contains("\"ok\":false"), recBad);
+
+        System.out.println("[10] gallery (사진 넘기기 — v1.0.8)");
+        File gdir = new File(tmp, "갤러리");
+        check("mkdir 갤러리", gdir.mkdir(), "");
+        String[] names = {"001.png", "메모.txt", "002.jpg", "하위", "003.JPEG", "압축.zip", "004.gif"};
+        String[] gpaths = new String[names.length];
+        boolean[] gdirs = new boolean[names.length];
+        for (int i = 0; i < names.length; i++) {
+            gpaths[i] = new File(gdir, names[i]).getAbsolutePath();
+            gdirs[i] = "하위".equals(names[i]);
+            if (!gdirs[i]) write(new File(gdir, names[i]), new byte[]{1, 2, 3});
+        }
+        String gal = MdirCore.gallery(gpaths, gdirs, gpaths[4]);
+        check("gallery ok", gal.contains("\"ok\":true"), gal);
+        check("gallery only images", gal.contains("001.png") && gal.contains("003.JPEG")
+                && !gal.contains("메모.txt") && !gal.contains("압축.zip"), gal);
+        check("gallery skips dir", !gal.contains("하위"), gal);
+        check("gallery index 2", gal.contains("\"index\":2"), gal);
+        check("gallery count 4", gal.contains("\"count\":4"), gal);
+        check("gallery prev 1", gal.contains("\"prev\":1"), gal);
+        check("gallery next 3", gal.contains("\"next\":3"), gal);
+        String galFirst = MdirCore.gallery(gpaths, gdirs, gpaths[0]);
+        check("gallery first — prev null", galFirst.contains("\"index\":0")
+                && galFirst.contains("\"prev\":null"), galFirst);
+        String galLast = MdirCore.gallery(gpaths, gdirs, gpaths[6]);
+        check("gallery last — next null", galLast.contains("\"index\":3")
+                && galLast.contains("\"next\":null"), galLast);
+        String galMiss = MdirCore.gallery(gpaths, gdirs, gpaths[1]);
+        check("gallery non-image current → index -1", galMiss.contains("\"index\":-1"), galMiss);
+        String galEmpty = MdirCore.gallery(new String[0], new boolean[0], "/x/none.jpg");
+        check("gallery empty", galEmpty.contains("\"ok\":true") && galEmpty.contains("\"count\":0"),
+                galEmpty);
 
         System.out.println();
         System.out.println("결과: " + pass + " 통과, " + fail + " 실패");

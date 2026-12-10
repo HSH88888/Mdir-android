@@ -7,10 +7,11 @@
 //! panic=abort 로 빌드하므로 여기서는 절대 panic 이 나면 안 된다.
 //! 모든 실패는 Result 로 받아 문자열로 바꾼다.
 
-use jni::objects::{JClass, JObjectArray, JString};
+use jni::objects::{JBooleanArray, JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jstring};
 use jni::JNIEnv;
 
+use mdir_core::gallery;
 use mdir_core::json;
 use mdir_core::list::{list_dir, ListOptions};
 use mdir_core::ops;
@@ -37,6 +38,15 @@ fn jstrs(env: &mut JNIEnv, a: &JObjectArray) -> Vec<String> {
         }
     }
     out
+}
+
+fn jbools(env: &mut JNIEnv, a: &JBooleanArray) -> Vec<bool> {
+    let n = env.get_array_length(a).unwrap_or(0).max(0) as usize;
+    let mut buf = vec![0u8; n];
+    if n > 0 {
+        let _ = env.get_boolean_array_region(a, 0, &mut buf);
+    }
+    buf.into_iter().map(|v| v != 0).collect()
 }
 
 fn reply(env: &mut JNIEnv, body: String) -> jstring {
@@ -77,6 +87,22 @@ pub extern "system" fn Java_com_hsh_mdir_MdirCore_list(
         Ok(l) => reply(&mut env, l.to_json()),
         Err(e) => fail(&mut env, &e.message()),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_gallery(
+    mut env: JNIEnv,
+    _c: JClass,
+    paths: JObjectArray,
+    is_dir: JBooleanArray,
+    current: JString,
+) -> jstring {
+    let list = jstrs(&mut env, &paths);
+    let dirs = jbools(&mut env, &is_dir);
+    let cur = jstr(&mut env, &current);
+    let imgs = gallery::images(&list, &dirs);
+    let idx = gallery::index_of(&imgs, &cur);
+    reply(&mut env, gallery::to_json(&imgs, idx, &cur))
 }
 
 #[no_mangle]

@@ -4,6 +4,7 @@
 //! Android 쪽(`mdir-jni`)과 명령줄 예제(`examples/`)가 같은 코드를 쓴다.
 
 pub mod error;
+pub mod gallery;
 pub mod json;
 pub mod list;
 pub mod ops;
@@ -15,7 +16,7 @@ pub mod zip;
 pub use error::{ErrKind, FsError, FsResult};
 
 /// 앱·엔진 버전.
-pub const VERSION: &str = "1.0.5";
+pub const VERSION: &str = "1.0.8";
 
 /// 정렬 기준 (Java 쪽 `MdirCore.SORT_*` 와 값이 같아야 한다).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

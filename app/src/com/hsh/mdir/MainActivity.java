@@ -112,7 +112,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.7";
+    static final String VERSION_NAME = "v1.0.8";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
@@ -183,6 +183,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private FileInfoView infoView;
     /** v1.0.7 — 사진 크게 보기 팝업 (떠 있지 않으면 null). */
     private ImagePopup imagePopup;
+    /** 이 팝업을 연 패널 — 사진을 넘길 때 그 패널 커서를 따라 움직인다. */
+    private int imagePanel = 0;
     /** v1.0.7 — 마지막으로 확인한 외장 볼륨 경로 (툴바 [외장] 켜짐 표시에 쓴다). */
     private final ArrayList<String> extPaths = new ArrayList<>();
     /** v1.0.7 — [모든 파일 권한]을 켜러 설정에 다녀오면 [외장]을 한 번 다시 연다. */
@@ -494,8 +496,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             hs.setFillViewport(true);
             hs.addView(dock);
             col.addView(hs, lp(-1, -2, 0));
-            // 접은 화면에서 키가 다 안 들어가면 오른쪽 끝(엄지 구역: .. Space ▲ PgDn /
-            // Enter ◀ ▼ ▶)에서 보이게 시작한다. 왼쪽으로 밀면 F2~F9 가 나온다.
+            // 접은 화면에서 키가 다 안 들어가면 오른쪽 끝(엄지 구역: .. Space Enter ▲ /
+            // ◀ ▼ ▶)에서 보이게 시작한다. 왼쪽으로 밀면 첫 칸의 PgUp·PgDn 과 F2~F9 가 나온다.
             hs.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
                 @Override
                 public void onLayoutChange(View v, int l, int t, int r, int b,
@@ -1265,7 +1267,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
-    // ────────────────────────────────────────────── 사진 크게 보기 (v1.0.7)
+    // ───────────────────────────────────────────── 사진 크게 보기 (v1.0.7 → v1.0.8 넘기기)
 
     /** [파일 정보] 의 썸네일 탭을 사진 크게 보기 팝업에 잇는다. */
     private void attachImageTap(FileInfoView v) {
@@ -1278,7 +1280,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         });
     }
 
-    /** 화면 가운데 큰 사진 팝업 — 뒤 화면은 어둡게 덮고, 뒤로 목록·키보드로 손이 가지 않는다. */
+    /**
+     * 화면 가운데 큰 사진 — 같은 폴더의 그림들을 차례로 넘겨 본다 (v1.0.8).
+     *
+     * 그림 목록과 지금 위치는 Rust 엔진(`mdir-core::gallery`)이 계산한다 — 폴더·검색·최근 목록
+     * 어느 쪽에서 열어도 그 목록 순서 그대로 이전·다음이 된다. 폴더 접근(SAF) 목록은 content://
+     * 라 파일로 바로 읽을 수 없어 예전처럼 안내만 한다.
+     */
     private void showImagePopup(String path, String name) {
         if (path == null) return;
         if (!path.startsWith("/")) {
@@ -1286,16 +1294,68 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             setMsg("폴더 접근 모드에서는 크게 보기를 할 수 없습니다 — Enter 로 앱에서 여세요");
             return;
         }
+        imagePanel = active;
+        String[] images = null;
+        int at = 0;
+        Panel p = panels[imagePanel];
+        int n = p.rows.size();
+        String[] paths = new String[n];
+        boolean[] dirs = new boolean[n];
+        for (int k = 0; k < n; k++) {
+            Panel.Row r = p.rows.get(k);
+            paths[k] = r.fullPath;
+            dirs[k] = r.isDir;
+        }
+        try {
+            JSONObject o = new JSONObject(MdirCore.gallery(paths, dirs, path));
+            JSONArray arr = o.optJSONArray("images");
+            int k = o.optInt("index", -1);
+            if (o.optBoolean("ok", false) && arr != null && arr.length() > 0 && k >= 0) {
+                images = new String[arr.length()];
+                for (int j = 0; j < arr.length(); j++) images[j] = arr.optString(j);
+                at = k;
+            }
+        } catch (Exception ignored) {
+        }
+        if (images == null) {          // 엔진이 못 찾았으면 이 한 장만
+            images = new String[]{path};
+            at = 0;
+        }
         hideImagePopup();
-        imagePopup = new ImagePopup(this, path, name, new ImagePopup.Listener() {
+        imagePopup = new ImagePopup(this, images, at, new ImagePopup.Listener() {
             @Override
-            public void onClose() {
+            public void onPage(int index, String now) {
+                syncImageCursor(now);
+            }
+
+            @Override
+            public void onClose(int index, String now) {
+                syncImageCursor(now);
                 hideImagePopup();
             }
         });
         root.addView(imagePopup, new FrameLayout.LayoutParams(-1, -1));
         imagePopup.requestFocus();
-        setMsg("사진 크게 보기 — " + name + "   (두 손가락 확대 · [✕] 또는 바깥 탭으로 닫기)");
+        String msg = images.length > 1
+                ? "사진 " + images.length + "장 — 좌우로 밀거나 끝을 탭해 넘기기 · 한 번 탭 = 전체화면 · [자동] = 3·5초"
+                : "사진 크게 보기 — 두 손가락 확대 · 한 번 탭 = 전체화면 · [✕] 또는 바깥 탭으로 닫기";
+        setMsg(msg);
+    }
+
+    /** 사진을 넘기거나 닫았다 — 뒤쪽 활성 패널의 커서도 그 사진으로 옮긴다. */
+    private void syncImageCursor(String path) {
+        if (path == null) return;
+        Panel p = panels[imagePanel];
+        for (int i = 0; i < p.rows.size(); i++) {
+            if (path.equals(p.rows.get(i).fullPath)) {
+                p.cursor = i;
+                if (views[imagePanel] != null) {
+                    views[imagePanel].ensureCursorVisible();
+                }
+                updateInfo();
+                return;
+            }
+        }
     }
 
     private void hideImagePopup() {
@@ -2692,7 +2752,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (dialog != null && dialog.isShowing()) return super.dispatchKeyEvent(e);
         if (imagePopup != null) {        // 사진 크게 보기 팝업이 떠 있으면 뒤 화면은 건드리지 않는다
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                hideImagePopup();
+                imagePopup.back();       // 자동 넘김을 멈추고 커서까지 맞춘다
             }
             return true;
         }
@@ -2772,7 +2832,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     @Override
     public void onBackPressed() {
         if (imagePopup != null) {       // v1.0.7 — 사진 크게 보기를 먼저 닫는다
-            hideImagePopup();
+            imagePopup.back();
             return;
         }
         if (dialog != null && dialog.isShowing()) {

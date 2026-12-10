@@ -4,7 +4,10 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.OverScroller;
 
 /**
  * MDIR III 스타일 패널 하나를 직접 그린다.
@@ -14,6 +17,8 @@ import android.view.View;
  * · 커서 막대: 청록(#00AAAA) 배경 + 검은 글씨 (도스 반전 막대)
  * · 한 번 탭 = 커서 이동, 커서가 이미 있는 줄을 한 번 더 탭 = 폴더 진입/F3 보기
  * · 두 손가락 핀치 = 글자 크기 조절 (v1.0.3, 리스너로 알려 설정에 저장)
+ * · 한 손가락 상하 드래그 = 목록 스크롤 + 손을 떼면 관성으로 쭉 (v1.0.8)
+ *   — 픽셀 단위로 부드럽게 움직이고, 스크롤만으로 커서가 화면 밖에 나가도 되돌리지 않는다.
  */
 class DirPanelView extends View {
 
@@ -57,6 +62,18 @@ class DirPanelView extends View {
     private float pinchDist0 = 1f;
     private float pinchBaseSp;
 
+    // v1.0.8 — 한 손가락 스크롤·관성 플링
+    private final ListScroll scroll = new ListScroll();
+    private OverScroller flinger;
+    private VelocityTracker velocities;
+    private final int touchSlop;
+    private final int maxFling;
+    private float downY;
+    private float downX;
+    private float lastY;
+    private boolean dragging;
+    private boolean dragged;
+
     DirPanelView(Context c) {
         this(c, 13.5f);
     }
@@ -75,6 +92,10 @@ class DirPanelView extends View {
         pFill.setStyle(Paint.Style.FILL);
         pad = Dos.dp(c, 4);
         setBackgroundColor(Dos.BG);
+        ViewConfiguration vc = ViewConfiguration.get(c);
+        touchSlop = vc.getScaledTouchSlop();
+        maxFling = vc.getScaledMaximumFlingVelocity();
+        flinger = new OverScroller(c);
         measureRows();
     }
 
@@ -87,6 +108,8 @@ class DirPanelView extends View {
     void setPanel(Panel p, boolean isActive) {
         this.panel = p;
         this.active = isActive;
+        abortFling();
+        scroll.reset();
         clampScroll();
         invalidate();
     }
@@ -176,30 +199,72 @@ class DirPanelView extends View {
     private void clampScroll() {
         if (panel == null) return;
         int n = panel.rows.size();
+        scroll.viewport(Math.max(1, rowsVisible), simple ? Math.max(1, cols) : 1, Math.max(1, rowH));
+        scroll.setCount(n);
         if (n == 0) {
             panel.cursor = 0;
             panel.top = 0;
+            scroll.reset();
             return;
         }
         if (panel.cursor < 0) panel.cursor = 0;
         if (panel.cursor >= n) panel.cursor = n - 1;
-        if (simple) {
-            // 항목은 위에서 아래로 채우고 다음 열로 넘어간다 (도스 MDIR 다단 열).
-            panel.clampGrid(Math.max(1, rowsVisible), cols);
-        } else {
-            if (panel.top > Math.max(0, n - rowsVisible)) {
-                panel.top = Math.max(0, n - rowsVisible);
+        if (!scroll.free) {
+            // 커서를 따라가는 평소 상태 — 키보드·명령으로 옮길 때.
+            if (simple) {
+                // 항목은 위에서 아래로 채우고 다음 열로 넘어간다 (도스 MDIR 다단 열).
+                panel.clampGrid(Math.max(1, rowsVisible), cols);
             }
-            if (panel.top < 0) panel.top = 0;
-            if (panel.cursor < panel.top) panel.top = panel.cursor;
-            if (panel.cursor >= panel.top + rowsVisible) panel.top = panel.cursor - rowsVisible + 1;
+            scroll.setTop(panel.top);
+            scroll.followCursor(panel.cursor);
+            panel.top = scroll.top;
+        } else {
+            // v1.0.8 — 손가락으로 밀어 보는 중: 커서가 화면 밖으로 나가도 되돌리지 않는다.
+            scroll.clamp();
+            panel.top = scroll.top;
         }
     }
 
+    /** 키보드·명령으로 커서를 옮겼다 — 커서가 다시 화면 안으로 오게 한다. */
     void ensureCursorVisible() {
+        if (scroll.free) {
+            scroll.free = false;
+            scroll.off = 0f;
+        }
         clampScroll();
         invalidate();
     }
+
+    private void abortFling() {
+        abortFlingOnly();
+        if (velocities != null) {
+            velocities.recycle();
+            velocities = null;
+        }
+    }
+
+    /** 굴러가던 관성 스크롤만 멈춘다 (손가락이 새로 닿했을 때). */
+    private void abortFlingOnly() {
+        removeCallbacks(flingTick);
+        if (flinger != null && !flinger.isFinished()) flinger.abortAnimation();
+    }
+
+    /**
+     * 관성 스크롤 — OverScroller 가 프레임마다 계산한 위치를 그대로 쓴다.
+     * (computeScroll 에 기대지 않고 스스로 다음 프레임을 예약해 기기·렌더 경로에 상관없이 돈다)
+     */
+    private final Runnable flingTick = new Runnable() {
+        @Override
+        public void run() {
+            if (flinger == null || !isAttachedToWindow()) return;
+            if (!flinger.computeScrollOffset()) return;
+            scroll.free = true;
+            scroll.byPixels(flinger.getCurrY());
+            if (panel != null) panel.top = scroll.top;
+            invalidate();
+            postOnAnimation(this);
+        }
+    };
 
     private String fit(String s, float maxW) {
         if (s == null) return "";
@@ -270,11 +335,15 @@ class DirPanelView extends View {
         c.drawLine(pad, headerH, w - pad, headerH, pLine);
 
         int n = panel.rows.size();
+        // 목록 본문만 그린다 — 스크롤로 윗줄이 반쯤 걸쳐도 머리줄(경로)을 덮지 않게.
+        c.save();
+        c.clipRect(0, headerH + 2, w, h);
         if (simple) {
             drawGrid(c, w, top, fm, cw, n);
         } else {
             drawList(c, w, top, fm, cw, n);
         }
+        c.restore();
 
         // 빈 영역은 그대로 두고, 아래쪽 힌트
         if (n == 0) {
@@ -285,7 +354,7 @@ class DirPanelView extends View {
         }
     }
 
-    /** 자세히 보기 — 이름·크기·날짜 한 줄. */
+    /** 자세히 보기 — 이름·크기·날짜 한 줄. 스크롤 오프셋만큼 위로 올려 그린다(v1.0.8). */
     private void drawList(Canvas c, int w, int top, Paint.FontMetrics fm, float cw, int n) {
         // "yy-MM-dd HH:mm" = 14칸, "<DIR>"/"38.4M" = 6칸
         float dateW = cw * 14.4f;
@@ -295,11 +364,13 @@ class DirPanelView extends View {
         float nameX = pad + cw * 1.6f;
         float nameW = sizeX - nameX - cw * 0.6f;
 
-        for (int i = 0; i < rowsVisible; i++) {
-            int idx = panel.top + i;
+        int off = Math.round(scroll.off);
+        // 마지막 한 줄은 화면 밖으로 걸쳐 있을 수 있으므로 한 줄 더 그린다.
+        for (int i = 0; i <= rowsVisible; i++) {
+            int idx = scroll.top + i;
             if (idx >= n) break;
             Panel.Row r = panel.rows.get(idx);
-            int y0 = headerH + 2 + i * rowH;
+            int y0 = headerH + 2 + i * rowH - off;
             boolean cur = idx == panel.cursor;
             boolean marked = panel.isMarked(r);
 
@@ -333,20 +404,20 @@ class DirPanelView extends View {
         }
     }
 
-    /** 간단 보기 — 이름만, 위에서 아래로 채우고 옆 열로. */
+    /** 간단 보기 — 이름만, 위에서 아래로 채우고 옆 열로. 스크롤 오프셋은 모든 열에 같다. */
     private void drawGrid(Canvas c, int w, int top, Paint.FontMetrics fm, float cw, int n) {
         int rows = Math.max(1, rowsVisible);
-        int firstCol = panel.top / rows;
         float colW = (w - pad * 2f) / Math.max(1, cols);
+        int off = Math.round(scroll.off);
         for (int ci = 0; ci < cols; ci++) {
             float x0 = pad + ci * colW;
             float nameX = x0 + cw * 1.3f;
             float nameW = colW - cw * 1.9f;
-            for (int ri = 0; ri < rows; ri++) {
-                int idx = (firstCol + ci) * rows + ri;
+            for (int ri = 0; ri <= rows; ri++) {
+                int idx = scroll.top + ci * rows + ri;
                 if (idx >= n) break;
                 Panel.Row r = panel.rows.get(idx);
-                int y0 = headerH + 2 + ri * rowH;
+                int y0 = headerH + 2 + ri * rowH - off;
                 boolean cur = idx == panel.cursor;
                 boolean marked = panel.isMarked(r);
                 if (cur) {
@@ -375,15 +446,24 @@ class DirPanelView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         if (panel == null) return false;
+        if (velocities == null) velocities = VelocityTracker.obtain();
+        velocities.addMovement(ev);
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 pinching = false;
+                abortFlingOnly();
+                dragging = true;
+                dragged = false;
+                downY = lastY = ev.getY();
+                downX = ev.getX();
                 if (listener != null) listener.onPanelActivate(this);
                 return true;
 
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (ev.getPointerCount() >= 2) {
                     pinching = true;
+                    dragging = false;
+                    dragged = false;
                     pinchDist0 = Math.max(1f, span(ev));
                     pinchBaseSp = textSp;
                     if (listener != null) listener.onPanelActivate(this);
@@ -399,6 +479,21 @@ class DirPanelView extends View {
                     }
                     return true;
                 }
+                if (dragging && ev.getPointerCount() == 1) {
+                    float y = ev.getY();
+                    if (!dragged
+                            && (Math.abs(y - downY) > touchSlop
+                            || Math.abs(ev.getX() - downX) > touchSlop)) {
+                        dragged = true;
+                    }
+                    if (dragged) {
+                        // 픽셀 단위로 부드럽게 — 손을 떼면 computeScroll 이 관성으로 이어 간다.
+                        scroll.dragBy(y - lastY);
+                        panel.top = scroll.top;
+                        invalidate();
+                    }
+                    lastY = y;
+                }
                 return true;
 
             case MotionEvent.ACTION_POINTER_UP:
@@ -406,8 +501,28 @@ class DirPanelView extends View {
                 return true;
 
             case MotionEvent.ACTION_UP: {
+                dragging = false;
                 if (pinching) {
                     pinching = false;
+                    dragged = false;
+                    return true;
+                }
+                if (dragged) {
+                    // 관성: 손을 떼는 속도로 OverScroller 를 굴린다 (위로 밀면 목록이 더 내려간다).
+                    int vy = 0;
+                    if (velocities != null) {
+                        velocities.computeCurrentVelocity(1000, maxFling);
+                        vy = (int) velocities.getYVelocity();
+                    }
+                    int start = Math.round(scroll.px());
+                    int end = Math.max(0, (int) Math.ceil(scroll.maxPx()));
+                    dragged = false;
+                    if (Math.abs(vy) > touchSlop * 30 && start != end) {
+                        // (startX, startY, velX, velY, minX, maxX, minY, maxY)
+                        flinger.fling(0, start, 0, -vy, 0, 0, 0, end);
+                        postOnAnimation(flingTick);
+                    }
+                    invalidate();
                     return true;
                 }
                 float y = ev.getY();
@@ -417,7 +532,7 @@ class DirPanelView extends View {
                     return true;
                 }
                 int rows = Math.max(1, rowsVisible);
-                int row = (int) ((y - headerH - 2) / Math.max(1, rowH));
+                int row = scroll.rowAt(y, headerH + 2);
                 if (row < 0 || row >= rows) return true;
                 int idx;
                 if (simple) {
@@ -425,16 +540,17 @@ class DirPanelView extends View {
                     int col = colW <= 0 ? 0 : (int) ((ev.getX() - pad) / colW);
                     if (col < 0) col = 0;
                     if (col >= cols) col = cols - 1;
-                    idx = (panel.top / rows + col) * rows + row;
+                    idx = scroll.top + col * rows + row;
                 } else {
-                    idx = panel.top + row;
+                    idx = scroll.top + row;
                 }
                 if (idx < 0 || idx >= panel.rows.size()) return true;
                 if (idx == panel.cursor) {
                     if (listener != null) listener.onPanelOpen(this);
                 } else {
+                    // 손으로 보던 위치는 그대로 두고 커서만 옮긴다 (줄이 튀지 않게).
                     panel.cursor = idx;
-                    ensureCursorVisible();
+                    invalidate();
                     if (listener != null) listener.onPanelCursor(this);
                 }
                 return true;
@@ -442,6 +558,8 @@ class DirPanelView extends View {
 
             case MotionEvent.ACTION_CANCEL:
                 pinching = false;
+                dragging = false;
+                dragged = false;
                 return true;
 
             default:

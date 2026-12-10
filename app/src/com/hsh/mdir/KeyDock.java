@@ -7,13 +7,13 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * 2줄 도킹 베이지 기계식 키캡 바.
+ * 2줄 도킹 베이지 기계식 키캡 바 — 배치는 {@link KeyLayout} 에 있다 (v1.0.8).
  *
- *   1줄: [Tab] [F2 이름] [F3 보기] [F5 복사] [PgUp] [..] [Space] [▲] [PgDn]
- *   2줄: [F6 이동] [F7 새폴더] [F8 삭제] [F9 찾기] [ZIP] [Enter] [◀] [▼] [▶]
+ *   1줄: [PgUp] [Tab] [F2 이름] [F3 보기] [F5 복사] [..] [Space] [Enter] [▲]
+ *   2줄: [PgDn] [F6 이동] [F7 새폴더] [F8 삭제] [F9 찾기] [ZIP] [◀] [▼] [▶]
  *
- * 오른쪽 네 칸에 `..` `Space` `Enter` `PgUp/PgDn` `▲◀▼▶` 를 모두 모았다 —
- * 오른손 엄지로 바로 짚을 수 있게 했다 (문서 찾기는 왼손/왼쪽 칸).
+ * 사용자 요청대로 PgUp 을 1행 첫 칸, PgDn 을 2행 첫 칸에 두었다 (도스·PC 키보드와 같은 자리).
+ * 오른쪽 네 칸에는 `..` `Space` `Enter` 와 `▲◀▼▶` 를 모아 오른손 엄지로 바로 짚을 수 있게 했다.
  * 키캡은 위에서 빛을 받은 베이지 3D 입체로 그리고, 누르면 2dp 내려앉으며
  * 짧은 햅틱 진동이 온다. 좁은(접은) 화면에서는 부모 HorizontalScrollView 가
  * 가로로 밀어 주며, 처음에는 오른쪽 끝(엄지 구역)에서 시작한다 — 키를 줄이거나 빼지 않는다.
@@ -24,17 +24,12 @@ class KeyDock extends View {
         void onDockKey(String token);
     }
 
-    static final String[][] TOKENS = {
-            {"TAB", "F2", "F3", "F5", "PGUP", "PARENT", "SPACE", "UP", "PGDN"},
-            {"F6", "F7", "F8", "F9", "ZIP", "ENTER", "LEFT", "DOWN", "RIGHT"},
-    };
-    static final String[][] LABELS = {
-            {"Tab", "F2 이름", "F3 보기", "F5 복사", "PgUp", "..", "Space", "▲", "PgDn"},
-            {"F6 이동", "F7 새폴더", "F8 삭제", "F9 찾기", "ZIP", "Enter", "◀", "▼", "▶"},
-    };
+    /** 배치는 KeyLayout 이 갖고 있다 — 단위 시험이 같은 표를 검사한다. */
+    static final String[][] TOKENS = KeyLayout.TOKENS;
+    static final String[][] LABELS = KeyLayout.LABELS;
 
     private final Caps caps;
-    private final int cols = TOKENS[0].length;
+    private final int cols = KeyLayout.cols();
     private final float[] colW;
     private final float[] minColW;
     private final int keyH;

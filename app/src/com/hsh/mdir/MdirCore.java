@@ -22,6 +22,13 @@ public final class MdirCore {
 
     public static native String list(String path, int sort, boolean desc, boolean showHidden);
 
+    /**
+     * 그림 갤러리(v1.0.8) — 목록에서 그림 파일만 순서대로 추리고 지금 사진의 위치를 계산한다.
+     * `{"ok":true,"images":[…절대경로…],"index":n,"count":m,"prev":..,"next":..}`
+     * 지금 사진이 목록에 없으면 `"index":-1`.
+     */
+    public static native String gallery(String[] paths, boolean[] isDir, String current);
+
     public static native String copy(String[] srcs, String dst, boolean overwrite);
 
     public static native String moveItems(String[] srcs, String dst, boolean overwrite);
