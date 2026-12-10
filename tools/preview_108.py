@@ -118,12 +118,6 @@ def panel_scrolled(u, th, x, y, w, h, head, rows, cursor, active, top=0, off=0.0
     u.text(x + w - 4, y + head_h / 2, tag, th["cyan"] if active else th["dim"], SP, anchor="rm")
     u.hline(x + 4, y + head_h, x + w - 4, th["cyan"] if active else th["dim"])
 
-    # 스크롤 막대 (오른쪽 가장자리) — 지금 보는 위치를 보여 준다
-    bar_x = x + w - 3
-    u.rect(bar_x, body, 2, y + h - body - 2, fill=th["dim"])
-    frac = top / float(max(1, len(rows) - 1))
-    knob = max(8.0, (y + h - body - 2) * 0.22)
-    u.rect(bar_x, body + (y + h - body - 2 - knob) * frac, 2, knob, fill=th["cyan"])
 
 
 # ─────────────────────────────────────────── 2줄 키보드 (KeyLayout, v1.0.8)
@@ -260,11 +254,13 @@ def viewer(u, th, w, h, full=False, zones=True):
 
     if zones:
         zd = 0.15
-        tint(u, u.px(ix), u.px(iy), u.px(iw * zd), u.px(ih), (0, 255, 255, 46))
-        tint(u, u.px(ix + iw) - u.px(iw * zd), u.px(iy), u.px(iw * zd), u.px(ih),
-             (0, 255, 255, 46))
-        u.text(ix + iw * zd / 2, iy + ih / 2, "◀ 이전", (0, 60, 70), 11, anchor="mm")
-        u.text(ix + iw * (1 - zd / 2), iy + ih / 2, "다음 ▶", (0, 60, 70), 11, anchor="mm")
+        for fx in (zd, 1 - zd):
+            dashed_v(u, ix + iw * fx, iy + 4, iy + ih - 4, (255, 255, 85))
+        u.text(ix + iw * zd / 2, iy + ih * 0.5, "◀ 이전", (255, 255, 85), 11, anchor="mm")
+        u.text(ix + iw * (1 - zd / 2), iy + ih * 0.5, "다음 ▶", (255, 255, 85), 11, anchor="mm")
+        u.text(ix + iw * zd / 2, iy + ih * 0.5 + 15, "끝 탭 구역", (255, 255, 85), 8.5, anchor="mm")
+        u.text(ix + iw * (1 - zd / 2), iy + ih * 0.5 + 15, "끝 탭 구역", (255, 255, 85), 8.5,
+               anchor="mm")
 
         # 스와이프 화살표
         cx0, cx1 = ix + iw * 0.30, ix + iw * 0.70
@@ -281,6 +277,14 @@ def viewer(u, th, w, h, full=False, zones=True):
     if full:
         u.text(w / 2, h - 8, "한 번 탭 = 바 돌아오기   ·   좌우 끝 탭·밀기 = 이전/다음   ·   뒤로 = 닫기",
                (255, 255, 255), 9, anchor="mm")
+
+
+def dashed_v(u, x, y0, y1, color, dash=5.0):
+    yy = y0
+    while yy < y1:
+        u.d.line([(u.px(x), u.px(yy)), (u.px(x), u.px(min(y1, yy + dash)))],
+                 fill=color, width=max(1, u.px(2)))
+        yy += dash * 2
 
 
 def tint(u, x, y, w, h, color):
@@ -333,12 +337,15 @@ def screen_scroll(img, w, h, s):
     # 위 패널 — 7번째 항목이 반쯤 걸쳐 보이게 (off = 줄 높이의 0.62)
     rh = u.line_h(SP)
     panel_scrolled(u, th, 3, cy, w - 6, ph, "/storage/emulated/0/Download/만화",
-                   rows, 9, True, top=7, off=rh * 0.62)
+                   rows, 9, True, top=7, off=0.0)
     panel_scrolled(u, th, 3, cy + ph + 4, w - 6, ph, "/storage/emulated/0/사진",
                    [("..", True, "", ""), ("2026", True, "", "26-12-10 08:31"),
                     ("여행.png", False, "2.4M", "26-12-09 21:05")], 2, False)
 
-    finger(u, 3 + (w - 6) * 0.86, cy + ph * 0.55, sz=13.0)
+    # 빈 자리에 손짓 안내 (앱이 그리는 것이 아니라 설명)
+    ax, ay = 3 + 10, cy + ph + 4 + ph * 0.62
+    u.text(ax, ay, "↕", th["yellow"], 15, anchor="lm")
+    u.text(ax + 14, ay, "손가락으로 밀면 스크롤 · 손을 떼면 관성", th["yellow"], 10, anchor="lm")
 
     dock108(u, dock_y, w, from_left=True, mark=True)
     status_bar(u, th, status_y, w,
