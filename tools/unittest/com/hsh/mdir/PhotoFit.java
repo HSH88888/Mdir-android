@@ -96,6 +96,61 @@ class PhotoFit {
         return "가운데(바)";
     }
 
+    // ─────────────────────────────────────────── 자동맞춤 (v1.0.10)
+
+    /**
+     * 0°·90° 로 돌렸을 때 화면에 차는 배율 — {@link #fit} 과 같은 계산이다.
+     * Rust `mdir_core::photo::fill_scale` 과 같은 규칙(둘 중 큰 쪽이 여백 없이 꽉 차는 각도).
+     */
+    static float fill(int bw, int bh, float areaW, float areaH, int deg) {
+        return fit(bw, bh, areaW, areaH, deg);
+    }
+
+    /**
+     * 여백 없이 가장 크게 꽉 차는 각도 — 0 또는 90. 배율이 같으면 0(괜히 돌리지 않는다).
+     *
+     * 실제 판단은 순수 Rust(`mdir-core::photo`, JNI `MdirCore.photoRotation`)가 한다 —
+     * 이 함수는 그 호출이 실패했을 때만 쓰는 **같은 규칙의 대체 계산**이다.
+     */
+    static int bestDegrees(int bw, int bh, float areaW, float areaH) {
+        if (bw <= 0 || bh <= 0 || areaW <= 0f || areaH <= 0f) return 0;
+        float f0 = fill(bw, bh, areaW, areaH, 0);
+        float f90 = fill(bw, bh, areaW, areaH, 90);
+        return f90 > f0 * (1f + 1e-6f) ? STEP_DEG : 0;
+    }
+
+    /**
+     * JNI 가 돌려준 JSON `{"ok":true,"deg":90,"fill0":…,"fill90":…}` 에서 각도만 읽는다.
+     * 실패 응답(`"ok":false`)이거나 읽을 수 없으면 -1.
+     */
+    static int parseDeg(String json) {
+        if (json == null) return -1;
+        int i = json.indexOf("\"deg\"");
+        if (i < 0) return -1;
+        int c = json.indexOf(':', i + 5);
+        if (c < 0) return -1;
+        int j = c + 1;
+        while (j < json.length() && json.charAt(j) == ' ') j++;
+        int start = j;
+        while (j < json.length() && json.charAt(j) >= '0' && json.charAt(j) <= '9') j++;
+        if (j == start) return -1;
+        try {
+            return Integer.parseInt(json.substring(start, j));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** [고정] 단추 글자 — 켜져 있으면 ON (v1.0.10). */
+    static String lockLabel(boolean on) {
+        return on ? "고정 ON" : "고정";
+    }
+
+    /** [자동맞춤] 단추 글자 (v1.0.10). */
+    static String autoFitLabel(boolean on) {
+        return on ? "자동맞춤 ON" : "자동맞춤";
+    }
+
     /** 배율 글자 — `확대 1.0×`. */
     static String zoomLabel(float scale, float fit) {
         if (fit <= 0f) return "확대 1.0\u00D7";

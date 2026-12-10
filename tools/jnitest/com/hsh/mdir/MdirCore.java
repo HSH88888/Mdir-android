@@ -29,6 +29,13 @@ public final class MdirCore {
      */
     public static native String gallery(String[] paths, boolean[] isDir, String current);
 
+    /**
+     * 사진 [자동맞춤](v1.0.10) — 사진 `(pw, ph)` 를 뷰어 영역 `(vw, vh)` 에 여백 없이 가장 크게
+     * 채우는 회전 각도(0 또는 90)를 순수 Rust(`mdir-core::photo`)가 고른다.
+     * `{"ok":true,"deg":90,"fill0":0.56,"fill90":1.0}` — 크기가 잘못되면 `{"ok":false,"err":…}`.
+     */
+    public static native String photoRotation(int pw, int ph, int vw, int vh);
+
     public static native String copy(String[] srcs, String dst, boolean overwrite);
 
     public static native String moveItems(String[] srcs, String dst, boolean overwrite);

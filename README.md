@@ -1,12 +1,77 @@
-# MDIR v1.0.8 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
+# MDIR v1.0.10 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
 
 코발트 블루 바탕에 시안 경로·노란 선택, 모노스페이스 1dp 직선 박스 — 도스 시절
 MDIR III 의 2패널 화면과 조작 감각을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-- 패키지: `com.hsh.mdir` · versionCode **9** · versionName **`1.0.8`**
+- 패키지: `com.hsh.mdir` · versionCode **11** · versionName **`1.0.10`**
 - minSdk 30 (Android 11) / targetSdk 34
 - ABI: **arm64-v8a 단독** · `extractNativeLibs="true"`
-- APK: **약 317 KB** (Rust 엔진 + dex, `dist/mdir-1.0.8.apk`)
+- APK: **약 353 KB** (Rust 엔진 + dex, `dist/mdir-1.0.10.apk`)
+
+## v1.0.10 에서 바뀐 것 — 사진 아래 바 2줄 큰 단추, [고정]·[자동맞춤], 동영상 큰 단추
+
+### 1. 사진 뷰어 — 아래 바를 2줄로, 단추 높이 44dp
+
+```
+1줄   [◀ 이전]             [3 / 2906]            [다음 ▶]
+2줄   [회전 90°] [고정 ON] [자동맞춤 ON] [자동 꺼짐] [전체]
+```
+
+- 한 줄(23dp·글자 9sp)에 몰려 있어 누르기 어렵고 `99 / 2906` 이 잘리던 바를 **2줄·44dp**로
+  나눴습니다. 키보드 단추(38dp)보다 큰 손가락 크기이고 글자는 13sp(위치)·12.5sp(단추)입니다.
+- 자리 계산은 `PhotoBars`(순수 자바)가 하고 `ImagePopup` 은 그 자리에 그립니다 —
+  위치 칸은 가장 긴 글자(`2906 / 2906`)도 들어가게 잡고, 칸이 좁으면 **글자만** 9sp 까지 줄여
+  절대 잘리지 않습니다(`PhotoBarsTest` 가 높이·겹침·폭을 검사).
+
+### 2. `[고정]` — 장을 넘겨도 각도 유지
+
+- `[회전]` 옆에 `[고정]` 토글을 더했습니다. **OFF**(기본)면 장을 넘길 때 0° 로 돌아가고,
+  **ON**이면 지금 각도(90° 등)를 다음·이전 장에도 그대로 씁니다(노란 바탕 = 켜짐).
+- `[자동맞춤]` 과는 함께 쓸 수 없습니다 — 고정한 각도를 자동이 매번 덮어쓰면 고정의 뜻이
+  없어지므로, `[고정]` 을 켜면 `[자동맞춤]` 이 꺼집니다.
+
+### 3. `[자동맞춤]` — 순수 Rust 가 고른 각도로 꽉 차게
+
+- `mdir-core::photo` 에 **여백 없이 가장 크게 꽉 차는 회전 각도(0°/90°)** 를 고르는 함수를 더했습니다.
+  0°·90° 의 맞춤 배율 `min(vw/w, vh/h)` 을 비교해 큰 쪽을 고르고, 같으면(정사각형 등) 돌리지 않습니다.
+- JNI `MdirCore.photoRotation(pw, ph, vw, vh)` → `{"ok":true,"deg":90,"fill0":0.56,"fill90":1.0}`.
+  엔진을 부를 수 없으면 `PhotoFit.bestDegrees` 가 같은 규칙으로 잰다(대체 계산).
+- 뷰어의 `[자동맞춤]` 이 켜져 있으면 장을 열거나 넘길 때·화면 크기가 바뀔 때 그 각도로 돌려
+  꽉 차게 보여 줍니다. 수동 `[회전]` 을 누르면 자동은 꺼지고 내가 정한 각도를 따릅니다.
+- 시험: Rust `photo::tests` 9개 · JNI `photoRotation` 8개 · `PhotoFitTest`(대체 계산·JSON 읽기) 24개.
+
+### 4. 3분할 터치 정리
+
+- 사진 **왼쪽 1/3** = 이전, **오른쪽 1/3** = 다음, **가운데 1/3** = 위·아래 바(테두리) 토글 —
+  일반 화면과 전체화면이 같은 규칙입니다. 가운데 **두 번** 탭은 2.5배 확대라, 한 번 탭은
+  240ms 미뤄 두었다가 두 번 탭이 아니면 바를 토글합니다.
+
+### 5. 동영상 플레이어 — 단추 높이 46dp, 가운데 탭으로 바 토글
+
+```
+[◀ 이전] [⏸ 일시정지] [다음 ▶] [잠금]      ← 접은 380dp 는 4칸씩 3줄
+[-10초]  [+10초]     [배속 1.0x] [비율 맞춤]  ← 펼친 673dp 는 6칸씩 2줄
+[회전 0°] [소리 8/15] [밝기 60%]
+```
+
+- 22dp·9sp 로 두 줄에 빽빽하던 제어 단추를 **46dp·12.5sp** 로 키우고, 화면 폭에 따라
+  한 줄 칸 수를 바꿉니다(`PlayerBars`). 접은 화면에서도 잘리거나 뭉개지지 않습니다.
+- 동영상 **가운데를 한 번 탭**하면 위·아래 바가 나오고, 다시 탭하면 즉시 사라집니다.
+  바가 나온 뒤 3초 자동 숨김은 그대로이고, 좌·우 1/3 탭과 좌우 밀기는 예전처럼 이전/다음입니다.
+- 시험: `PlayerBarsTest` 27개(높이 44dp 이상·겹침 없음·380dp 3줄·673dp 2줄·최소 폭).
+
+### 6. 검증
+
+- Rust `cargo test` **46개 통과** / JNI `tools/jnitest/run.sh` **59개 통과**
+- JVM 단위 시험 13종 전부 통과 (PhotoBars 23 · PlayerBars 27 · PhotoFit 57 포함)
+- `sh build.sh` → `dist/mdir-1.0.10.apk` (versionCode 11, `resources.arsc` ZIP_STORED, 같은 서명키)
+
+## v1.0.9 에서 더한 것 — 아이콘 격자, 사진 회전, 자체 동영상 플레이어, F1 도움말
+
+- **아이콘 격자 보기** — `[아이콘 ▾]` 2·3·4·5·6·8열, 두 손가락 핀치로도 바뀌고 그림은 보이는 타일만 읽는다.
+- **사진 [회전]** — 0° → 90° → 180° → 270°, 돌린 채로 확대·패닝이 맞는다.
+- **자체 동영상 플레이어** — MediaPlayer + TextureView(외부 라이브러리 없음), 시크바·배속·비율·회전·소리·밝기·잠금.
+- **F1 도움말** · 사진/동영상 열기 선택(확장자별 `늘 이렇게 열기` 기억, `[연결]` 에서 초기화).
 
 ## v1.0.8 에서 바뀐 것 — 한 손가락 스크롤, PgUp/PgDn 자리, 사진 넘기기·전체화면·자동
 
@@ -364,6 +429,7 @@ mdir-android/
 │   │   ├── src/search.rs   F9 재귀 검색(와일드카드)
 │   │   ├── src/recent.rs   [최근 파일] 사용자 폴더 훑기 (v1.0.2)
 │   │   ├── src/gallery.rs  그림만 추리기·이전/다음 위치 (v1.0.8)
+│   │   ├── src/photo.rs    자동맞춤 — 여백 없이 꽉 차는 각도 0°/90° (v1.0.10)
 │   │   └── src/zip/        ZIP 컨테이너 + CRC32 + DEFLATE 압축/해제 직접 구현
 │   └── mdir-jni/           Java ↔ Rust 다리 (JSON 문자열)
 ├── app/
@@ -376,7 +442,13 @@ mdir-android/
 │       ├── ToolBar             상단 툴바 구성·줄바꿈 식·1칸 패널 기하 (Android 의존 없음, v1.0.6)
 │       ├── BarFlow             폭에 맞춰 줄을 바꾸는 툴바 상자 (v1.0.6)
 │       ├── FileInfoView        [파일 정보] 한 줄 상자·오른쪽 세로 패널 (v1.0.6 세로, v1.0.7 썸네일 탭)
-│       ├── ImagePopup          사진 뷰어 — 넘기기·전체화면·자동 넘김·미리 읽기 (v1.0.8)
+│       ├── ImagePopup          사진 뷰어 — 넘기기·전체화면·자동 넘김·회전·고정·자동맞춤 (v1.0.10)
+│       ├── PhotoBars           사진 뷰어 아래 2줄 바 자리 계산 (Android 의존 없음, v1.0.10)
+│       ├── PlayerBars          동영상 제어 바 단추 자리 계산 (Android 의존 없음, v1.0.10)
+│       ├── VideoPlayer         자체 동영상 플레이어 — MediaPlayer + TextureView (v1.0.9, 단추 v1.0.10)
+│       ├── PhotoFit            사진 회전·맞춤·패닝·자동맞춤 대체 계산 (Android 의존 없음, v1.0.10)
+│       ├── PlayerState         동영상 배속·비율·회전·시간·이동 계산 (Android 의존 없음, v1.0.9)
+│       ├── IconGrid            아이콘 격자 열 수·타일 크기 (Android 의존 없음, v1.0.9)
 │       ├── ListScroll          목록 스크롤 위치(픽셀·관성·커서 유지) (Android 의존 없음, v1.0.8)
 │       ├── GalleryNav          사진 넘기기 임계값·끝 탭 구역 (Android 의존 없음, v1.0.8)
 │       ├── Slideshow           자동 넘김 간격·정지 규칙 (Android 의존 없음, v1.0.8)
@@ -396,12 +468,13 @@ mdir-android/
 │       └── ViewerActivity      F3 보기
 ├── tools/                  아이콘·미리보기·APK 묶기·JNI/단위 시험
 ├── build.sh                aapt2 → javac → d8 → zipalign → apksigner
-└── dist/mdir-1.0.6.apk
+└── dist/mdir-1.0.10.apk
 ```
 
 ### 엔진 API (JNI 로 노출되는 것)
 `list` · `copy` · `moveItems` · `deleteItems` · `renameItem` · `makeDir` ·
-`readText` · `searchFiles` · `recentFiles` · `gallery` · `zipCreate` · `zipExtract` · `zipList` · `version`
+`readText` · `searchFiles` · `recentFiles` · `gallery` · `photoRotation` · `zipCreate` · `zipExtract` ·
+`zipList` · `version`
 
 모두 JSON 한 덩어리를 돌려줍니다: `{"ok":true,...}` 또는 `{"ok":false,"err":"한국어 메시지"}`.
 `panic = "abort"` 로 빌드하므로 엔진 안에서는 panic 없이 Result 로만 흐릅니다.
@@ -411,7 +484,7 @@ mdir-android/
 필요한 것: Rust(arm64 target), Android SDK build-tools 34, platform android-34, NDK clang 래퍼, JDK 17.
 
 ```sh
-sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.8.apk
+sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.10.apk
 sh build.sh --no-rust    # 앱만 다시 빌드
 ```
 

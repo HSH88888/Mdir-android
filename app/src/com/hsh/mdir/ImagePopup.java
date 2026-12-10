@@ -20,24 +20,30 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 사진 크게 보기 — 한 폴더(또는 검색·최근 목록)의 그림을 차례로 넘겨 보는 뷰어 (v1.0.8).
+ * 사진 크게 보기 — 한 폴더(또는 검색·최근 목록)의 그림을 차례로 넘겨 보는 뷰어 (v1.0.10).
  *
- *   ┌──────────────────────────────────────┐
- *   │ 사진 크게 보기 — 003.png        [✕] │  ← 청록 제목줄 · 해상도·용량·배율·위치
- *   ├──────────────────────────────────────┤
- *   │                                      │
- *   │              (사진)                  │  ← 좌우로 밀면 이전/다음 · 확대하면 사진 밀기
- *   │                                      │
- *   ├──────────────────────────────────────┤
- *   │ [◀ 이전]  3 / 12  [다음 ▶] [자동] [전체] │
- *   └──────────────────────────────────────┘
+ *   ┌────────────────────────────────────────────┐
+ *   │ 사진 크게 보기 — 003.png              [✕] │  ← 청록 제목줄 · 해상도·용량·배율·위치
+ *   ├────────────────────────────────────────────┤
+ *   │                                            │
+ *   │                  (사진)                    │  ← 좌우로 밀면 이전/다음 · 확대하면 사진 밀기
+ *   │                                            │
+ *   ├────────────────────────────────────────────┤
+ *   │ [◀ 이전]          [3 / 12]         [다음 ▶] │  ← 1줄 · 높이 44dp
+ *   │ [회전 90°] [고정] [자동맞춤] [자동 5초] [전체] │  ← 2줄 · 높이 44dp
+ *   └────────────────────────────────────────────┘
  *
- *  · [회전] 0° → 90° → 180° → 270° — 회전한 채로 확대·패닝이 그대로 맞는다 (장을 넘기면 0°)
- *  · 좌우 스와이프(1배일 때) · 화면 좌우 **1/3** 탭 · 아래 [◀ 이전]/[다음 ▶] 로 이동
- *  · 한 번 탭 = 전체화면(제목줄·하단 바를 숨기고 화면 끝까지) ↔ 다시 탭하면 바가 돌아온다
+ *  · v1.0.10 — 아래 바를 2줄로 나누고 단추를 키보드 단추(38dp)보다 큰 44dp 로 키웠다.
+ *    위치 칸은 `2906 / 2906` 같은 가장 긴 글자도 들어가게 잡아 숫자가 잘리지 않는다.
+ *  · [회전] 0° → 90° → 180° → 270° — 회전한 채로 확대·패닝이 그대로 맞는다
+ *  · [고정] OFF 면 장을 넘길 때 0° 로 돌아가고, ON 이면 지금 각도를 다음 장에도 유지한다
+ *  · [자동맞춤] ON 이면 장을 열거나 넘길 때 순수 Rust(`mdir_core::photo`)가 사진·화면 크기를
+ *    비교해 고른 각도(0°/90°)로 돌려 여백 없이 꽉 차게 보여 준다 — 수동 [회전] 을 누르면 꺼진다
+ *  · 좌우 스와이프(1배일 때) · 사진 좌우 **1/3** 탭 = 이전/다음 · **가운데 1/3** 탭 = 위·아래 바 토글
+ *    (일반 화면·전체화면 모두 같다. 가운데 두 번 탭은 2.5배 확대라 한 번 탭과 구분해 잠깐 미룬다)
  *  · 두 번 탭 = 2.5배 ↔ 맞춤 · 두 손가락 = 확대·축소(맞춤~8배) · 확대 중에는 사진을 민다
  *  · [자동] = 꺼짐 → 3초 → 5초 (켜져 있으면 그 간격으로 다음 장, 마지막에서 멈춤, 화면 꺼짐 방지)
- *  · [✕] · 바깥 탭(작은 팝업일 때) · 뒤로 가기 = 닫기
+ *  · [전체] = 제목줄·아래 바·시스템 바까지 숨김 · [✕] · 바깥 탭 · 뒤로 가기 = 닫기
  *
  * 그림 목록과 지금 위치는 Rust 엔진(`mdir-core::gallery`)이 계산해 넘겨 준다. 넘어갈 때는
  * 바로 다음·이전 한 장을 뒤에서 미리 읽어 두어(인접 3장만 기억) 끊기지 않는다.
@@ -88,8 +94,15 @@ class ImagePopup extends View {
     /** 제목줄·하단 넘김 바를 보이는가 — 끄면 화면 가득(전체화면). */
     private boolean chrome = true;
 
-    /** v1.0.9 — 회전 각도 (0·90·180·270). 장을 넘기면 0° 로 돌아간다. */
+    /** v1.0.9 — 회전 각도 (0·90·180·270). [고정] 이 꺼져 있으면 장을 넘길 때 0° 로 돌아간다. */
     private int rotation;
+
+    /** v1.0.10 — [고정] ON 이면 지금 각도를 다음·이전 장에도 그대로 쓴다. */
+    private boolean lockRot;
+    /** v1.0.10 — [자동맞춤] ON 이면 장마다 Rust 가 고른 각도(0/90°)로 돌린다. */
+    private boolean autoFit;
+    /** v1.0.10 — 사진을 읽은 뒤 화면 크기를 알고 나서 자동 각도를 잰다. */
+    private boolean needAuto;
 
     /**
      * 전체화면일 때는 상태줄·내비게이션 바까지 숨겨 사진이 화면 끝까지 차지하게 한다.
@@ -120,6 +133,9 @@ class ImagePopup extends View {
     private final RectF autoBox = new RectF();
     private final RectF fullBox = new RectF();
     private final RectF rotateBox = new RectF();
+    /** v1.0.10 — [고정] · [자동맞춤] 단추 자리. */
+    private final RectF lockBox = new RectF();
+    private final RectF fitBox = new RectF();
     private final RectF imgArea = new RectF();
 
     /** 맞춤 배율(px/사진px) 과 지금 배율. */
@@ -156,9 +172,7 @@ class ImagePopup extends View {
     private final Runnable tapAction = new Runnable() {
         @Override
         public void run() {
-            chrome = !chrome;
-            applySystemBars(chrome);
-            invalidate();
+            toggleChrome();
         }
     };
 
@@ -258,7 +272,10 @@ class ImagePopup extends View {
         scale = 1f;
         tx = 0f;
         ty = 0f;
-        rotation = 0;           // v1.0.9 — 장을 넘기면 회전도 처음으로
+        // v1.0.10 — [고정] 이면 지금 각도를 그대로 이어 가고, [자동맞춤] 이면 사진을 읽은 뒤
+        // Rust 가 고른 각도로, 둘 다 아니면 0° 로 돌아간다(장을 넘기면 회전도 처음으로).
+        if (!lockRot && !autoFit) rotation = 0;
+        needAuto = autoFit;
         swipeDx = 0f;
         invalidate();
         final int req = ++requestId;
@@ -285,6 +302,7 @@ class ImagePopup extends View {
     private void apply(int req, Shot s) {
         if (req != requestId) return;
         shot = s;
+        needAuto = autoFit;     // 화면 크기를 아는 지금, 자동 각도를 잰다 (ensureFit)
         fit = 0f;
         scale = 1f;
         tx = 0f;
@@ -324,9 +342,18 @@ class ImagePopup extends View {
         return Dos.dp(getContext(), 14);
     }
 
-    /** 아래 넘김 바 + 안내 한 줄. */
+    /** 1dp 의 px 값 — 자리 계산은 PhotoBars 가 밀도만 받아 한다. */
+    private float density() {
+        return getContext().getResources().getDisplayMetrics().density;
+    }
+
+    /** 아래 2줄 단추 바 + 안내 한 줄 (v1.0.10 — PhotoBars). */
     private float footH() {
-        return Dos.dp(getContext(), 24) + Dos.dp(getContext(), 13);
+        return PhotoBars.footH(density());
+    }
+
+    private static void setRect(RectF r, float[] a) {
+        r.set(a[0], a[1], a[0] + a[2], a[1] + a[3]);
     }
 
     private void layoutBox() {
@@ -342,6 +369,8 @@ class ImagePopup extends View {
             autoBox.setEmpty();
             fullBox.setEmpty();
             rotateBox.setEmpty();
+            lockBox.setEmpty();
+            fitBox.setEmpty();
             imgArea.set(box);
             return;
         }
@@ -363,34 +392,34 @@ class ImagePopup extends View {
         imgArea.set(box.left + edge, box.top + head + infoH(), box.right - edge,
                 box.bottom - foot);
 
-        // 아래 넘김 바 — 왼쪽 [◀ 이전] [3 / 12] [다음 ▶], 오른쪽 [자동 5초] [전체]
-        float navTop = box.bottom - foot + Dos.dp(getContext(), 1);
-        float navH = Dos.dp(getContext(), 23);
-        float gap = Dos.dp(getContext(), 2);
-        pText.setTextSize(Dos.sp(getContext(), 9f));
-        float x = box.left + Dos.dp(getContext(), 4);
-        float pw = Math.max(Dos.dp(getContext(), 40), pText.measureText("◀ 이전") + Dos.dp(getContext(), 10));
-        prevBox.set(x, navTop, x + pw, navTop + navH);
-        x += pw + gap;
-        float cw = Math.max(Dos.dp(getContext(), 44), pText.measureText("99 / 99") + Dos.dp(getContext(), 8));
-        pageBox.set(x, navTop, x + cw, navTop + navH);
-        x += cw + gap;
-        nextBox.set(x, navTop, x + pw, navTop + navH);
-
-        float right = box.right - Dos.dp(getContext(), 4);
-        float fw = Math.max(Dos.dp(getContext(), 34), pText.measureText("전체") + Dos.dp(getContext(), 10));
-        fullBox.set(right - fw, navTop, right, navTop + navH);
-        float aw = Math.max(Dos.dp(getContext(), 52), pText.measureText("자동 꺼짐") + Dos.dp(getContext(), 10));
-        autoBox.set(fullBox.left - gap - aw, navTop, fullBox.left - gap, navTop + navH);
-        // v1.0.9 — [회전 90°] 는 [자동] 왼쪽
-        float rw2 = Math.max(Dos.dp(getContext(), 48), pText.measureText("회전 270°") + Dos.dp(getContext(), 10));
-        rotateBox.set(autoBox.left - gap - rw2, navTop, autoBox.left - gap, navTop + navH);
+        // 아래 2줄 단추 바 (v1.0.10) — 자리는 PhotoBars 가 잰다.
+        //   1줄 [◀ 이전] [3 / 12] [다음 ▶]   2줄 [회전] [고정] [자동맞춤] [자동] [전체]
+        float[][] s = PhotoBars.slots(box.left, box.bottom - foot, box.width(), density());
+        setRect(prevBox, s[PhotoBars.PREV]);
+        setRect(pageBox, s[PhotoBars.PAGE]);
+        setRect(nextBox, s[PhotoBars.NEXT]);
+        setRect(rotateBox, s[PhotoBars.ROTATE]);
+        setRect(lockBox, s[PhotoBars.LOCK]);
+        setRect(fitBox, s[PhotoBars.AUTOFIT]);
+        setRect(autoBox, s[PhotoBars.AUTO]);
+        setRect(fullBox, s[PhotoBars.FULL]);
     }
 
     /** 맞춤 배율을 잡고, 화면 크기가 바뀌었으면 보던 배율을 유지한다. */
     private void ensureFit() {
         if (shot == null || shot.bmp == null || imgArea.width() <= 0 || imgArea.height() <= 0) {
             return;
+        }
+        if (needAuto) {
+            needAuto = false;
+            int deg = autoRotation();
+            if (deg >= 0 && PhotoFit.norm(deg) != rotation) {
+                rotation = PhotoFit.norm(deg);
+                fit = 0f;
+                scale = 1f;
+                tx = 0f;
+                ty = 0f;
+            }
         }
         Bitmap b = shot.bmp;
         float f = PhotoFit.fit(b.getWidth(), b.getHeight(), imgArea.width(), imgArea.height(), rotation);
@@ -592,48 +621,73 @@ class ImagePopup extends View {
             if (b.length() > 0) b.append("   ");
             b.append("회전 ").append(rotation).append("\u00B0");
         }
+        // [고정]·[자동맞춤] 켜짐은 아래 단추가 노란 바탕으로 보여 준다 — 여기 또 쓰지 않는다.
         return b.toString();
     }
 
-    /** 아래 넘김 바 — [◀ 이전] N / M [다음 ▶] · [자동] · [전체] · 안내 한 줄. */
+    /**
+     * 아래 2줄 단추 바 (v1.0.10) — 1줄 [◀ 이전] [3 / 12] [다음 ▶],
+     * 2줄 [회전] [고정] [자동맞춤] [자동] [전체], 맨 아래 안내 한 줄.
+     * 글자는 12.5~15sp 로 키웠고, 칸이 좁으면 글자만 조금 줄여 절대 잘리지 않게 한다.
+     */
     private void drawNav(Canvas c) {
-        pText.setTextSize(Dos.sp(getContext(), 9f));
-        navKey(c, prevBox, "◀ 이전", GalleryNav.prev(index, paths.length) >= 0);
-        navKey(c, nextBox, "다음 ▶", GalleryNav.next(index, paths.length) >= 0);
-        // 위치 — 누르는 단추는 아니지만 같은 높이의 상자로 보여 준다
+        float d = density();
+        navKey(c, prevBox, "◀ 이전", GalleryNav.prev(index, paths.length) >= 0, false, 13f);
+        navKey(c, nextBox, "다음 ▶", GalleryNav.next(index, paths.length) >= 0, false, 13f);
+
+        // 위치 — 누르는 단추는 아니지만 같은 높이의 상자로 보여 준다.
+        //   가장 긴 글자(`2906 / 2906`)도 잘리지 않게 폭이 모자라면 글자만 줄인다.
         pFill.setColor(Dos.BG);
         c.drawRect(pageBox, pFill);
         pLine.setColor(Dos.CYAN);
         c.drawRect(pageBox, pLine);
         pText.setColor(Dos.CYAN);
         pText.setTextAlign(Paint.Align.CENTER);
-        c.drawText(fit(GalleryNav.label(index, paths.length), pageBox.width() - Dos.dp(getContext(), 6)),
-                pageBox.centerX(), pageBox.centerY() + pText.getTextSize() * 0.36f, pText);
+        String at = GalleryNav.label(index, paths.length);
+        float size = 15f;
+        for (; size > 11f; size -= 0.5f) {
+            pText.setTextSize(Dos.sp(getContext(), size));
+            if (pText.measureText(at) <= pageBox.width() - 8f * d) break;
+        }
+        c.drawText(at, pageBox.centerX(), pageBox.centerY() + pText.getTextSize() * 0.36f, pText);
 
-        navKey(c, rotateBox, PhotoFit.label(rotation), true);
-        navKey(c, autoBox, auto.label(), true);
-        navKey(c, fullBox, "전체", true);
+        navKey(c, rotateBox, PhotoFit.label(rotation), true, false, 12.5f);
+        navKey(c, lockBox, PhotoFit.lockLabel(lockRot), true, lockRot, 12.5f);
+        navKey(c, fitBox, PhotoFit.autoFitLabel(autoFit), true, autoFit, 12.5f);
+        navKey(c, autoBox, auto.label(), true, auto.on(), 12.5f);
+        navKey(c, fullBox, "전체", true, false, 12.5f);
 
         // 안내 한 줄
         pText.setTextAlign(Paint.Align.CENTER);
-        pText.setTextSize(Dos.sp(getContext(), 8.5f));
+        pText.setTextSize(Dos.sp(getContext(), 9f));
         pText.setColor(Dos.PALE);
         String hint = paths.length > 1
-                ? "좌우로 밀기·좌우 1/3 탭 = 이전/다음   ·   한 번 탭 = 바 보이기   ·   두 번 탭 = 2.5배   ·   [회전] 90°"
-                : "두 손가락 = 확대·축소   ·   한 번 탭 = 바 보이기   ·   두 번 탭 = 2.5배   ·   [회전] 90°";
+                ? "가운데 1/3 탭 = 바 토글 · 좌·우 1/3 = 이전/다음 · 밀어서 넘기기 · 두 번 탭 = 2.5배"
+                : "가운데 1/3 탭 = 바 토글 · 두 번 탭 = 2.5배 · 두 손가락 = 확대·축소";
         c.drawText(fit(hint, box.width() - Dos.dp(getContext(), 12)), box.centerX(),
-                box.bottom - Dos.dp(getContext(), 3), pText);
+                box.bottom - 4f * d, pText);
         pText.setTextAlign(Paint.Align.LEFT);
     }
 
-    private void navKey(Canvas c, RectF r, String label, boolean enabled) {
-        pFill.setColor(enabled ? Dos.CURSOR_BG : Dos.DIM);
+    /**
+     * 단추 하나 — 켜짐(on)은 노란 바탕 + 검은 글씨, 꺼짐은 청록 바탕 + 검은 글씨,
+     * 못 누르는 자리는 어두운 바탕. 글자가 칸보다 넓으면 9sp 까지 줄여 맞춘다(잘림 없음).
+     */
+    private void navKey(Canvas c, RectF r, String label, boolean enabled, boolean on, float sizeSp) {
+        if (r.width() <= 0f || r.height() <= 0f) return;
+        float d = density();
+        pFill.setColor(!enabled ? Dos.DIM : (on ? Dos.YELLOW : Dos.CURSOR_BG));
         c.drawRect(r, pFill);
         pLine.setColor(enabled ? Dos.YELLOW : Dos.DIM);
         c.drawRect(r, pLine);
         pText.setTextAlign(Paint.Align.CENTER);
         pText.setColor(enabled ? Dos.BLACK : Dos.BG);
-        c.drawText(fit(label, r.width() - Dos.dp(getContext(), 6)), r.centerX(),
+        float size = sizeSp;
+        for (; size > 9f; size -= 0.5f) {
+            pText.setTextSize(Dos.sp(getContext(), size));
+            if (pText.measureText(label) <= r.width() - 8f * d) break;
+        }
+        c.drawText(fit(label, r.width() - 8f * d), r.centerX(),
                 r.centerY() + pText.getTextSize() * 0.36f, pText);
         pText.setTextAlign(Paint.Align.LEFT);
     }
@@ -768,7 +822,11 @@ class ImagePopup extends View {
         }
     }
 
-    /** 한 번 탭 — 단추·끝 탭을 먼저 보고, 가운데면 전체화면 토글(두 번 탭이면 확대). */
+    /**
+     * 한 번 탭 (v1.0.10) — ① 단추를 먼저 본다 ② 사진 왼쪽/오른쪽 **1/3** 은 이전/다음
+     * ③ 사진 **가운데 1/3** 은 위·아래 바 토글(두 번 탭이면 2.5배) ④ 사진 밖은 바 토글·닫기.
+     * 전체화면에서도 같은 규칙이다.
+     */
     private void tap(float x, float y) {
         if (chrome) {
             if (closeBox.contains(x, y)) {
@@ -787,6 +845,18 @@ class ImagePopup extends View {
                 page(1);
                 return;
             }
+            if (rotateBox.contains(x, y)) {
+                rotate();               // [회전] 90° 씩 — 자동맞춤은 꺼진다
+                return;
+            }
+            if (lockBox.contains(x, y)) {
+                toggleLock();           // [고정] — 지금 각도를 다음 장에도
+                return;
+            }
+            if (fitBox.contains(x, y)) {
+                toggleAutoFit();        // [자동맞춤] — Rust 가 고른 각도로
+                return;
+            }
             if (autoBox.contains(x, y)) {
                 cycleAuto();
                 return;
@@ -797,10 +867,6 @@ class ImagePopup extends View {
                 invalidate();
                 return;
             }
-            if (rotateBox.contains(x, y)) {
-                rotate();               // v1.0.9 — [회전] 90° 씩
-                return;
-            }
         }
         if (imgArea.contains(x, y)) {
             int step = PhotoFit.third(x, imgArea.left, imgArea.width());
@@ -808,8 +874,17 @@ class ImagePopup extends View {
                 page(step);             // 가로 1/3 탭 = 이전/다음 (전체화면에서도)
                 return;
             }
+            centerTap(x, y);            // 가운데 1/3 — 한 번이면 바 토글
+            return;
         }
-        centerTap(x, y);
+        toggleChrome();                 // 사진 밖(테두리·바 여백) — 바 접기/되살리기
+    }
+
+    /** 위·아래 테두리와 바를 켜고 끈다 — 화면 끝까지 볼 때. */
+    private void toggleChrome() {
+        chrome = !chrome;
+        applySystemBars(chrome);
+        invalidate();
     }
 
     /** 가운데 탭 — 한 번이면 전체화면 토글, 같은 자리 두 번이면 2.5배 확대/맞춤. */
@@ -845,15 +920,69 @@ class ImagePopup extends View {
     /**
      * v1.0.9 — [회전] 한 번에 90°. 회전하면 맞춤 배율이 다시 잡혀(세로 사진이 화면을 가로로 채운다)
      * 확대·패닝도 그 크기 기준으로 다시 제한된다.
+     * v1.0.10 — 손으로 돌리면 [자동맞춤] 은 꺼진다(내가 정한 각도를 따른다). [고정] 이 켜져 있으면
+     * 이 각도가 다음·이전 장에도 이어진다.
      */
     private void rotate() {
         rotation = PhotoFit.next(rotation);
+        autoFit = false;
+        needAuto = false;
         fit = 0f;               // 새 각도로 맞춤 배율을 다시 잡는다
         scale = 1f;
         tx = 0f;
         ty = 0f;
         ensureFit();
         invalidate();
+    }
+
+    /**
+     * v1.0.10 — [고정]. 켜면 지금 각도를 다음·이전 장에도 그대로 쓴다.
+     * 꺼져 있으면 장을 넘길 때 0° 로 돌아간다. [자동맞춤] 과는 함께 쓸 수 없어 자동을 끈다
+     * (고정한 각도를 자동이 매번 덮어쓰면 고정의 뜻이 없어진다).
+     */
+    private void toggleLock() {
+        lockRot = !lockRot;
+        if (lockRot) autoFit = false;
+        invalidate();
+    }
+
+    /**
+     * v1.0.10 — [자동맞춤]. 켜면 장을 열거나 넘길 때 순수 Rust(`mdir_core::photo`)가
+     * 사진·화면 크기를 비교해 고른 각도(0°/90°)로 돌려 여백 없이 꽉 차게 보여 준다.
+     * [고정] 과는 함께 쓸 수 없다.
+     */
+    private void toggleAutoFit() {
+        autoFit = !autoFit;
+        if (autoFit) lockRot = false;
+        needAuto = autoFit;
+        fit = 0f;
+        scale = 1f;
+        tx = 0f;
+        ty = 0f;
+        invalidate();
+    }
+
+    /**
+     * v1.0.10 — 자동맞춤 각도. 순수 Rust 엔진(`mdir_core::photo::best_rotation`)이
+     * 사진 크기와 뷰어 영역을 비교해 0° / 90° 를 고르고, JNI `MdirCore.photoRotation` 이
+     * JSON 으로 돌려준다. 엔진을 부를 수 없으면 같은 규칙으로 자바가 잰다.
+     */
+    private int autoRotation() {
+        if (shot == null || shot.bmp == null || imgArea.width() <= 0f || imgArea.height() <= 0f) {
+            return rotation;
+        }
+        int pw = shot.bmp.getWidth();
+        int ph = shot.bmp.getHeight();
+        int vw = Math.round(imgArea.width());
+        int vh = Math.round(imgArea.height());
+        int deg = -1;
+        try {
+            deg = PhotoFit.parseDeg(MdirCore.photoRotation(pw, ph, vw, vh));
+        } catch (Throwable ignored) {
+            deg = -1;               // 엔진이 없거나 부르지 못했다 — 아래 대체 계산
+        }
+        if (deg < 0) deg = PhotoFit.bestDegrees(pw, ph, imgArea.width(), imgArea.height());
+        return PhotoFit.norm(deg);
     }
 
     private void close() {

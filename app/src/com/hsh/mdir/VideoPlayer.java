@@ -29,20 +29,25 @@ import java.io.IOException;
 import java.util.Locale;
 
 /**
- * MDIR 자체 동영상 플레이어 (v1.0.9) — MyBrowser 의 전체화면 재생 화면을 도스 감성으로 옮겼다.
+ * MDIR 자체 동영상 플레이어 (v1.0.10) — MyBrowser 의 전체화면 재생 화면을 도스 감성으로 옮겼다.
  *
- *   ┌──────────────────────────────────────┐
- *   │ ▶ 001.mp4                    2 / 7 ✕ │  ← 위 바 (제목·위치·닫기) — 3초 뒤 자동 숨김
- *   │                                      │
- *   │              (동영상)                │  ← 검은 바탕 · 화면 끝까지 (시스템 바도 숨김)
- *   │                                      │
- *   │ ─────●───────────────  0:12 / 3:45   │
- *   │ [◀ 이전][⏸/▶][다음 ▶][-10초][+10초] │  ← 아래 바
- *   │ [배속 1.0x][비율 맞춤][회전 0°][소리][밝기][잠금] │
- *   └──────────────────────────────────────┘
+ *   ┌────────────────────────────────────────────┐
+ *   │ ▶ 001.mp4                        2 / 7  ✕ │  ← 위 바 (제목·위치·닫기) — 3초 뒤 자동 숨김
+ *   │                                            │
+ *   │                 (동영상)                   │  ← 검은 바탕 · 화면 끝까지 (시스템 바도 숨김)
+ *   │                                            │
+ *   │ 0:12 / 3:45                                │
+ *   │ ━━━━━●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
+ *   │ [◀ 이전] [⏸ 일시정지] [다음 ▶] [잠금]     │  ← 아래 바 · 단추 높이 46dp
+ *   │ [-10초] [+10초] [배속 1.0x] [비율 맞춤]   │     접은 화면(380dp)은 4칸씩 3줄,
+ *   │ [회전 0°] [소리 8/15] [밝기 60%]          │     펼친 화면은 6칸씩 2줄 (PlayerBars)
+ *   └────────────────────────────────────────────┘
  *
- *  · 화면 한 번 탭 = 위·아래 바 보이기/숨기기 (3초 자동 숨김, 조작하면 다시 3초)
- *  · 바가 숨은 채로 왼쪽 1/3 탭 = 이전, 오른쪽 1/3 탭 = 다음, 좌우로 밀어도 이전/다음
+ *  · v1.0.10 — 단추를 키보드 단추(38dp)보다 큰 46dp 로 키우고 글자를 12.5sp 로 키웠다.
+ *    화면 폭에 따라 한 줄 칸 수를 바꿔 380dp 접은 화면에서도 잘리거나 뭉개지지 않는다.
+ *  · 화면 **가운데를 한 번 탭** = 위·아래 바가 나오고, 다시 탭하면 즉시 사라진다
+ *    (바가 나온 뒤 3초 자동 숨김도 그대로 — 조작하면 다시 3초)
+ *  · 왼쪽 1/3 탭 = 이전, 오른쪽 1/3 탭 = 다음 — 바가 떠 있을 때도 같다. 좌우로 밀어도 이전/다음
  *  · [-10초]/[+10초] · 시크바(끌어서 이동) · 배속 0.5~2.0x · 비율 4가지 · 90° 회전
  *  · [소리] 미디어 볼륨 한 칸 · [밝기] 창 밝기 한 칸 · [잠금] 잠그면 잠금 해제 단추만 남는다
  *  · 코덱 미지원 등 재생 오류 → 화면에 [다른 앱으로 열기] 안내 (누르면 넘긴다)
@@ -128,6 +133,11 @@ class VideoPlayer {
         VideoPlayer v = new VideoPlayer(a, host, videos, index, l);
         v.build();
         return v;
+    }
+
+    /** 1dp 의 px 값 — 자리 계산은 PlayerBars 가 밀도만 받아 한다. */
+    private float density() {
+        return activity.getResources().getDisplayMetrics().density;
     }
 
     // ────────────────────────────────────── 만들기
@@ -457,8 +467,10 @@ class VideoPlayer {
         if (w <= 0 || h <= 0) return;
 
         // 바가 차지하는 만큼은 비워 둔다 — 영상이 제어 바 밑으로 들어가지 않게.
-        float topPad = Dos.dp(activity, 30);
-        float botPad = Dos.dp(activity, 74);
+        // v1.0.10 — 바 높이는 PlayerBars 가 폭에 따라 잰다(단추 46dp · 접은 화면 3줄).
+        float topPad = PlayerBars.topHeight(density());
+        float botPad = controls != null ? controls.bottomHeight(w)
+                : PlayerBars.bottomHeight(w, density());
         int areaH = Math.max(1, h - Math.round(topPad + botPad));
         float[] rect = PlayerState.rect(state.ratio(), w, areaH, videoW, videoH, state.rotation());
         float cx = w / 2f;
@@ -516,6 +528,10 @@ class VideoPlayer {
 
     // ────────────────────────────────────── 제어 바 (직접 그린다)
 
+    /**
+     * 위·아래 바를 직접 그린다 — v1.0.10 부터 단추 자리는 `PlayerBars`(순수 자바)가 잰다.
+     * 위 바: 제목·위치·[✕] (높이 34dp) / 아래 바: 시간 · 시크바 · 단추 11개(높이 46dp).
+     */
     private class Controls extends View {
 
         private final Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -525,19 +541,10 @@ class VideoPlayer {
         private final RectF topBar = new RectF();
         private final RectF bottomBar = new RectF();
         private final RectF closeR = new RectF();
-        private final RectF prevR = new RectF();
-        private final RectF playR = new RectF();
-        private final RectF nextR = new RectF();
-        private final RectF back10R = new RectF();
-        private final RectF fwd10R = new RectF();
-        private final RectF speedR = new RectF();
-        private final RectF ratioR = new RectF();
-        private final RectF rotR = new RectF();
-        private final RectF volR = new RectF();
-        private final RectF brightR = new RectF();
-        private final RectF lockR = new RectF();
         private final RectF seekR = new RectF();
         private final RectF errR = new RectF();
+        /** 단추 11개 자리 — `PlayerBars` 의 번호(PREV … BRIGHT)와 같은 순서. */
+        private final RectF[] keyR = new RectF[PlayerBars.COUNT];
 
         private boolean seekDrag;
         private boolean dragging;
@@ -555,11 +562,13 @@ class VideoPlayer {
             pLine.setStyle(Paint.Style.STROKE);
             pLine.setStrokeWidth(Math.max(1f, Dos.dp(c, 1f)));
             pFill.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < keyR.length; i++) keyR[i] = new RectF();
             maxFling = ViewConfiguration.get(c).getScaledMaximumFlingVelocity();
         }
 
-        private float barH() {
-            return Dos.dp(getContext(), 28);
+        /** 아래 바 전체 높이 (px) — 영상 자리를 비울 때 쓴다. */
+        float bottomHeight(float w) {
+            return PlayerBars.bottomHeight(w, density());
         }
 
         @Override
@@ -567,79 +576,87 @@ class VideoPlayer {
             super.onDraw(c);
             int w = getWidth();
             int h = getHeight();
-            float bar = barH();
+            float d = density();
 
             if (locked) {
                 // 잠금 — 잠금 해제 단추만 남긴다
+                layoutBars(w, h);
                 layoutLockOnly(w, h);
-                drawKey(c, lockR, "잠금 해제", true);
+                drawKey(c, keyR[PlayerBars.LOCK], "잠금 해제", true, 14f);
                 return;
             }
 
             if (!bars) {
                 // 바가 숨은 상태 — 안내 한 줄만 아주 흐리게
                 pText.setTextAlign(Paint.Align.CENTER);
-                pText.setTextSize(Dos.sp(getContext(), 9f));
+                pText.setTextSize(Dos.sp(getContext(), 9.5f));
                 pText.setColor(0x66FFFFFF);
-                c.drawText("탭 = 제어 바 · 왼쪽/오른쪽 1/3 = 이전/다음", w / 2f, h - Dos.dp(getContext(), 10), pText);
+                c.drawText("가운데 탭 = 제어 바 · 왼쪽/오른쪽 1/3 = 이전/다음", w / 2f,
+                        h - 12f * d, pText);
                 pText.setTextAlign(Paint.Align.LEFT);
                 return;
             }
 
-            layoutBars(w, h, bar);
+            layoutBars(w, h);
 
-            // 위 바
+            // 위 바 — 제목·위치 + [✕] (높이 34dp)
             pFill.setColor(0xB0000000);
             c.drawRect(topBar, pFill);
             pLine.setColor(Dos.CYAN);
             c.drawLine(topBar.left, topBar.bottom, topBar.right, topBar.bottom, pLine);
             pText.setTextAlign(Paint.Align.LEFT);
-            pText.setTextSize(Dos.sp(getContext(), 11f));
+            pText.setTextSize(Dos.sp(getContext(), 12.5f));
             pText.setColor(Dos.WHITE);
             String title = "▶ " + titleOf(pathNow())
                     + (videos.length > 1 ? "   " + PlayerState.count(index, videos.length) : "");
-            c.drawText(fit(title, closeR.left - Dos.dp(getContext(), 14)),
-                    topBar.left + Dos.dp(getContext(), 6), topBar.centerY() + pText.getTextSize() * 0.36f, pText);
-            drawKey(c, closeR, "✕", true);
+            c.drawText(fit(title, closeR.left - 14f * d, 12.5f),
+                    topBar.left + 6f * d, topBar.centerY() + pText.getTextSize() * 0.36f, pText);
+            drawKey(c, closeR, "✕", true, 14f);
 
-            // 아래 바 — 시크바 + 시간 + 단추 두 줄
+            // 아래 바
             pFill.setColor(0xB0000000);
             c.drawRect(bottomBar, pFill);
             pLine.setColor(Dos.CYAN);
             c.drawLine(bottomBar.left, bottomBar.top, bottomBar.right, bottomBar.top, pLine);
 
             long pos = position();
-            // 시크바
+            // 시간 — 시크바 위 왼쪽
+            pText.setTextAlign(Paint.Align.LEFT);
+            pText.setTextSize(Dos.sp(getContext(), 11f));
+            pText.setColor(Dos.PALE);
+            c.drawText(PlayerState.clock(pos, duration), bottomBar.left + 6f * d,
+                    seekR.top - 2f * d, pText);
+
+            // 시크바 — 손가락 자리(seekR) 가운데에 두꺼운 막대
+            float cy = seekR.centerY();
+            float th = 5f * d;
             pFill.setColor(Dos.DIM);
-            c.drawRect(seekR, pFill);
+            c.drawRect(seekR.left, cy - th / 2f, seekR.right, cy + th / 2f, pFill);
             float f = PlayerState.fraction(pos, duration);
             if (f > 0f) {
                 pFill.setColor(Dos.YELLOW);
-                c.drawRect(seekR.left, seekR.top, seekR.left + seekR.width() * f, seekR.bottom, pFill);
+                c.drawRect(seekR.left, cy - th / 2f, seekR.left + seekR.width() * f, cy + th / 2f, pFill);
             }
             pFill.setColor(Dos.WHITE);
-            float kx = seekR.left + Math.max(2f, Math.min(seekR.width() - 2f, seekR.width() * f));
-            c.drawCircle(kx, seekR.centerY(), Math.max(3f, Dos.dp(getContext(), 3)), pFill);
+            float kx = seekR.left + Math.max(4f * d, Math.min(seekR.width() - 4f * d, seekR.width() * f));
+            c.drawCircle(kx, cy, Math.max(5f * d, Dos.dp(getContext(), 5)), pFill);
 
-            pText.setTextAlign(Paint.Align.LEFT);
-            pText.setTextSize(Dos.sp(getContext(), 9f));
-            pText.setColor(Dos.PALE);
-            c.drawText(PlayerState.clock(pos, duration), bottomBar.left + Dos.dp(getContext(), 6),
-                    seekR.top - Dos.dp(getContext(), 3), pText);
-
-            // 단추 두 줄
-            drawKey(c, prevR, "◀ 이전", PlayerState.step(index, videos.length, -1) >= 0);
-            drawKey(c, playR, playing() ? "⏸ 일시정지" : "▶ 재생", prepared);
-            drawKey(c, nextR, "다음 ▶", PlayerState.step(index, videos.length, 1) >= 0);
-            drawKey(c, back10R, "-10초", prepared);
-            drawKey(c, fwd10R, "+10초", prepared);
-
-            drawKey(c, speedR, "배속 " + state.speedLabel(), prepared);
-            drawKey(c, ratioR, "비율 " + state.ratioLabel(), true);
-            drawKey(c, rotR, "회전 " + state.rotation() + "°", true);
-            drawKey(c, volR, PlayerState.volumeLabel(volumeNow()[0], volumeNow()[1]), true);
-            drawKey(c, brightR, PlayerState.brightLabel(brightness()), true);
-            drawKey(c, lockR, "잠금", true);
+            // 단추 11개 — 46dp 높이
+            drawKey(c, keyR[PlayerBars.PREV], "◀ 이전",
+                    PlayerState.step(index, videos.length, -1) >= 0, 12.5f);
+            drawKey(c, keyR[PlayerBars.PLAY], playing() ? "⏸ 일시정지" : "▶ 재생", prepared, 12.5f);
+            drawKey(c, keyR[PlayerBars.NEXT], "다음 ▶",
+                    PlayerState.step(index, videos.length, 1) >= 0, 12.5f);
+            drawKey(c, keyR[PlayerBars.LOCK], "잠금", true, 12.5f);
+            drawKey(c, keyR[PlayerBars.BACK10], "-10초", prepared, 12.5f);
+            drawKey(c, keyR[PlayerBars.FWD10], "+10초", prepared, 12.5f);
+            drawKey(c, keyR[PlayerBars.SPEED], "배속 " + state.speedLabel(), prepared, 12.5f);
+            drawKey(c, keyR[PlayerBars.RATIO], "비율 " + state.ratioLabel(), true, 12.5f);
+            drawKey(c, keyR[PlayerBars.ROT], "회전 " + state.rotation() + "°", true, 12.5f);
+            drawKey(c, keyR[PlayerBars.VOL],
+                    PlayerState.volumeLabel(volumeNow()[0], volumeNow()[1]), true, 12.5f);
+            drawKey(c, keyR[PlayerBars.BRIGHT],
+                    PlayerState.brightLabel(brightness()), true, 12.5f);
 
             // 오류 안내 — [다른 앱으로 열기]
             if (error != null) {
@@ -648,13 +665,13 @@ class VideoPlayer {
                 pLine.setColor(Dos.YELLOW);
                 c.drawRect(errR, pLine);
                 pText.setTextAlign(Paint.Align.CENTER);
-                pText.setTextSize(Dos.sp(getContext(), 10f));
+                pText.setTextSize(Dos.sp(getContext(), 11f));
                 pText.setColor(Dos.YELLOW);
-                c.drawText(fit(error, errR.width() - Dos.dp(getContext(), 16)),
-                        errR.centerX(), errR.centerY() - Dos.dp(getContext(), 6), pText);
+                c.drawText(fit(error, errR.width() - 16f * d, 11f),
+                        errR.centerX(), errR.centerY() - 7f * d, pText);
                 pText.setColor(Dos.WHITE);
                 c.drawText("[다른 앱으로 열기] 를 누르세요", errR.centerX(),
-                        errR.centerY() + Dos.dp(getContext(), 14), pText);
+                        errR.centerY() + 15f * d, pText);
                 pText.setTextAlign(Paint.Align.LEFT);
             }
         }
@@ -667,74 +684,59 @@ class VideoPlayer {
             }
         }
 
-        /** 위·아래 바와 단추 자리. */
-        private void layoutBars(int w, int h, float bar) {
-            float gap = Dos.dp(getContext(), 3);
-            float pad = Dos.dp(getContext(), 5);
-            topBar.set(0f, 0f, w, bar);
-            closeR.set(w - bar, 0f, w, bar);
+        /** 위·아래 바와 단추 자리 — 폭에 따라 칸 수가 바뀐다(PlayerBars). */
+        private void layoutBars(int w, int h) {
+            float d = density();
+            float top = PlayerBars.topHeight(d);
+            topBar.set(0f, 0f, w, top);
+            closeR.set(w - top, 0f, w, top);
 
-            float twoRows = Dos.dp(getContext(), 56);
-            bottomBar.set(0f, h - twoRows - Dos.dp(getContext(), 26), w, h);
-            seekR.set(pad, bottomBar.top + Dos.dp(getContext(), 14), w - pad,
-                    bottomBar.top + Dos.dp(getContext(), 20));
+            float bh = PlayerBars.bottomHeight(w, d);
+            bottomBar.set(0f, h - bh, w, h);
+            float[] sk = PlayerBars.seek(0f, bottomBar.top, w, d);
+            seekR.set(sk[0], sk[1], sk[0] + sk[2], sk[1] + sk[3]);
 
-            // 1줄 — 이전 · 재생 · 다음 · -10초 · +10초
-            float rowH = Dos.dp(getContext(), 22);
-            float y0 = seekR.bottom + Dos.dp(getContext(), 6);
-            float x = pad;
-            float[] widths = {0.20f, 0.22f, 0.20f, 0.17f, 0.17f};
-            prevR.set(x, y0, x + w * widths[0] - gap, y0 + rowH);
-            x += w * widths[0];
-            playR.set(x, y0, x + w * widths[1] - gap, y0 + rowH);
-            x += w * widths[1];
-            nextR.set(x, y0, x + w * widths[2] - gap, y0 + rowH);
-            x += w * widths[2];
-            back10R.set(x, y0, x + w * widths[3] - gap, y0 + rowH);
-            x += w * widths[3];
-            fwd10R.set(x, y0, w - pad, y0 + rowH);
-
-            // 2줄 — 배속 · 비율 · 회전 · 소리 · 밝기 · 잠금
-            float y1 = y0 + rowH + gap;
-            x = pad;
-            float[] w1 = {0.20f, 0.20f, 0.16f, 0.15f, 0.15f, 0.14f};
-            speedR.set(x, y1, x + w * w1[0] - gap, y1 + rowH);
-            x += w * w1[0];
-            ratioR.set(x, y1, x + w * w1[1] - gap, y1 + rowH);
-            x += w * w1[1];
-            rotR.set(x, y1, x + w * w1[2] - gap, y1 + rowH);
-            x += w * w1[2];
-            volR.set(x, y1, x + w * w1[3] - gap, y1 + rowH);
-            x += w * w1[3];
-            brightR.set(x, y1, x + w * w1[4] - gap, y1 + rowH);
-            x += w * w1[4];
-            lockR.set(x, y1, w - pad, y1 + rowH);
-
-            errR.set(w * 0.08f, h * 0.40f, w * 0.92f, h * 0.56f);
+            float[][] ks = PlayerBars.keys(0f, w, PlayerBars.keysTop(bottomBar.top, d), d);
+            for (int i = 0; i < PlayerBars.COUNT; i++) {
+                keyR[i].set(ks[i][0], ks[i][1], ks[i][0] + ks[i][2], ks[i][1] + ks[i][3]);
+            }
+            errR.set(w * 0.08f, h * 0.32f, w * 0.92f, h * 0.46f);
         }
 
         private void layoutLockOnly(int w, int h) {
-            float s = Dos.dp(getContext(), 90);
-            lockR.set(w - s - Dos.dp(getContext(), 10), h - s - Dos.dp(getContext(), 10), w - Dos.dp(getContext(), 10), h - Dos.dp(getContext(), 10));
+            float s = Math.max(Dos.dp(getContext(), 110), PlayerBars.KEY_DP * 2.4f * density());
+            keyR[PlayerBars.LOCK].set(w - s - 10f * density(), h - s - 10f * density(),
+                    w - 10f * density(), h - 10f * density());
         }
 
-        private void drawKey(Canvas c, RectF r, String label, boolean enabled) {
+        /**
+         * 단추 하나 — 켜진 단추는 노란 바탕 + 검은 글씨, 못 누르는 단추는 어두운 바탕.
+         * 글자가 칸보다 넓으면 10sp 까지 줄여 맞춘다(잘리거나 뭉개지지 않게).
+         */
+        private void drawKey(Canvas c, RectF r, String label, boolean enabled, float sizeSp) {
+            if (r.width() <= 0f || r.height() <= 0f) return;
+            float d = density();
             pFill.setColor(enabled ? Dos.CURSOR_BG : 0x55006A6A);
             c.drawRect(r, pFill);
             pLine.setColor(enabled ? Dos.YELLOW : Dos.DIM);
             c.drawRect(r, pLine);
             pText.setTextAlign(Paint.Align.CENTER);
-            pText.setTextSize(Dos.sp(getContext(), 9f));
             pText.setColor(enabled ? Dos.BLACK : 0xAA000000);
-            c.drawText(fit(label, r.width() - Dos.dp(getContext(), 4)), r.centerX(),
+            float size = sizeSp;
+            for (; size > 10f; size -= 0.5f) {
+                pText.setTextSize(Dos.sp(getContext(), size));
+                if (pText.measureText(label) <= r.width() - 8f * d) break;
+            }
+            c.drawText(fit(label, r.width() - 8f * d, size), r.centerX(),
                     r.centerY() + pText.getTextSize() * 0.36f, pText);
             pText.setTextAlign(Paint.Align.LEFT);
         }
 
-        private String fit(String s, float maxW) {
+        /** 글자가 칸보다 넓으면 `…` 로 줄인다 — 그릴 글자 크기를 넘겨 측정한다. */
+        private String fit(String s, float maxW, float sizeSp) {
             if (s == null) return "";
             if (maxW <= 0) return "";
-            pText.setTextSize(Dos.sp(getContext(), 9f));
+            pText.setTextSize(Dos.sp(getContext(), sizeSp));
             if (pText.measureText(s) <= maxW) return s;
             int n = s.length();
             while (n > 1) {
@@ -821,9 +823,14 @@ class VideoPlayer {
             return prepared && duration > 0 && error == null;
         }
 
+        /**
+         * 한 번 탭 (v1.0.10) — 단추를 먼저 보고, 단추가 아닌 곳이면
+         * **가운데 1/3 = 위·아래 바 켜고 끄기**, 왼쪽/오른쪽 1/3 = 이전/다음이다.
+         * 바가 숨은 상태에서도 같은 규칙이라 손이 헷갈리지 않는다.
+         */
         private void tap(float x, float y) {
             if (locked) {
-                if (lockR.contains(x, y)) setLocked(false);
+                if (keyR[PlayerBars.LOCK].contains(x, y)) setLocked(false);
                 return;
             }
             if (error != null && errR.contains(x, y)) {
@@ -831,7 +838,7 @@ class VideoPlayer {
                 return;
             }
             if (!bars) {
-                // 바가 숨은 상태 — 끝 탭은 이전/다음, 가운데 탭은 바 보이기
+                // 바가 숨은 상태 — 왼쪽 1/3 이전, 오른쪽 1/3 다음, 가운데 = 바 보이기
                 int step = PhotoFit.third(x, 0f, getWidth());
                 if (step < 0) {
                     next(-1);
@@ -842,65 +849,84 @@ class VideoPlayer {
                 }
                 return;
             }
+            // 바가 떠 있을 때 — 단추 먼저
             if (closeR.contains(x, y)) {
                 if (listener != null) listener.onClose(index, pathNow());
                 return;
             }
-            if (prevR.contains(x, y)) {
+            if (keyR[PlayerBars.PREV].contains(x, y)) {
                 next(-1);
                 return;
             }
-            if (nextR.contains(x, y)) {
+            if (keyR[PlayerBars.NEXT].contains(x, y)) {
                 next(1);
                 return;
             }
-            if (playR.contains(x, y)) {
+            if (keyR[PlayerBars.PLAY].contains(x, y)) {
                 togglePlay();
                 return;
             }
-            if (back10R.contains(x, y)) {
+            if (keyR[PlayerBars.BACK10].contains(x, y)) {
                 seekBy(-PlayerState.SEEK_STEP_MS);
                 return;
             }
-            if (fwd10R.contains(x, y)) {
+            if (keyR[PlayerBars.FWD10].contains(x, y)) {
                 seekBy(PlayerState.SEEK_STEP_MS);
                 return;
             }
-            if (speedR.contains(x, y)) {
+            if (keyR[PlayerBars.SPEED].contains(x, y)) {
                 String label = state.nextSpeed();
                 applySpeed();
                 showBars();
                 setMsgSafe("배속 " + label);
                 return;
             }
-            if (ratioR.contains(x, y)) {
+            if (keyR[PlayerBars.RATIO].contains(x, y)) {
                 String label = state.nextRatio();
                 layoutVideo();
                 showBars();
                 setMsgSafe("비율 " + label);
                 return;
             }
-            if (rotR.contains(x, y)) {
+            if (keyR[PlayerBars.ROT].contains(x, y)) {
                 int deg = state.nextRotation();
                 layoutVideo();
                 showBars();
                 setMsgSafe("회전 " + deg + "°");
                 return;
             }
-            if (volR.contains(x, y)) {
+            if (keyR[PlayerBars.VOL].contains(x, y)) {
                 volumeStep(1);
                 return;
             }
-            if (brightR.contains(x, y)) {
+            if (keyR[PlayerBars.BRIGHT].contains(x, y)) {
                 brightStep(1);
                 return;
             }
-            if (lockR.contains(x, y)) {
+            if (keyR[PlayerBars.LOCK].contains(x, y)) {
                 setLocked(true);
                 return;
             }
-            // 그 밖의 자리 — 바 접기 (영상은 계속 재생)
-            toggleBars();
+            // 시크바를 그냥 콕 눌렀을 때 — 그 자리로 이동
+            if (layoutSeekingPossible() && seekR.contains(x, y)) {
+                seekToFraction((x - seekR.left) / Math.max(1f, seekR.width()));
+                showBars();
+                return;
+            }
+            // 위·아래 바의 빈 자리 — 바 접기
+            if (y < topBar.bottom || y > bottomBar.top) {
+                toggleBars();
+                return;
+            }
+            // 영상 화면 — 가운데 1/3 이면 즉시 접기, 좌·우 1/3 이면 이전/다음
+            int step = PhotoFit.third(x, 0f, getWidth());
+            if (step < 0) {
+                next(-1);
+            } else if (step > 0) {
+                next(1);
+            } else {
+                toggleBars();
+            }
         }
 
         private void setMsgSafe(String s) {

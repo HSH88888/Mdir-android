@@ -32,7 +32,7 @@ public class JniTest {
 
         System.out.println("[1] version");
         String v = MdirCore.version();
-        check("version == 1.0.8", "1.0.8".equals(v), v);
+        check("version == 1.0.10", "1.0.10".equals(v), v);
 
         System.out.println("[2] list");
         File a = new File(tmp, "한글 폴더");
@@ -181,6 +181,22 @@ public class JniTest {
         String galEmpty = MdirCore.gallery(new String[0], new boolean[0], "/x/none.jpg");
         check("gallery empty", galEmpty.contains("\"ok\":true") && galEmpty.contains("\"count\":0"),
                 galEmpty);
+
+        System.out.println("[11] photoRotation (사진 자동맞춤 — v1.0.10)");
+        String land = MdirCore.photoRotation(1920, 1080, 1080, 1920);
+        check("가로 사진 + 세로 화면 → deg 90", land.contains("\"deg\":90"), land);
+        check("가로 사진 + 세로 화면 → ok", land.contains("\"ok\":true"), land);
+        check("fill0 / fill90 함께", land.contains("\"fill0\"") && land.contains("\"fill90\""), land);
+        String port = MdirCore.photoRotation(1080, 1920, 1080, 1920);
+        check("세로 사진 + 세로 화면 → deg 0", port.contains("\"deg\":0"), port);
+        String wide = MdirCore.photoRotation(1920, 1080, 2400, 1080);
+        check("가로 사진 + 가로 화면 → deg 0", wide.contains("\"deg\":0"), wide);
+        String sq = MdirCore.photoRotation(1000, 1000, 800, 600);
+        check("정사각형 → deg 0 (돌리지 않음)", sq.contains("\"deg\":0"), sq);
+        String zero = MdirCore.photoRotation(0, 0, 100, 100);
+        check("크기 0 → 실패 JSON", zero.contains("\"ok\":false") && zero.contains("\"err\""), zero);
+        String neg = MdirCore.photoRotation(-5, -5, 100, 100);
+        check("음수도 실패 JSON (panic 없음)", neg.contains("\"ok\":false"), neg);
 
         System.out.println();
         System.out.println("결과: " + pass + " 통과, " + fail + " 실패");

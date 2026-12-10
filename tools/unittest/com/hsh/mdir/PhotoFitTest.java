@@ -1,7 +1,7 @@
 package com.hsh.mdir;
 
 /**
- * PhotoFit 단위 시험 — 사진 회전·맞춤·패닝 한계·3등분 터치 (v1.0.9).
+ * PhotoFit 단위 시험 — 사진 회전·맞춤·패닝 한계·3등분 터치·자동맞춤 (v1.0.10).
  *
  * [회전] 은 0° → 90° → 180° → 270° → 0°. 90°·270° 에서는 사진의 가로·세로가 뒤바뀐 것으로
  * 보고 화면에 맞추며(세로 사진이 화면을 가로로 채운다), 확대해 밀 때의 한계도 그 크기로 잡는다.
@@ -95,6 +95,39 @@ public class PhotoFitTest {
         check("1배", "확대 1.0×".equals(PhotoFit.zoomLabel(2f, 2f)), PhotoFit.zoomLabel(2f, 2f));
         check("2.5배", "확대 2.5×".equals(PhotoFit.zoomLabel(2.5f, 1f)),
                 PhotoFit.zoomLabel(2.5f, 1f));
+
+
+        System.out.println("[자동맞춤 — 여백 없이 꽉 차는 각도 (Rust 와 같은 규칙의 대체 계산)]");
+        check("가로 사진 1920×1080, 세로 화면 1080×1920 → 90°",
+                PhotoFit.bestDegrees(1920, 1080, 1080f, 1920f) == 90, "");
+        check("세로 사진 1080×1920, 세로 화면 1080×1920 → 0°",
+                PhotoFit.bestDegrees(1080, 1920, 1080f, 1920f) == 0, "");
+        check("가로 사진, 가로 화면 → 0°",
+                PhotoFit.bestDegrees(1920, 1080, 2400f, 1080f) == 0, "");
+        check("정사각형은 돌리지 않는다 (배율 같으면 0°)",
+                PhotoFit.bestDegrees(1000, 1000, 800f, 600f) == 0, "");
+        check("파노라마 4000×1000, 세로 화면 → 90°",
+                PhotoFit.bestDegrees(4000, 1000, 1080f, 1920f) == 90, "");
+        check("크기 0 → 0°", PhotoFit.bestDegrees(0, 100, 100f, 100f) == 0, "");
+        check("fill 90° 가 min(가로, 세로)",
+                near(PhotoFit.fill(1920, 1080, 1080f, 1920f, 90), 1f), "");
+        check("fill 0° 는 1080/1920",
+                near(PhotoFit.fill(1920, 1080, 1080f, 1920f, 0), 0.5625f), "");
+
+        System.out.println("[JNI JSON 읽기]");
+        check("deg 90", PhotoFit.parseDeg("{\"ok\":true,\"deg\":90,\"fill0\":0.56}") == 90, "");
+        check("deg 0", PhotoFit.parseDeg("{\"ok\":true,\"deg\":0}") == 0, "");
+        check("deg 뒤 공백", PhotoFit.parseDeg("{\"deg\": 90}") == 90, "");
+        check("실패 응답 → -1", PhotoFit.parseDeg("{\"ok\":false,\"err\":\"크기\"}") == -1, "");
+        check("null → -1", PhotoFit.parseDeg(null) == -1, "");
+        check("빈 글자 → -1", PhotoFit.parseDeg("") == -1, "");
+        check("deg 가 숫자가 아니면 -1", PhotoFit.parseDeg("{\"deg\":x}") == -1, "");
+
+        System.out.println("[고정 · 자동맞춤 단추 글자]");
+        check("고정 OFF", "고정".equals(PhotoFit.lockLabel(false)), PhotoFit.lockLabel(false));
+        check("고정 ON", "고정 ON".equals(PhotoFit.lockLabel(true)), PhotoFit.lockLabel(true));
+        check("자동맞춤 OFF", "자동맞춤".equals(PhotoFit.autoFitLabel(false)), PhotoFit.autoFitLabel(false));
+        check("자동맞춤 ON", "자동맞춤 ON".equals(PhotoFit.autoFitLabel(true)), PhotoFit.autoFitLabel(true));
 
         System.out.println();
         System.out.println("PhotoFit: " + pass + " OK, " + fail + " FAIL");

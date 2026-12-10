@@ -1,6 +1,7 @@
 #!/bin/sh
 # Panel 모델·한글 조합기·툴바 기하·앱으로 열기 규칙·스크롤·키배치·사진 넘기기·사진 회전·
-# 동영상 제어·확장자 연결·아이콘 격자 단위 시험 (Android 의존 없음 → JVM 에서 그대로 실행)
+# 사진 뷰어 2줄 바·동영상 제어 바·동영상 제어·확장자 연결·아이콘 격자 단위 시험
+# (Android 의존 없음 → JVM 에서 그대로 실행)
 set -eu
 cd "$(dirname "$0")"
 JDK=${JAVA_HOME:-/workspace/toolchain/jdk-17.0.21+9}
@@ -18,6 +19,8 @@ cp ../../app/src/com/hsh/mdir/GalleryNav.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/Slideshow.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MediaRule.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/PhotoFit.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/PhotoBars.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/PlayerBars.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/PlayerState.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/ExtLink.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/IconGrid.java com/hsh/mdir/
@@ -25,13 +28,15 @@ cp ../../app/src/com/hsh/mdir/IconGrid.java com/hsh/mdir/
     com/hsh/mdir/OpenRule.java com/hsh/mdir/ExtRule.java \
     com/hsh/mdir/ListScroll.java com/hsh/mdir/KeyLayout.java \
     com/hsh/mdir/GalleryNav.java com/hsh/mdir/Slideshow.java \
-    com/hsh/mdir/MediaRule.java com/hsh/mdir/PhotoFit.java \
+    com/hsh/mdir/MediaRule.java com/hsh/mdir/PhotoFit.java com/hsh/mdir/PhotoBars.java \
+    com/hsh/mdir/PlayerBars.java \
     com/hsh/mdir/PlayerState.java com/hsh/mdir/ExtLink.java com/hsh/mdir/IconGrid.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
     com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java \
     com/hsh/mdir/ListScrollTest.java com/hsh/mdir/KeyLayoutTest.java \
     com/hsh/mdir/GalleryNavTest.java com/hsh/mdir/SlideshowTest.java \
     com/hsh/mdir/MediaRuleTest.java com/hsh/mdir/PhotoFitTest.java \
+    com/hsh/mdir/PhotoBarsTest.java com/hsh/mdir/PlayerBarsTest.java \
     com/hsh/mdir/PlayerStateTest.java com/hsh/mdir/ExtLinkTest.java com/hsh/mdir/IconGridTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
@@ -55,6 +60,10 @@ echo "── MediaRule (사진·동영상 구분·같은 폴더 목록)"
 "$JDK/bin/java" -cp out com.hsh.mdir.MediaRuleTest
 echo "── PhotoFit (사진 회전·맞춤·3등분)"
 "$JDK/bin/java" -cp out com.hsh.mdir.PhotoFitTest
+echo "── PhotoBars (사진 뷰어 2줄 단추 바)"
+"$JDK/bin/java" -cp out com.hsh.mdir.PhotoBarsTest
+echo "── PlayerBars (동영상 제어 바 단추 자리)"
+"$JDK/bin/java" -cp out com.hsh.mdir.PlayerBarsTest
 echo "── PlayerState (동영상 제어)"
 "$JDK/bin/java" -cp out com.hsh.mdir.PlayerStateTest
 echo "── ExtLink (확장자별 연결 기억)"

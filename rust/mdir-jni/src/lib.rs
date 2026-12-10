@@ -15,6 +15,7 @@ use mdir_core::gallery;
 use mdir_core::json;
 use mdir_core::list::{list_dir, ListOptions};
 use mdir_core::ops;
+use mdir_core::photo;
 use mdir_core::recent;
 use mdir_core::search;
 use mdir_core::text;
@@ -103,6 +104,26 @@ pub extern "system" fn Java_com_hsh_mdir_MdirCore_gallery(
     let imgs = gallery::images(&list, &dirs);
     let idx = gallery::index_of(&imgs, &cur);
     reply(&mut env, gallery::to_json(&imgs, idx, &cur))
+}
+
+/// 사진 [자동맞춤] (v1.0.10) — 사진 (pw,ph) 를 뷰어 영역 (vw,vh) 에 여백 없이 가장 크게
+/// 채우는 회전 각도(0 또는 90)를 고른다. 크기가 0 이면 `{"ok":false,...}`.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_photoRotation(
+    mut env: JNIEnv,
+    _c: JClass,
+    pw: jint,
+    ph: jint,
+    vw: jint,
+    vh: jint,
+) -> jstring {
+    let body = photo::rotation_json(
+        pw.max(0) as u32,
+        ph.max(0) as u32,
+        vw.max(0) as u32,
+        vh.max(0) as u32,
+    );
+    reply(&mut env, body)
 }
 
 #[no_mangle]
