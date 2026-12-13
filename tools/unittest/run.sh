@@ -1,7 +1,7 @@
 #!/bin/sh
 # Panel 모델·한글 조합기·툴바 기하·앱으로 열기 규칙·스크롤·키배치·사진 넘기기·사진 회전·
 # 사진 뷰어 2줄 바·동영상 제어 바·동영상 제어·확장자 연결·아이콘 격자·
-# 미디어 종류(사진·음악·영상)·MediaStore 목록·[버튼 설정] 단위 시험
+# 미디어 종류(사진·음악·영상)·MediaStore 목록·[버튼 설정]·폴더 개수·용량 단위 시험
 # (Android 의존 없음 → JVM 에서 그대로 실행)
 set -eu
 cd "$(dirname "$0")"
@@ -35,6 +35,7 @@ cp ../../app/src/com/hsh/mdir/BarOrderGeom.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/BrainPlan.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/SplitGeom.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MdirCore.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/DirStats.java com/hsh/mdir/
 "$JDK/bin/javac" -d out com/hsh/mdir/Panel.java com/hsh/mdir/Hangul.java com/hsh/mdir/ToolBar.java \
     com/hsh/mdir/OpenRule.java com/hsh/mdir/ExtRule.java \
     com/hsh/mdir/ListScroll.java com/hsh/mdir/KeyLayout.java \
@@ -46,7 +47,7 @@ cp ../../app/src/com/hsh/mdir/MdirCore.java com/hsh/mdir/
     com/hsh/mdir/InfoText.java \
     com/hsh/mdir/SimpleColumns.java \
     com/hsh/mdir/MediaScan.java com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/BarPrefs.java com/hsh/mdir/BarOrderGeom.java \
-    com/hsh/mdir/BrainPlan.java com/hsh/mdir/MdirCore.java com/hsh/mdir/SplitGeom.java \
+    com/hsh/mdir/BrainPlan.java com/hsh/mdir/MdirCore.java com/hsh/mdir/SplitGeom.java com/hsh/mdir/DirStats.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
     com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java \
     com/hsh/mdir/ListScrollTest.java com/hsh/mdir/KeyLayoutTest.java \
@@ -58,7 +59,7 @@ cp ../../app/src/com/hsh/mdir/MdirCore.java com/hsh/mdir/
     com/hsh/mdir/InfoTextTest.java \
     com/hsh/mdir/SimpleColumnsTest.java \
     com/hsh/mdir/MediaScanTest.java com/hsh/mdir/MediaStoreQueryTest.java com/hsh/mdir/BarPrefsTest.java \
-    com/hsh/mdir/BarOrderGeomTest.java com/hsh/mdir/BrainPlanTest.java com/hsh/mdir/SplitGeomTest.java
+    com/hsh/mdir/BarOrderGeomTest.java com/hsh/mdir/BrainPlanTest.java com/hsh/mdir/SplitGeomTest.java com/hsh/mdir/DirStatsTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
 echo "── Hangul"
@@ -109,3 +110,5 @@ echo "── BrainPlan (🎤 말로 찾기 판단 읽기·정렬)"
 "$JDK/bin/java" -cp out com.hsh.mdir.BrainPlanTest
 echo "── SplitGeom (오른쪽 [파일 정보] 경계선 끌기·기본 폭)"
 "$JDK/bin/java" -cp out com.hsh.mdir.SplitGeomTest
+echo "── DirStats (폴더 개수·용량 — 파일 12개 · 폴더 3개 / 총 1.25 GB)"
+"$JDK/bin/java" -cp out com.hsh.mdir.DirStatsTest

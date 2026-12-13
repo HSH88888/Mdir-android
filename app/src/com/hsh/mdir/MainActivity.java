@@ -145,7 +145,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.24";
+    static final String VERSION_NAME = "v1.0.25";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -896,6 +896,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 if (!dragStarted) {
                     dragStarted = true;
                     dragStartDp = infoSideDp > 0 ? infoSideDp : SplitGeom.defaultDp(swDp);
+                    // v1.0.25 — 끄는 동안에는 사진을 다시 읽지 않는다(손을 뗐을 때 한 번만)
+                    if (infoView != null) infoView.setLiveResize(true);
                 }
                 float density = getResources().getDisplayMetrics().density;
                 applySideWidth(SplitGeom.clampDp(
@@ -905,6 +907,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             @Override
             public void onSplitRelease(float dxPx) {
                 dragStarted = false;
+                // v1.0.25 — 손을 뗈 뒤 이 폭에 맞는 고화질 사진을 한 번만 다시 읽고 폭을 저장한다.
+                if (infoView != null) infoView.setLiveResize(false);
                 savePrefs();
                 setMsg(SplitGeom.widthLabel(infoSideDp)
                         + " — 경계선을 끌어 바꿀 수 있고, 두 번 탭하면 기본 폭으로 돌아갑니다");

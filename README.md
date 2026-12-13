@@ -5,11 +5,11 @@
 코발트 블루 바탕에 시안 경로·노란 선택, 1dp 직선 박스. 도스 시절 `MDIR III` 의 2패널 화면과
 키보드 조작(Tab 전환 · F5 복사 · F6 이동)을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-### [⬇ MDIR v1.0.24 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
+### [⬇ MDIR v1.0.25 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
 
-`Mdir-v1.0.24.apk` · **459,623 바이트 (약 449 KB)** · arm64-v8a · Android 11(API 30) 이상
+`Mdir-v1.0.25.apk` · **463,719 바이트 (약 453 KB)** · arm64-v8a · Android 11(API 30) 이상
 
-![APK 449 KB](https://img.shields.io/badge/APK-459%2C623%20B%20%C2%B7%20449%20KB-blue)
+![APK 453 KB](https://img.shields.io/badge/APK-463%2C719%20B%20%C2%B7%20453%20KB-blue)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B%20%28API%2030%29-green)
 ![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 ![pure Rust](https://img.shields.io/badge/engine-pure%20Rust-orange)
@@ -18,8 +18,8 @@
 | | |
 |---|---|
 | 패키지 | `com.hsh.mdir` |
-| 버전 | **v1.0.24** (versionCode 25) |
-| APK | **459,623 바이트 (약 449 KB)** — `libmdir.so` + `classes.dex` + 아이콘, 엔트리 12개 |
+| 버전 | **v1.0.25** (versionCode 26) |
+| APK | **463,719 바이트 (약 453 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
 | 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
 | 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 — **`INTERNET` 권한은 요청하지 않음** |
@@ -32,7 +32,7 @@
 | <img src="docs/screenshots/01-recent-files.jpg" width="260"> | <img src="docs/screenshots/02-photo-icons.jpg" width="260"> | <img src="docs/screenshots/03-file-info.jpg" width="260"> |
 
 실제 기기에서 찍은 화면입니다. 촬영 시점 버전이 제목줄에 적혀 있어(v1.0.12 · v1.0.17)
-최신 v1.0.24 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
+최신 v1.0.25 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
 
 ## 왜 만들었나
 
@@ -54,27 +54,28 @@
 | **찾기** | F9 재귀 검색(`*`, `?`), `[🎤]` 로 말해서 찾기 |
 | **아이콘 보기** | 2~8열 격자에 실제 썸네일, 두 손가락 핀치로 열 수 조절 |
 | **미디어** | 사진·음악·영상 목록(`MediaStore`, 최대 10만 개), 사진 뷰어(화면 전체·회전·자동 넘김), 내장 동영상 플레이어(화면을 돌려도 보던 자리에서 이어 보기) |
-| **[파일 정보]** | 오른쪽 세로 패널 — 사진·영상을 **자르지 않고** 창에 가장 크게(정방향/90° 중 넓은 쪽, Rust 계산), 영상은 그 자리에서 바로 재생(`▶` 탭), 경계선을 끌어 폭 조절(두 번 탭 = 기본 폭) |
+| **[파일 정보]** | 오른쪽 세로 패널 — 사진·영상을 **자르지 않고** 창에 가장 크게(정방향/90° 중 넓은 쪽, Rust 계산) 사진 높이에 딱 맞춰 그리고 정보 글자를 바로 밑에 잇는다, 영상은 그 자리에서 바로 재생(`▶` 탭), 경계선을 끌어 폭 조절(두 번 탭 = 기본 폭, 끄는 동안 화면 떨림 없음) |
+| **폴더 용량** | 폴더에 커서를 세우면 그 아래 전체를 세어 `파일 12개 · 폴더 3개` / `총 1.25 GB` (Rust 재귀 계산 · 커서가 떠나면 즉시 중단) |
 | **저장소** | 내장 저장소 · SD카드 · USB OTG · `[최근 파일]`(MediaStore 에서 즉시) |
 | **화면 다듬기** | 파랑/블랙 테마, 글자 9~27pt, 툴바 단추를 손가락으로 끌어 순서 바꾸기 · 버튼 설정, 접이식 폰·노트북 모드용 도킹 키보드 |
 | **한글 파일명** | 겹모음(ㅘ) · 겹받침(값) · 받침 넘김(갑사)까지 조합 처리, 목록·검색·이름 변경·ZIP |
 
 ## 설치
 
-1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.24.apk` 를 받습니다.
+1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.25.apk` 를 받습니다.
 2. 폰에서 그 파일을 열고, 처음이면 **출처를 알 수 없는 앱 설치**를 한 번 허용합니다.
 3. 저장소 전체 접근 권한을 켜라는 노란 줄이 뜨면 `[모든 파일 권한 켜기]` 를 눌러 설정에서 허용합니다.
 4. v1.0.0~v1.0.11 이 깔려 있으면 그대로 덮어 설치됩니다(같은 서명 키, 아래 ⚠️ 참고).
 
-- **⚠️ v1.0.24 서명 키** — 이 빌드는 저장소에 남아 있던 `app/mdir.keystore`(CN=MDIR, O=HSH88888)로 서명했습니다.
+- **⚠️ v1.0.24 부터의 서명 키** — 이 빌드는 저장소에 남아 있던 `app/mdir.keystore`(CN=MDIR, O=HSH88888)로 서명했습니다.
   v1.0.12~v1.0.23 을 서명한 키가 작업 환경에 남아 있지 않아, **그 버전이 깔린 기기에서는 앱을 지운 뒤**
-  설치해야 합니다(설정·툴바 순서는 초기화됩니다).
+  설치해야 합니다(설정·툴바 순서는 초기화됩니다). v1.0.24 는 공개 릴리스가 없었고, v1.0.25 는 같은 키라 앞으로는 덮어 설치됩니다.
 - 32비트(armeabi-v7a) 기기에서는 설치되지 않습니다.
 - Play 스토어에 없는 앱이라 Play 프로텍트가 한 번 더 확인할 수 있습니다(정상 동작).
 
 ## English
 
-**MDIR** is a **449 KB**, ad-free Android file manager that brings back the two-panel DOS look and
+**MDIR** is a **453 KB**, ad-free Android file manager that brings back the two-panel DOS look and
 keyboard workflow of the 1990s Korean file manager *MDIR III*. The file engine is pure Rust
 (`libmdir.so`, zero external crates in the engine; a single `jni` crate is the bridge); the UI is plain Android Java — **no third-party SDKs,
 no ads, no analytics, and the app does not even request the `INTERNET` permission**.
@@ -84,6 +85,8 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 - ZIP browse / extract / create, built-in text · image · hex viewer (F3), recursive search (F9), voice search
 - Icon grid (2–8 columns) with real thumbnails, photo · music · video lists from `MediaStore`,
   built-in photo viewer and video player, SD card and USB OTG
+- Folder info panel: file count, folder count and total size of the selected folder
+  (recursive Rust scan, cancelled the moment the cursor moves; symlinks are never followed)
 - Blue/black themes, 9–27 pt text, draggable fully re-orderable toolbar, dockable keyboard for
   foldables and laptop mode, Korean filename handling (compound vowels/finals)
 
@@ -93,6 +96,56 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 ---
 
 ## 변경 기록
+
+### v1.0.25 에서 바뀐 것 — 폴더에 서면 개수·용량, 사진 위아래 빈 자리 없이, 경계선은 떨림 없이
+
+#### 1. [파일 정보] — 폴더(`<DIR>`)의 파일 개수 · 폴더 개수 · 총 용량 (Rust)
+
+- 폴더에 커서를 세우면 곧바로 `크기 계산 중...` 이 뜨고, 뒤에서 Rust 가 그 폴더 아래 전체를
+  훑어 `파일 12개 · 폴더 3개` / `총 1.25 GB` 로 채웁니다. `..`(상위 이동)에서는 세지 않습니다.
+- 세는 일은 순수 Rust `mdir-core::dirstats` 가 합니다 (JNI `MdirCore.dirStats(path, gen)`):
+
+  | 지키는 것 | 방법 |
+  |---|---|
+  | 큰 폴더에서도 앱이 멈추지 않는다 | 커서가 다른 항목으로 넘어가면 **다음 항목에서 곧바로 중단** (`dirStatsCancel(gen)` · 세대 번호) |
+  | 링크 고리에서 끝난다 | `symlink_metadata` 로만 보고 **심볼릭 링크는 따라가지 않는다** |
+  | 권한 없는 폴더 하나로 값 전체를 버리지 않는다 | 그 폴더만 건너뛰고 계속 센 뒤 `errors` 에 개수만 담는다 |
+  | 깊은 트리에서도 끝난다 | 깊이 64 에서 멈춘다 (`limited`) |
+
+- 계산이 끝났을 때 **아직 그 폴더를 보고 있을 때만** 화면에 씁니다(늦게 온 답은 버립니다).
+  창이 닫히거나 커서가 파일로 넘어가면 돌고 있던 계산을 멈추고 글자를 지웁니다.
+- 숨김 파일·폴더도 셉니다(용량은 실제 쓰인 양이어야 하기 때문). 2만 파일 폴더에서 약 40ms.
+- 표시: `DirStats` 가 JSON 을 읽어 `파일 1,234개 · 폴더 12개` / `총 4.88 GB` 로 만듭니다
+  (오른쪽 세로 패널은 두 줄, 좁은 화면의 한 줄 상자는 종류·크기 줄에 이어 붙임).
+
+#### 2. [파일 정보] 사진 — 위아래 빈 여백을 없애고 글자를 바로 밑에 붙임
+
+- v1.0.24 는 사진에 **남는 세로 자리를 상자째 다 주고** 그 안 가운데에 그려서, 가로 사진처럼
+  폭에 걸리는 사진은 위·아래에 빈 자리가 두 덩이 생기고 정보 글자가 바닥으로 밀렸습니다.
+- 이제 상자 높이를 Rust 가 고른 **사진의 실제 표시 높이(dh)** 에 딱 맞춥니다 — 사진 아래에서
+  `탭 = 사진 크게 보기` · 이름 · 경로 · 종류 · 크기 · 수정 · 권한(· 폴더 개수·용량) 글줄이 바로
+  이어지고, 남는 자리는 맨 아래에만 남습니다. 사진을 키우는 규칙(자르지 않고, 0°/90° 중 넓은 쪽)은
+  그대로입니다.
+
+#### 3. 경계선 끌기 — 손가락 밑에서 손잡이가 움직여 생기던 떨림 수정
+
+- `SplitHandle` 이 움직인 거리를 **뷰 안 좌표(`getX()`)** 로 쟀습니다. 폭이 바뀌면 손잡이 자체가
+  손가락 밑에서 좌우로 움직여 좌표가 반대로 튀었고, 넓힘↔좁힘을 오가는 진동이 생겼습니다.
+- **화면 절대 좌표(`getRawX()`)** 로 재도록 바꿨습니다 — 손잡이가 움직여도 기준점이 흔들리지 않아
+  한 방향으로만 따라갑니다.
+- 끄는 동안에는 `[파일 정보]` 가 사진을 다시 읽지 않습니다(폭이 px 단위로 계속 바뀌어 매번 다시
+  디코딩하면 끌기가 버벅임). 읽어 둔 그림을 새 상자에 맞춰 그리기만 하고, **손을 뗐을 때** 그 폭에
+  맞는 고화질 사진을 한 번만 다시 읽고 폭을 저장합니다.
+
+#### 시험
+
+| 시험 | 결과 |
+|---|---|
+| Rust `cargo test` | **101개** (`dirstats` 5개 추가 — 개수·용량, 빈 폴더, 중단, 링크 고리, 폴더 아님) |
+| JNI `tools/jnitest` | **126개** (`dirStats` 12개 추가 — 파일·폴더 개수, 용량, 한글 경로, 오류 JSON, 취소) |
+| JVM `tools/unittest` | **1,435개 / 26종** (`DirStats` 24 신규) |
+
+- `versionCode 26 · versionName 1.0.25`, APK **463,719 바이트 (453 KB)**, 서명 인증서 SHA-256 `c2815caf…3eebff47` (v1.0.24 와 같은 키).
 
 ### v1.0.24 에서 바뀐 것 — 사진은 바로 세우고, [파일 정보]는 자르지 않고 가장 크게
 
@@ -987,6 +1040,7 @@ mdir-android/
 │   │   ├── src/recent.rs   [최근 파일] 사용자 폴더 훑기 (v1.0.2)
 │   │   ├── src/gallery.rs  그림만 추리기·이전/다음 위치 (v1.0.8)
 │   │   ├── src/photo.rs    자동맞춤(꽉 차게)·자르지 않는 맞춤(자른 비율 유지) 0°/90° (v1.0.10 · v1.0.24)
+│   │   ├── src/dirstats.rs 폴더 개수·총 용량 재귀 계산 + 중단(세대 번호)·링크 고리 방지 (v1.0.25)
 │   │   └── src/zip/        ZIP 컨테이너 + CRC32 + DEFLATE 압축/해제 직접 구현
 │   └── mdir-jni/           Java ↔ Rust 다리 (JSON 문자열)
 ├── app/
@@ -998,12 +1052,13 @@ mdir-android/
 │       ├── Panel               패널 상태 모델 (Android 의존 없음)
 │       ├── ToolBar             상단 툴바 구성·줄바꿈 식·1칸 패널 기하 (Android 의존 없음, v1.0.6)
 │       ├── BarFlow             폭에 맞춰 줄을 바꾸는 툴바 상자 (v1.0.6)
-│       ├── FileInfoView        [파일 정보] 한 줄 상자·오른쪽 세로 패널 — 사진은 자르지 않고 가장 크게 (v1.0.24)
+│       ├── FileInfoView        [파일 정보] 한 줄 상자·오른쪽 세로 패널 — 사진은 자르지 않고 가장 크게, 사진 높이에 딱 맞춤 (v1.0.24 · v1.0.25)
+│       ├── DirStats            폴더 개수·용량 JSON 읽기·표시 (파일 12개 · 폴더 3개 / 총 1.25 GB) (Android 의존 없음, v1.0.25)
 │       ├── PhotoPreview        [파일 정보] 창 크기에 맞춘 정방향 큰 미리보기 — 사진·영상 첫 화면 (v1.0.24)
 │       ├── InfoVideo           [파일 정보] 안에서 바로 재생 (TextureView + MediaPlayer, v1.0.24b)
 │       ├── ExifFix             EXIF 방향(90·180·270°, 반전) 보정 (v1.0.24)
 │       ├── SplitGeom           [파일 정보] 폭 끌기 계산 (Android 의존 없음, v1.0.24)
-│       ├── SplitHandle         목록↔[파일 정보] 경계선 손잡이 (v1.0.24)
+│       ├── SplitHandle         목록↔[파일 정보] 경계선 손잡이 — 화면 절대 좌표로 끌기 (v1.0.24 · v1.0.25)
 │       ├── ImagePopup          사진 뷰어 — 넘기기·전체화면·자동 넘김·회전·고정·자동맞춤 (v1.0.10)
 │       ├── PhotoBars           사진 뷰어 아래 2줄 바 자리 계산 (Android 의존 없음, v1.0.10)
 │       ├── PlayerBars          동영상 제어 바 단추 자리 계산 (Android 의존 없음, v1.0.10)
@@ -1030,13 +1085,13 @@ mdir-android/
 │       └── ViewerActivity      F3 보기
 ├── tools/                  아이콘·미리보기·APK 묶기·JNI/단위 시험
 ├── build.sh                aapt2 → javac → d8 → zipalign → apksigner
-└── dist/mdir-1.0.24.apk
+└── dist/mdir-1.0.25.apk
 ```
 
 ### 엔진 API (JNI 로 노출되는 것)
 `list` · `copy` · `moveItems` · `deleteItems` · `renameItem` · `makeDir` ·
 `readText` · `searchFiles` · `recentFiles` · `gallery` · `photoRotation` · `photoInfoFit` · `zipCreate` ·
-`zipExtract` · `zipList` · `version`
+`zipExtract` · `zipList` · `dirStats` · `dirStatsCancel` · `version`
 
 모두 JSON 한 덩어리를 돌려줍니다: `{"ok":true,...}` 또는 `{"ok":false,"err":"한국어 메시지"}`.
 `panic = "abort"` 로 빌드하므로 엔진 안에서는 panic 없이 Result 로만 흐릅니다.
@@ -1046,7 +1101,7 @@ mdir-android/
 필요한 것: Rust(arm64 target), Android SDK build-tools 34, platform android-34, NDK clang 래퍼, JDK 17.
 
 ```sh
-sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.24.apk
+sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.25.apk
 sh build.sh --no-rust    # 앱만 다시 빌드
 ```
 
@@ -1072,14 +1127,15 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 ## 시험
 
 ```sh
-cd rust && cargo test                  # 엔진 96개 (gallery·photo·brain 포함)
-sh tools/unittest/run.sh              # JVM 1,520개 (25종) — 툴바 219 · BarPrefs 180 · 열기 규칙 109 ·
+cd rust && cargo test                  # 엔진 101개 (dirstats 5 · gallery · photo · brain 포함)
+sh tools/unittest/run.sh              # JVM 1,435개 (26종) — 툴바 219 · BarPrefs 180 · 열기 규칙 109 ·
                                       #   MediaScan 106 · IconGrid 93 · PhotoFit 75 · PlayerState 70 ·
                                       #   KeyLayout 68 · BrainPlan 56 · 패널 51 · MediaStoreQuery 46 ·
                                       #   MediaRule 43 · BarOrderGeom 42 · ExtLink 42 · ListScroll 40 ·
                                       #   ExtRule 37 · GalleryNav 36 · InfoText 29 · SplitGeom 27 · Slideshow 27 ·
-                                      #   PlayerBars 27 · VideoFit 25 · SimpleColumns 25 · 한글 24 · PhotoBars 23
-sh tools/jnitest/run.sh              # JNI 경계 114개 (JVM + libmdir.so, gallery·photo·photoInfoFit·brain 포함)
+                                      #   PlayerBars 27 · VideoFit 25 · SimpleColumns 25 · 한글 24 · PhotoBars 23 ·
+                                      #   DirStats 24
+sh tools/jnitest/run.sh              # JNI 경계 126개 (JVM + libmdir.so, dirStats·gallery·photo·photoInfoFit·brain 포함)
 ```
 
 - 목록/정렬/한글 파일명/경계(``, `/`, 숨김, 깨진 링크)
@@ -1109,3 +1165,6 @@ sh tools/jnitest/run.sh              # JNI 경계 114개 (JVM + libmdir.so, gall
   그대로 옮겨 그린 목업입니다. 실기기 캡처가 아닙니다.
 - 사진 뷰어의 GIF 는 첫 장면만 보입니다(움직이는 GIF 재생 아님). HEIC 는 기기 디코더가 있을 때만 열립니다.
 - 폴더 접근(SAF) 목록의 `content://` 항목은 파일로 읽을 수 없어 사진 크게 보기를 하지 않습니다(안내만).
+- 폴더 개수·용량([파일 정보])은 실제 디스크를 훑으므로 **SD카드·USB OTG 폴더는 훨씬 느립니다**(취소는 즉시 됨).
+  심볼릭 링크는 따라가지 않아 세지 않고, 같은 파일을 가리키는 하드 링크는 링크마다 크기가 더해집니다.
+  깊이 64 를 넘는 폴더는 세지 않으며, 계산이 끝나기 전에 커서를 옮기면 그 값은 표시하지 않습니다.

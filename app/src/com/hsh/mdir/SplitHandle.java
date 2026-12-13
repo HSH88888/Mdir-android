@@ -18,6 +18,11 @@ import android.view.ViewConfiguration;
  *   · `onSplitRelease(dx)` — 손을 뗐다(여기서 폭을 저장한다)
  *   · `onSplitReset()`     — 두 번 탭(기본 폭으로 되돌린다)
  *
+ * v1.0.25 — 움직인 거리를 **`getRawX()`(화면 전체 좌표)** 로 잰다. 예전에는 `getX()`(뷰 안
+ * 좌표)를 썼는데, 폭이 바뀌면서 이 손잡이 자체가 손가락 밑에서 좌우로 움직여 좌표가 반대로
+ * 튀었다 — 넓히면 손잡이가 왼쪽으로 가서 `getX()` 가 커지고, 또 넓히고… 하는 되돌이로 화면이
+ * 심하게 떨렸다. 화면 절대 좌표는 손잡이가 움직여도 그대로라 한 방향으로만 따라간다.
+ *
  * 가로 스크롤·목록이 옆에 있어도 끌기를 뺏기지 않게 부모에게 알린다
  * (`requestDisallowInterceptTouchEvent`).
  */
@@ -35,7 +40,8 @@ class SplitHandle extends View {
     private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float slop;
     private Listener listener;
-    private float downX;
+    /** 누른 자리 (화면 절대 좌표) — 이 뷰가 움직여도 기준점이 흘들리지 않는다 (v1.0.25). */
+    private float downRawX;
     private boolean dragging;
     private long lastUpMs;
 
@@ -95,13 +101,13 @@ class SplitHandle extends View {
                     invalidate();
                     return true;
                 }
-                downX = ev.getX();
+                downRawX = ev.getRawX();
                 dragging = false;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
-                float dx = ev.getX() - downX;
+                float dx = ev.getRawX() - downRawX;
                 if (!dragging) {
                     if (Math.abs(dx) < slop) return true;
                     dragging = true;
@@ -112,7 +118,7 @@ class SplitHandle extends View {
             }
             case MotionEvent.ACTION_UP: {
                 lastUpMs = ev.getEventTime();
-                float dx = ev.getX() - downX;
+                float dx = ev.getRawX() - downRawX;
                 if (dragging && listener != null) listener.onSplitRelease(dx);
                 else if (listener != null) listener.onSplitRelease(0f);
                 dragging = false;

@@ -45,6 +45,12 @@ import java.util.concurrent.Executors;
  * **정방향과 90° 중 더 넓게 들어가는 쪽**을 골라 돌려 그린다 — 세로로 긴 창에 가로 사진이
  * 오면 90° 로 세로를 꽉 채우고, 경계선을 끌어 창을 넓히면 다시 정방향으로 돌아온다.
  * 사진은 목록 아이콘(360px)을 늘리지 않고 창 크기에 맞춰 따로 읽는다({@link PhotoPreview}).
+ *
+ * v1.0.25 — 폴더(`<DIR>`)에 커서가 서면 그 폴더의 **파일 개수 · 폴더 개수 · 총 용량**을
+ * Rust(`MdirCore.dirStats`)가 뒤에서 세어 `파일 12개 · 폴더 3개` / `총 1.25 GB` 로 보여 준다.
+ * 커서가 다른 항목으로 넘어가면 돌고 있던 계산을 곧 멈추고 글자를 지운다({@link #stopDirStats()}).
+ * 같은 판에서 세로 패널의 사진 상자는 **사진 높이에 딱 맞춘다** — 예전에는 남는 세로를
+ * 상자째 다 차지해 사진 위·아래에 빈 자리가 두 덩이로 생기고 정보 글자가 바닥으로 밀렸다.
  */
 class FileInfoView extends View {
 
@@ -147,6 +153,35 @@ class FileInfoView extends View {
     private int[] fitKey;
     private int[] fitVal;
 
+    // ────────────────────────────── v1.0.25 폴더 개수·용량
+
+    /** 폴더를 세는 실 — 하나씩 차례대로(앞 계산은 곧 멈추므로 밀리지 않는다). */
+    private static ExecutorService dirPool;
+    /** 지금 폴더 계산 요청 번호 — 커서가 옮겨 가면 늘려 이전 계산을 멈춘다. */
+    private int dirGen;
+    /** `파일 12개 · 폴더 3개` — 세는 중에는 안내, 폴더가 아니면 빈 값. */
+    private String dirCountText = "";
+    /** `총 1.25 GB` — 다 세면 채운다. */
+    private String dirSizeText = "";
+    /** 경계선을 끄는 중인가 — 이때는 폭이 px 단위로 계속 바뀌므로 사진을 다시 읽지 않는다. */
+    private boolean liveResize;
+
+    /**
+     * 경계선을 끄는 동안인지 알린다 (v1.0.25).
+     *
+     * 끄는 동안에는 창 폭이 손가락을 따라 매 순간 바뀌어, `onSizeChanged` 마다 새 해상도로
+     * 사진을 다시 읽으면 읽기 실이 메모리·CPU 를 잡아먹어 끌기가 버벅인다. 그동안은 읽어 둔
+     * 그림을 새 상자에 맞춰 늘려 그리기만 하고, **손을 뗐을 때 한 번만** 고화질로 다시 읽는다.
+     */
+    void setLiveResize(boolean on) {
+        if (liveResize == on) return;
+        liveResize = on;
+        if (!on && vertical && bigPath != null && wantSide() != bigSide) {
+            requestBig(bigPath, bigVideo);      // 손을 뗏다 — 이 폭에 맞는 해상도로 한 번만
+        }
+        invalidate();
+    }
+
     FileInfoView(Context c) {
         super(c);
         thumbs = ThumbCache.shared(c);
@@ -218,6 +253,7 @@ class FileInfoView extends View {
 
     /** 커서가 가리키는 항목을 창에 채운다. r 이 null 이면 빈 상자를 그린다. */
     void setFile(Panel.Row r, String panelPath) {
+        stopDirStats();                     // v1.0.25 — 앞 항목의 폴더 계산을 멈추고 글자를 지운다
         if (r == null) {
             name = "(항목 없음)";
             path = panelPath == null ? "" : panelPath;
@@ -250,6 +286,7 @@ class FileInfoView extends View {
             kindName = "폴더 (DIR)";
             sizeText = "<DIR>";
             permText = perms(path, true);
+            startDirStats(path);            // v1.0.25 — 파일·폴더 개수와 총 용량을 뒤에서 센다
         } else {
             kind = kindOf(r.ext);
             kindName = kindLabel(kind, r.ext);
@@ -273,6 +310,89 @@ class FileInfoView extends View {
             }
         }
         invalidate();
+    }
+
+    // ────────────────────────────── v1.0.25 폴더 개수·용량
+
+    /** 폴더를 세는 실 — 앱 전체에서 하나. */
+    private static ExecutorService dirPool() {
+        if (dirPool == null) {
+            dirPool = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "mdir-dirstats");
+                    t.setPriority(Thread.MIN_PRIORITY);
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+        }
+        return dirPool;
+    }
+
+    /**
+     * 앞 항목의 폴더 계산을 멈추고 글자를 지운다 (v1.0.25) — 번호를 늘려 돌고 있던 계산이
+     * 다음 항목에서 스스로 끝나게 하고(Rust 쪽 `dirStatsCancel`), 늦게 도착할 답도 버린다.
+     */
+    private void stopDirStats() {
+        dirCountText = "";
+        dirSizeText = "";
+        int prev = dirGen;
+        dirGen++;
+        if (prev > 0) {
+            try {
+                MdirCore.dirStatsCancel(prev);
+            } catch (Throwable ignored) {       // 엔진을 부를 수 없으면 그냥 둔다
+            }
+        }
+    }
+
+    /**
+     * 폴더 하나를 뒤에서 센다 (v1.0.25) — 바로 `크기 계산 중...` 을 띄우고,
+     * **지금도 그 폴더를 보고 있을 때만** 결과를 창에 채운다.
+     */
+    private void startDirStats(final String p) {
+        if (p == null || p.isEmpty()) return;
+        final int gen = ++dirGen;
+        dirCountText = "크기 계산 중...";
+        dirSizeText = "";
+        invalidate();
+        dirPool().execute(new Runnable() {
+            public void run() {
+                String j;
+                try {
+                    j = MdirCore.dirStats(p, gen);
+                } catch (Throwable e) {         // 엔진이 없거나 실패 — 안내만 남긴다
+                    j = null;
+                }
+                final String json = j;
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (gen != dirGen || !p.equals(path)) return;   // 커서가 떠난 뒤 온 답
+                        applyDirStats(json);
+                    }
+                });
+            }
+        });
+    }
+
+    /** 계산 결과를 두 줄로 채운다 — 읽지 못했으면 짧은 안내만. */
+    private void applyDirStats(String json) {
+        DirStats s = DirStats.parse(json);
+        if (s == null) {
+            dirCountText = "개수·용량을 읽지 못했습니다";
+            dirSizeText = "";
+        } else {
+            dirCountText = s.countText();
+            dirSizeText = s.sizeText();
+        }
+        invalidate();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        stopDirStats();                     // 창이 닫히면 돌고 있는 계산도 멈춘다 (v1.0.25)
     }
 
     // ────────────────────────────── v1.0.24 큰 미리보기
@@ -423,7 +543,10 @@ class FileInfoView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         fitKey = null;                      // 창이 커졌으면 각도를 다시 고른다
         // 읽어 둔 미리보기가 이 창에 모자라면(해상도 단계가 바뀌면) 한 번 더 읽는다.
-        if (vertical && bigPath != null && wantSide() != bigSide) requestBig(bigPath, bigVideo);
+        // v1.0.25 — 경계선을 끄는 중에는 읽지 않는다(손을 뗐을 때 setLiveResize(false) 가 한 번 읽는다).
+        if (!liveResize && vertical && bigPath != null && wantSide() != bigSide) {
+            requestBig(bigPath, bigVideo);
+        }
         invalidate();
     }
 
@@ -549,6 +672,9 @@ class FileInfoView extends View {
         pText.setColor(Dos.WHITE);
         String kindLine = kindName.isEmpty() ? "" : kindName;
         if (!sizeText.isEmpty()) kindLine = kindLine + "  ·  " + sizeText;
+        // v1.0.25 — 폴더면 개수·용량을 같은 줄에 이어 붙인다 (자리가 모자라면 끝을 …)
+        if (!dirCountText.isEmpty()) kindLine = kindLine + "  ·  " + dirCountText;
+        if (!dirSizeText.isEmpty()) kindLine = kindLine + "  ·  " + dirSizeText;
         c.drawText(fit(kindLine, maxW), x, baseline + lineH * 2, pText);
 
         StringBuilder meta = new StringBuilder();
@@ -591,6 +717,9 @@ class FileInfoView extends View {
         out.add(new Ln(path, InfoText.PATH_V_SP, Dos.PALE, 4, 5f));               // 경로
         out.add(new Ln(kindName, InfoText.META_SP, Dos.WHITE, 3, 0f));            // 종류
         out.add(new Ln(sizeText, InfoText.META_SP, Dos.WHITE, 3, 5f));            // 크기
+        // v1.0.25 — 폴더면 `파일 12개 · 폴더 3개` 와 `총 1.25 GB` 를 바로 아래 줄에
+        if (!dirCountText.isEmpty()) out.add(new Ln(dirCountText, InfoText.META_SP, Dos.WHITE, 3, 0f));
+        if (!dirSizeText.isEmpty()) out.add(new Ln(dirSizeText, InfoText.META_SP, Dos.WHITE, 3, 5f));
         if (mtime > 0) out.add(new Ln("수정 " + Dos.date(mtime), InfoText.META_SP, Dos.PALE, 2, 0f));
         if (!permText.isEmpty()) out.add(new Ln("권한 " + permText, InfoText.META_SP, Dos.PALE, 2, 0f));
         return out;
@@ -608,7 +737,7 @@ class FileInfoView extends View {
     }
 
     /**
-     * 오른쪽 세로 패널 (v1.0.6, v1.0.24) — 사진·아이콘을 위에, 이름·경로·종류·크기·수정·권한을 아래로.
+     * 오른쪽 세로 패널 (v1.0.6, v1.0.24, v1.0.25) — 사진·아이콘을 위에, 이름·경로·종류·크기·수정·권한을 아래로.
      *
      * v1.0.24 바뀜
      *   · 글자 왼쪽 여백을 6dp → 9dp 로 넓혀 테두리에 붙어 잘려 보이지 않게 한다(오른쪽도 6dp).
@@ -616,6 +745,12 @@ class FileInfoView extends View {
      *     그린다 — 각도(정방향/90°)는 Rust 가 "더 넓게 들어가는 쪽"으로 고른다.
      *   · 글자가 길어 자리가 모자라면 사진에 최소 30%(96dp)를 남기고 글자는 아래에서 잘린다
      *     (예전과 같이 그 자리에서 그친다).
+     *
+     * v1.0.25 바뀜
+     *   · 사진 상자 높이를 **사진이 실제로 차지하는 높이(dh)** 에 딱 맞춘다. 예전에는 남는 세로를
+     *     상자째 다 먹고 사진을 그 안 가운데에 두어 사진 위·아래에 빈 자리가 두 덩이 생기고
+     *     정보 글자가 바닥으로 밀렸다. 이제 사진 바로 밑에서 글줄이 이어진다(남는 자리는 맨 아래).
+     *   · 폴더면 `파일 N개 · 폴더 M개` / `총 X` 줄이 크기 줄 아래에 붙는다.
      */
     private void drawVertical(Canvas c) {
         int w = getWidth();
@@ -657,14 +792,16 @@ class FileInfoView extends View {
             float dh = Math.max(1, fitv[2]);
             if (dw > maxW) dw = maxW;
             if (dh > imgH) dh = imgH;
+            // v1.0.25 — 상자는 사진 높이에 딱 맞춘다(위·아래 빈 여백 없이 글자가 바로 이어진다).
+            float boxH = Math.min(imgH, dh);
             float cx = x + maxW / 2f;
-            float cy = top + imgH / 2f;
-            iconBox.set(x, top, x + maxW, top + imgH);
+            float cy = top + boxH / 2f;
+            iconBox.set(x, top, x + maxW, top + boxH);
             photoRect.set(cx - dw / 2f, cy - dh / 2f, cx + dw / 2f, cy + dh / 2f);
             lastDeg = deg;
             // 테두리 — 사진이 놓이는 자리를 도스 상자로 보여 준다
             pLine.setColor(Dos.CYAN);
-            c.drawRect(x, top, x + maxW, top + imgH, pLine);
+            c.drawRect(x, top, x + maxW, top + boxH, pLine);
             c.save();
             c.rotate(deg, cx, cy);
             float rw = PhotoFit.sideways(deg) ? dh : dw;      // 돌리기 전 사각형
@@ -674,7 +811,7 @@ class FileInfoView extends View {
             c.restore();
             if (kind == KIND_VIDEO) playMark(c);          // 영상 — "여기서 재생" ▶ (v1.0.24b)
             else zoomMark(c);
-            top += imgH + Dos.dp(getContext(), 6);
+            top += boxH + Dos.dp(getContext(), 6);
             // 자리가 바뀌었으면(창 폭 끌기·회전) 재생기를 다시 놓게 알린다 — 그리는 중은 피해 다음 차례에.
             if (kind == KIND_VIDEO && previewMoved != null && !reportedRect.equals(photoRect)) {
                 reportedRect.set(photoRect);

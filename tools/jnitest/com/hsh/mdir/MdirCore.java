@@ -101,6 +101,20 @@ public final class MdirCore {
     public static native String interpretBrain(String query, long nowSecs);
 
     /**
+     * 폴더 개수·용량 (v1.0.25) — `path` 폴더 아래를 재귀적으로 훑어
+     * `{"ok":true,"root":"…","files":12,"dirs":3,"bytes":1234,"errors":0,
+     *   "cancelled":false,"limited":false,"ms":35}`.
+     *
+     * `gen` 은 부르는 쪽이 매기는 번호다(1 이상, 부를 때마다 새로). 이 번호의 계산이 도는 동안
+     * {@link #dirStatsCancel(long)} 이 불리거나 더 큰 번호로 다시 부르면 다음 항목에서 멈추고
+     * `"cancelled":true` 로 돌아온다.
+     */
+    public static native String dirStats(String path, long gen);
+
+    /** 돌고 있는 폴더 개수·용량 계산을 멈춘다 (v1.0.25) — 그 `gen` 이 아직 재는 중일 때만. */
+    public static native void dirStatsCancel(long gen);
+
+    /**
      * v1.0.15 — 두뇌가 고른 조건으로 저장소를 직접 훑는다 (MediaStore 에 없는 파일 폴백).
      * 기간은 초(`from` 포함·`to` 미포함), 크기는 바이트(0 이면 제한 없음), 이름은 초성·오타 허용.
      * `{"ok":true,"items":[{"p","n","s","t","x","sc"}],"count":n,"scanned":n,"truncated":false}`

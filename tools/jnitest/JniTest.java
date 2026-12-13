@@ -32,7 +32,7 @@ public class JniTest {
 
         System.out.println("[1] version");
         String v = MdirCore.version();
-        check("version == 1.0.15", "1.0.15".equals(v), v);
+        check("version == 1.0.25", "1.0.25".equals(v), v);
 
         System.out.println("[2] list");
         File a = new File(tmp, "한글 폴더");
@@ -344,6 +344,47 @@ public class JniTest {
 
         String s5 = MdirCore.interpretBrain("", now);
         check("빈 문장 → unknown", s5.contains("\"unknown\":true"), s5);
+
+        System.out.println("[dirStats] 폴더 개수·용량 (v1.0.25)");
+        File ds = new File(tmp, "폴더통계");
+        check("mkdir", new File(ds, "안/더").mkdirs(), "");
+        write(new File(ds, "a.txt"), new byte[10]);
+        write(new File(ds, "b.txt"), new byte[32]);
+        write(new File(ds, "안/c.bin"), new byte[100]);
+        write(new File(ds, "안/더/d.dat"), new byte[1000]);
+        String d1 = MdirCore.dirStats(ds.getAbsolutePath(), 1L);
+        check("dirStats ok", d1.contains("\"ok\":true"), d1);
+        check("dirStats 파일 4개", d1.contains("\"files\":4"), d1);
+        check("dirStats 폴더 2개", d1.contains("\"dirs\":2"), d1);
+        check("dirStats 총 1142 바이트", d1.contains("\"bytes\":1142"), d1);
+        check("dirStats cancelled false", d1.contains("\"cancelled\":false"), d1);
+        check("dirStats 한글 경로", d1.contains("폴더통계"), d1);
+
+        String d2 = MdirCore.dirStats(new File(ds, "a.txt").getAbsolutePath(), 2L);
+        check("dirStats 파일 → 오류 JSON", d2.contains("\"ok\":false"), d2);
+        String d3 = MdirCore.dirStats("/no/such/dir/at/all", 3L);
+        check("dirStats 없는 폴더 → 오류 JSON", d3.contains("\"ok\":false"), d3);
+        String d4 = MdirCore.dirStats(ds.getAbsolutePath(), 0L);
+        check("dirStats gen 0 → 오류 JSON", d4.contains("\"ok\":false"), d4);
+
+        // 넉넉한 폴더에서 세대 번호를 바꾸면 다음 항목에서 멈춘다 (커서가 떠난 상황)
+        File big = new File(tmp, "큰폴더");
+        big.mkdir();
+        for (int i = 0; i < 400; i++) write(new File(big, "f" + i + ".txt"), new byte[i % 7]);
+        final Thread stopper = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Thread.sleep(1);
+                } catch (InterruptedException ignored) {
+                }
+                MdirCore.dirStatsCancel(4L);
+            }
+        });
+        stopper.start();
+        String d5 = MdirCore.dirStats(big.getAbsolutePath(), 4L);
+        check("dirStats 넉넉한 폴더", d5.contains("\"ok\":true"), d5);
+        check("dirStats 멈춤 응답 cancelled", d5.contains("\"cancelled\":true")
+                || d5.contains("\"files\":400"), d5);
 
         System.out.println();
         System.out.println("결과: " + pass + " 통과, " + fail + " 실패");

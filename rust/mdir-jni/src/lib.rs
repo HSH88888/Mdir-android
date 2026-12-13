@@ -11,7 +11,10 @@ use jni::objects::{JBooleanArray, JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::JNIEnv;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use mdir_core::brain;
+use mdir_core::dirstats;
 use mdir_core::gallery;
 use mdir_core::json;
 use mdir_core::list::{list_dir, ListOptions};
@@ -51,6 +54,13 @@ fn jbools(env: &mut JNIEnv, a: &JBooleanArray) -> Vec<bool> {
     }
     buf.into_iter().map(|v| v != 0).collect()
 }
+
+/// 지금 돌고 있는 폴더 개수·용량 계산의 세대 번호 (v1.0.25).
+///
+/// Java 는 계산을 시작할 때마다 새 번호를 매겨 넘기고(`dirStats(path, gen)`), 커서가 다른
+/// 항목으로 넘어가면 `dirStatsCancel(gen)` 으로 멈춘다. 걷는 쪽은 항목마다 이 값이
+/// 자기 gen 과 같은지만 보고, 달라졌으면 다음 항목에서 끝낸다. 0 은 "재는 중 없음".
+static ACTIVE_GEN: AtomicU64 = AtomicU64::new(0);
 
 fn reply(env: &mut JNIEnv, body: String) -> jstring {
     match env.new_string(body) {
@@ -409,6 +419,46 @@ pub extern "system" fn Java_com_hsh_mdir_MdirCore_interpretBrain(
 
 /// v1.0.15 — `interpretBrain` 이 고른 조건으로 저장소를 직접 훑는다 (MediaStore 에 없는 파일).
 /// 기간은 초 단위(`from` 포함·`to` 미포함), `sizeMin`·`sizeMax` 는 바이트(0 이면 제한 없음).
+/// 폴더 개수·용량 (v1.0.25) — `path` 폴더 아래를 재귀적으로 훑어
+/// `{"ok":true,"files":12,"dirs":3,"bytes":1234,"errors":0,"cancelled":false,"limited":false,"ms":35}`.
+///
+/// `gen` 은 부르는 쪽이 매기는 번호다. 이 번호가 `ACTIVE_GEN` 에 들어가고, 걷는 도중
+/// Java 가 `dirStatsCancel(gen)` 을 부르면(또는 새 gen 으로 다시 부르면) 다음 항목에서 멈춰
+/// `cancelled: true` 로 돌아온다.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_dirStats(
+    mut env: JNIEnv,
+    _c: JClass,
+    path: JString,
+    gen: jlong,
+) -> jstring {
+    let p = jstr(&mut env, &path);
+    if gen <= 0 {
+        return fail(&mut env, "계산 번호가 잘못되었습니다");
+    }
+    let my_gen = gen as u64;
+    ACTIVE_GEN.store(my_gen, Ordering::SeqCst);
+    let stop = || ACTIVE_GEN.load(Ordering::Relaxed) != my_gen;
+    match dirstats::stats(&p, &stop) {
+        Ok(rep) => reply(&mut env, rep.to_json()),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+/// 돌고 있는 폴더 개수·용량 계산을 멈춘다 (v1.0.25) — 그 `gen` 이 아직 재는 중일 때만.
+/// 이미 끝났거나 다른 번호가 돌고 있으면 아무것도 하지 않는다(다음 계산을 죽이지 않게).
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_dirStatsCancel(
+    _env: JNIEnv,
+    _c: JClass,
+    gen: jlong,
+) {
+    if gen <= 0 {
+        return;
+    }
+    let _ = ACTIVE_GEN.compare_exchange(gen as u64, 0, Ordering::SeqCst, Ordering::SeqCst);
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_hsh_mdir_MdirCore_brainSearch(
     mut env: JNIEnv,
