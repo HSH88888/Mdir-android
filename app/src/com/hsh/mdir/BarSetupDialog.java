@@ -16,19 +16,24 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * [버튼 설정] 창 (v1.0.12) — 툴바 단추를 하나씩 켜고 끈다.
+ * [버튼 설정] 창 (v1.0.12 · 창 잘림 수정 v1.0.20) — 툴바 단추를 하나씩 켜고 끈다.
  *
  *   ┌─ [버튼 설정] ──────────────────────┐
- *   │ ☑ 내장  ☑ 외장  ☑ 다운로드           │
+ *   │ ☑ 내장  ☑ 외장  ☑ 다운로드           │  ← 제목·안내는 고정
  *   │ 미디어 — 바로 가기                   │
- *   │ ☑ 사진  ☑ 음악  ☑ 영상               │
+ *   │ ☑ 사진  ☑ 음악  ☑ 영상               │  ← 이 목록만 스크롤
  *   │ 미디어 — 파일·폴더 목록              │
  *   │ ☐ 사진파일 ☑ 사진폴더 …              │
- *   │ [저장] [모두 보이기] [취소]          │
+ *   │ [저장] [모두 보이기] [취소]          │  ← 아래 단추 줄은 고정
  *   └────────────────────────────────┘
  *
  * 목록은 {@link BarPrefs} 가 정하고(순수 자바), 켜고 끈 결과는 이름 집합으로 돌려준다.
  * [저장] 을 누를 때만 바뀐다 — [취소] 는 아무것도 바꾸지 않는다.
+ *
+ * v1.0.20 — 창은 전체 화면 겹침 판(overlayHost)에 얹는다. 예전에는 툴바·[파일 정보]·키보드를
+ * 뺀 가운데 칸(stage)에 얹고 높이를 화면의 82% 로 잡아, 제목과 아래 단추 줄이 위아래로
+ * 삐져나와 잘렸다. 이제 화면 가운데서 82% 안에 들어오고, 제목·안내와 아래 단추 줄은
+ * 고정한 채 가운데 목록만 스크롤한다.
  */
 class BarSetupDialog {
 
@@ -38,19 +43,19 @@ class BarSetupDialog {
     }
 
     private final Activity activity;
-    private final FrameLayout root;
+    private final ViewGroup root;
     private View overlay;
     /** 항목 이름 → 체크상자 (BarPrefs.GROUPS 차례). */
     private final Map<String, CheckBox> boxes = new LinkedHashMap<>();
 
-    private BarSetupDialog(Activity a, FrameLayout root) {
+    private BarSetupDialog(Activity a, ViewGroup root) {
         this.activity = a;
         this.root = root;
     }
 
     /** 창을 띄운다. `hidden` 은 지금 숨겨 둔 이름들. */
-    static BarSetupDialog show(Activity a, FrameLayout stage, Set<String> hidden, final OnSaved cb) {
-        BarSetupDialog d = new BarSetupDialog(a, stage);
+    static BarSetupDialog show(Activity a, ViewGroup host, Set<String> hidden, final OnSaved cb) {
+        BarSetupDialog d = new BarSetupDialog(a, host);
         d.build(hidden, cb);
         return d;
     }
@@ -101,10 +106,13 @@ class BarSetupDialog {
         box.addView(hint, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // 가운데 목록 — 묶음 머리말 + 두 칸씩 체크상자. 이 부분만 스크롤한다(weight 1).
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
         for (String[] group : BarPrefs.GROUPS) {
             TextView head = Dos.label(activity, "▌" + group[0], Dos.YELLOW, 11.5f);
             head.setPadding(0, Dos.dp(activity, 6), 0, Dos.dp(activity, 1));
-            box.addView(head, new LinearLayout.LayoutParams(
+            list.addView(head, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             LinearLayout line = null;
@@ -113,7 +121,7 @@ class BarSetupDialog {
                 if ((i - 1) % 2 == 0) {
                     line = new LinearLayout(activity);
                     line.setOrientation(LinearLayout.HORIZONTAL);
-                    box.addView(line, new LinearLayout.LayoutParams(
+                    list.addView(line, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 }
                 CheckBox check = new CheckBox(activity);
@@ -132,7 +140,14 @@ class BarSetupDialog {
             }
         }
 
-        // 단추 줄 — [저장] [모두 보이기] [취소]
+        ScrollView sc = new ScrollView(activity);
+        sc.setVerticalScrollBarEnabled(true);
+        sc.addView(list, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(sc, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // 아래 단추 줄 (고정) — [저장] [모두 보이기] [취소]
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, Dos.dp(activity, 8), 0, 0);
@@ -165,16 +180,11 @@ class BarSetupDialog {
 
         int screenW = activity.getResources().getDisplayMetrics().widthPixels;
         int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        int boxW = Math.min(screenW - Dos.dp(activity, 40), Dos.dp(activity, 400));
+        int boxW = Math.min(screenW - Dos.dp(activity, 24), Dos.dp(activity, 400));
+        int boxH = Math.min((int) (screenH * 0.82f), screenH - Dos.dp(activity, 24));
 
-        ScrollView sc = new ScrollView(activity);
-        sc.addView(box, new ScrollView.LayoutParams(boxW, ViewGroup.LayoutParams.WRAP_CONTENT));
-        sc.setPadding(Dos.dp(activity, 8), 0, Dos.dp(activity, 8), 0);
-
-        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, Math.min((int) (screenH * 0.82f), screenH),
-                Gravity.CENTER);
-        layer.addView(sc, boxLp);
+        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(boxW, boxH, Gravity.CENTER);
+        layer.addView(box, boxLp);
         root.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay = layer;

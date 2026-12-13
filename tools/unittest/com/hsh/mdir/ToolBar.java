@@ -45,6 +45,13 @@ package com.hsh.mdir;
  *     접었을 때는 [∨] 안 항목이 빠지므로 남은 항목끼리의 사용자 차례만 지킨다.
  *   · [버튼 설정] 처럼 숨기기 대상에서 빠져 늘 접근할 수 있다.
  *
+ * v1.0.20 툴바 — [순서 변경] 을 **3구역**으로 나눴다({@link #zone(int)}).
+ *   · 구역 1 {@link #ZONE_TOP} = 늘 보이는 1열(TOP), 구역 2 {@link #ZONE_MORE} = [∨] 접히는 부분,
+ *     구역 3 {@link #ZONE_BOTTOM} = 늘 보이는 보기 줄(BOTTOM).
+ *   · 차례는 **각 구역 안에서만** 바뀐다 — 구역 경계를 넘어 섞이지 않는다.
+ *   · 단추 하나는 한 구역에만 있다. (`사진` 바로 가기는 1열에 있고, 접히는 부분에는 없다.)
+ *   · 흐름 차례는 늘 1열 → (펼쳤을 때) 접히는 부분 → 보기 줄이다.
+ *
  * [파일 정보] 를 켜면 폭이 좁을 때는 패널 아래·키보드 위에 한 줄 상자로,
  * 폭이 충분할 때(v1.0.6)는 목록 오른쪽 세로 패널로 커서 항목의 아이콘·이름·경로·크기·날짜·권한을 보여 준다.
  *
@@ -113,6 +120,73 @@ final class ToolBar {
     private ToolBar() {
     }
 
+    // ────────────────────────────────────── 3구역 (v1.0.20)
+
+    /**
+     * 구역 1 — 늘 보이는 1열. {@link #TOP} 그대로.
+     */
+    static final int ZONE_TOP = 0;
+    /** 구역 2 — [∨] 를 펼쳤을 때 접히는 부분({@link #MORE} 를 한 줄기로 편 것). */
+    static final int ZONE_MORE = 1;
+    /** 구역 3 — 늘 보이는 보기 줄 = 2열. {@link #BOTTOM} 그대로. */
+    static final int ZONE_BOTTOM = 2;
+
+    /** 구역 수. */
+    static int zoneCount() {
+        return 3;
+    }
+
+    /** 구역 이름 — [순서 변경] 창의 머리말. */
+    static String zoneLabel(int zone) {
+        if (zone == ZONE_TOP) return "늘 보이는 1열";
+        if (zone == ZONE_MORE) return "[\u2228] 접히는 부분";
+        if (zone == ZONE_BOTTOM) return "늘 보이는 2열 (보기)";
+        return "";
+    }
+
+    /** 구역 안의 단추들 — 그 구역의 기본 차례. */
+    static String[] zone(int zone) {
+        if (zone == ZONE_TOP) return TOP.clone();
+        if (zone == ZONE_BOTTOM) return BOTTOM.clone();
+        if (zone == ZONE_MORE) {
+            int n = 0;
+            for (String[] row : MORE) n += row.length;
+            String[] out = new String[n];
+            int k = 0;
+            for (String[] row : MORE) {
+                for (String s : row) out[k++] = s;
+            }
+            return out;
+        }
+        return new String[0];
+    }
+
+    /** 이 단추가 속한 구역 — 없으면 -1. 단추 하나는 한 구역에만 있다. */
+    static int zoneOf(String item) {
+        if (item == null) return -1;
+        for (int z = 0; z < zoneCount(); z++) {
+            if (in(zone(z), item)) return z;
+        }
+        return -1;
+    }
+
+    /** 구역이 전체 차례에서 시작하는 자리 — 기본 차례(1열 → 접히는 부분 → 보기 줄) 기준. */
+    static int zoneStart(int zone) {
+        int n = 0;
+        for (int z = 0; z < zone; z++) n += zone(z).length;
+        return n;
+    }
+
+    /** 구역이 끝나는 다음 자리. */
+    static int zoneEnd(int zone) {
+        return zoneStart(zone) + zone(zone).length;
+    }
+
+    /** 툴바 단추 이름인가 ([버튼 설정]·[순서 변경] 포함). */
+    static boolean isBarItem(String item) {
+        return zoneOf(item) >= 0;
+    }
+
     /**
      * 흐름에 놓이는 항목 순서 — 늘 보이는 1줄·3줄, 펼쳤으면 그 사이에 가운데 줄.
      * (폭에 따라 실제 줄 나눔은 {@link #rowOfItems} 가 정한다.)
@@ -178,28 +252,39 @@ final class ToolBar {
     }
 
     /**
-     * 사용자가 정한 차례대로 흐름을 만든다 (v1.0.19).
+     * 사용자가 정한 차례대로 흐름을 만든다 (v1.0.19 · 3구역 v1.0.20).
      *
-     * 접었을 때는 [∨] 안 항목이 빠지므로, 남은 항목끼리의 사용자 차례만 유지한다.
-     * `customOrder` 가 null/빈 값이면 기본 차례 그대로.
+     * 흐름은 늘 **1열 → (펼쳤을 때) 접히는 부분 → 보기 줄** 차례로 놓고, 구역 안에서만
+     * 사용자 차례를 지킨다. 저장값이 구역을 넘어 뒤섞여 있어도(예전 `bar_order`) 구역 경계는
+     * 지켜진다. 접었을 때는 [∨] 안 항목이 빠진다. `customOrder` 가 null/빈 값이면 기본 차례.
      */
     static String[] flowItems(boolean open, java.util.Set<String> hidden, String[] customOrder) {
-        String[] all = flowItems(open, hidden);
-        if (customOrder == null || customOrder.length == 0) return all;
-        final String[] order = customOrder;
-        String[] out = all.clone();
-        // 안정 정렬 — 사용자 차례에 없는 항목은 뒤에 기본 차례대로 남는다.
-        java.util.Arrays.sort(out, new java.util.Comparator<String>() {
-            public int compare(String a, String b) {
-                int ia = indexIn(order, a);
-                int ib = indexIn(order, b);
-                return ia - ib;
+        if (customOrder == null || customOrder.length == 0) return flowItems(open, hidden);
+        java.util.LinkedHashSet<String> user = new java.util.LinkedHashSet<>();
+        for (String s : customOrder) {
+            if (s == null) continue;
+            String name = s.trim();
+            if (isBarItem(name)) user.add(name);
+        }
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        for (int z = 0; z < zoneCount(); z++) {
+            for (String s : user) {                 // 1) 그 구역 안의 사용자 차례
+                if (zoneOf(s) == z) out.add(s);
             }
-        });
-        return out;
+            for (String s : zone(z)) {              // 2) 저장값에 없던 단추는 구역 끝에
+                if (!user.contains(s)) out.add(s);
+            }
+        }
+        java.util.ArrayList<String> flow = new java.util.ArrayList<>();
+        for (String s : out) {
+            if (!open && inDropdown(s)) continue;   // 접으면 [∨] 안 단추는 빠진다
+            if (isHidden(hidden, s)) continue;
+            flow.add(s);
+        }
+        return flow.toArray(new String[0]);
     }
 
-    /** 이 항목이 사용자 차례에서 몇 번째인가 — 없으면 아주 큰 값(맨 뒤). */
+    /** 이 항목이 차례에서 몇 번째인가 — 없으면 아주 큰 값(맨 뒤). */
     static int indexIn(String[] order, String item) {
         if (order == null) return Integer.MAX_VALUE;
         for (int i = 0; i < order.length; i++) {

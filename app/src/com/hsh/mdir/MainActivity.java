@@ -145,7 +145,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.19";
+    static final String VERSION_NAME = "v1.0.20";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -646,7 +646,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
      * v1.0.11 — 겹침(사진 크게 보기·동영상 플레이어)을 얹는 판. buildUi() 가 다시 그려도
      * 이 판과 그 안의 뷰는 창에 붙은 채로 남는다(회전해도 재생·확대 상태 유지).
      */
-    private ViewGroup overlayHost() {
+    private FrameLayout overlayHost() {
         if (overlayHost == null) {
             overlayHost = new FrameLayout(this);
         }
@@ -3155,10 +3155,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /**
      * [버튼 설정] — 툴바 단추를 체크상자로 켜고 끄는 도스 창을 연다.
      * [저장] 을 누르면 `barhidden` 에 남기고 화면을 바로 다시 그린다(앱을 다시 켜도 유지).
+     *
+     * v1.0.20 — 창을 가운데 칸(stage)이 아니라 **전체 화면 겹침 판**(overlayHost)에 얹는다.
+     * stage 에 얹으면 높이 82% 가 툴바·[파일 정보]·키보드에 위아래로 가려 잘린다.
      */
     private void setupButtons() {
         if (barSetup != null) barSetup.dismiss();
-        barSetup = BarSetupDialog.show(this, stage, barHidden, new BarSetupDialog.OnSaved() {
+        barSetup = BarSetupDialog.show(this, overlayHost(), barHidden, new BarSetupDialog.OnSaved() {
             public void onSaved(java.util.LinkedHashSet<String> hidden) {
                 barSetup = null;
                 barHidden = hidden;
@@ -3174,10 +3177,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /**
      * [순서 변경] — 툴바 단추 차례를 [▲]·[▼] 로 한 칸씩 바꾸는 도스 창을 연다.
      * 누를 때마다 `bar_order` 에 저장하고 툴바를 바로 다시 그린다(다시 켜도 유지).
+     *
+     * v1.0.20 — 창을 stage 가 아니라 전체 화면 겹침 판(overlayHost)에 얹어 잘리거나
+     * [파일 정보]에 가리지 않게 한다. 구역(1열·접히는 부분·보기 줄) 안에서만 옮겨진다.
      */
     private void orderButtons() {
         if (barOrderDialog != null) barOrderDialog.dismiss();
-        barOrderDialog = BarOrderDialog.show(this, stage, barOrder, new BarOrderDialog.OnOrder() {
+        barOrderDialog = BarOrderDialog.show(this, overlayHost(), barOrder, new BarOrderDialog.OnOrder() {
             public void onOrder(String[] order) {
                 barOrder = order;
                 savePrefs();
@@ -4038,6 +4044,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     @Override
     public void onBackPressed() {
+        // v1.0.20 — [버튼 설정]·[순서 변경] 창이 떠 있으면 그것부터 닫는다.
+        if (barSetup != null && barSetup.isShowing()) {
+            barSetup.dismiss();
+            barSetup = null;
+            setMsg("[버튼 설정] 창을 닫았습니다 (바뀐 것은 없습니다)");
+            return;
+        }
+        if (barOrderDialog != null && barOrderDialog.isShowing()) {
+            barOrderDialog.dismiss();
+            barOrderDialog = null;
+            setMsg("[순서 변경] 창을 닫았습니다 (바꾼 순서는 저장되어 있습니다)");
+            return;
+        }
         if (videoPlayer != null) {      // v1.0.9 — 동영상 플레이어를 먼저 닫는다
             videoPlayer.back();
             return;

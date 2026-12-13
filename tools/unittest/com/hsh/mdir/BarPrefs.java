@@ -19,6 +19,10 @@ import java.util.Set;
  * v1.0.19 — [순서 변경] 창이 쓰는 **사용자 지정 툴바 순서**를 함께 다룬다(`bar_order`).
  * 단추 이름을 `>` 로 이어 저장하고, 읽울 때는 빠진 단추(나중에 새로 생긴 단추 포함)를
  * 기본 차례대로 뒤에 붙여 **유실되지 않게 병합**한다.
+ *
+ * v1.0.20 — 순서를 **3구역**으로 나눴다({@link ToolBar#zone(int)}). 저장값이 예전처럼
+ * 구역을 넘어 뒤섞여 있어도 {@link #normalizeOrder} 가 1열 → 접히는 부분 → 보기 줄 차례로
+ * 다시 모으고, {@link #move} 는 **구역 안에서만** 한 칸씩 옮긴다(경계를 넘지 않는다).
  */
 final class BarPrefs {
 
@@ -44,29 +48,34 @@ final class BarPrefs {
 
     /** 툴바 단추 이름인가 ([버튼 설정]·[순서 변경] 포함). */
     static boolean isBarItem(String item) {
-        if (item == null) return false;
-        for (String s : ToolBar.defaultOrder()) {
-            if (s.equals(item)) return true;
-        }
-        return false;
+        return ToolBar.isBarItem(item);
     }
 
     /**
-     * 순서를 바로잡는다 — 모르는 이름과 중복은 버리고, 빠진 단추는 기본 차례대로 뒤에 붙인다.
-     * 그래서 나중에 단추가 새로 생겨도 저장해 둔 순서에서 잃지 않는다.
+     * 순서를 바로잡는다 — 모르는 이름과 중복은 버리고, **구역 차례(1열 → 접히는 부분 → 보기 줄)**
+     * 으로 모은다. 구역 안에서는 저장된 사용자 차례를 지키고, 빠진 단추는 기본 차례대로
+     * 그 구역 끝에 병합한다. 그래서 나중에 단추가 새로 생겨도 잃지 않고,
+     * 예전(한 줄기) 저장값이 구역을 넘어 뒤섞여 있어도 경계가 바로 선다.
      */
     static String[] normalizeOrder(String[] in) {
-        String[] def = ToolBar.defaultOrder();
-        LinkedHashSet<String> keep = new LinkedHashSet<>();
+        LinkedHashSet<String> user = new LinkedHashSet<>();
         if (in != null) {
             for (String s : in) {
                 if (s == null) continue;
                 String name = s.trim();
-                if (isBarItem(name)) keep.add(name);
+                if (isBarItem(name)) user.add(name);
             }
         }
-        for (String s : def) keep.add(s);
-        return keep.toArray(new String[0]);
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        for (int z = 0; z < ToolBar.zoneCount(); z++) {
+            for (String s : user) {
+                if (ToolBar.zoneOf(s) == z) out.add(s);
+            }
+            for (String s : ToolBar.zone(z)) {
+                if (!user.contains(s)) out.add(s);
+            }
+        }
+        return out.toArray(new String[0]);
     }
 
     /** 사용자 순서를 저장 문자열로 — 바로잡은 뒤 `>` 로 잇는다. */
@@ -102,23 +111,36 @@ final class BarPrefs {
     }
 
     /**
-     * 한 단추를 위(-1)·아래(+1)로 한 칸 옮긴 새 순서 — 끝이면 그대로.
+     * 한 단추를 위(-1)·아래(+1)로 한 칸 옮긴 새 순서 — 끝이거나 **구역 경계**면 그대로.
      * 창의 [▲]·[▼] 와 단위 시험이 같은 함수를 쓴다.
      */
     static String[] move(String[] order, int index, int delta) {
         String[] a = normalizeOrder(order);
+        if (index < 0 || index >= a.length || delta == 0) return a;
+        int zone = ToolBar.zoneOf(a[index]);
+        if (zone < 0) return a;
         int to = index + delta;
-        if (index < 0 || index >= a.length || to < 0 || to >= a.length) return a;
+        if (to < ToolBar.zoneStart(zone) || to > ToolBar.zoneEnd(zone) - 1) return a;
         String t = a[index];
         a[index] = a[to];
         a[to] = t;
         return a;
     }
 
+    /** 그 자리의 단추를 위(-1)·아래(+1)로 옮길 수 있는가 — 구역 경계를 넘지는 않는다. */
+    static boolean canMove(String[] order, int index, int delta) {
+        String[] a = normalizeOrder(order);
+        if (index < 0 || index >= a.length) return false;
+        int zone = ToolBar.zoneOf(a[index]);
+        if (zone < 0) return false;
+        int to = index + delta;
+        return to >= ToolBar.zoneStart(zone) && to <= ToolBar.zoneEnd(zone) - 1;
+    }
+
     /** 순서 상태줄 말. */
     static String orderSummary(String[] order) {
         if (isDefaultOrder(order)) return "툴바 순서 — 기본 순서입니다";
-        return "툴바 순서 — 사용자 지정 순서로 저장했습니다";
+        return "툴바 순서 — 사용자 지정 순서로 저장했습니다 (1열·보기 줄·접히는 부분 각각)";
     }
 
     /** 숨길 수 있는 항목 이름 모두 — {@link ToolBar} 의 [버튼 설정] 을 뺀 전부. */

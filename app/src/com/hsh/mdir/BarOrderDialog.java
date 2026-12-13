@@ -13,21 +13,31 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * [순서 변경] 창 (v1.0.19) — 툴바 단추의 차례를 [▲]·[▼] 로 한 칸씩 바꾼다.
+ * [순서 변경] 창 (v1.0.19 · 3구역 v1.0.20) — 툴바 단추의 차례를 [▲]·[▼] 로 한 칸씩 바꾼다.
  *
- *   ┌─ [순서 변경] ────────────────────┐
- *   │ 내장                    [▲][▼] │
- *   │ 외장                    [▲][▼] │
- *   │ …                                │
- *   │ 사진파일 ∨              [▲][▼] │  ← ∨ = [∨] 를 펼쳤을 때만 보이는 단추
- *   │ …                                │
- *   │ [기본 순서로]        [닫기]     │
- *   └──────────────────────────────┘
+ *   ┌─ [순서 변경] ─────────────────────────────┐
+ *   │ ▌늘 보이는 1열                             │
+ *   │ 1. 내장                          [▲][▼]  │
+ *   │ 2. 외장                          [▲][▼]  │
+ *   │ …                                          │
+ *   │ ▌[∨] 접히는 부분                          │
+ *   │ 1. 사진파일                        [▲][▼]  │
+ *   │ …                                          │
+ *   │ ▌늘 보이는 2열 (보기)                     │
+ *   │ 1. 자세히                        [▲][▼]  │
+ *   │ …                                          │
+ *   │ [기본 순서로]                     [닫기]   │
+ *   └──────────────────────────────────────┘
  *
- * 누를 때마다 {@link BarPrefs#move} 로 순서를 바꾸고 곧바로 알린다(`OnOrder`) —
- * MainActivity 가 `bar_order` 에 저장하고 툴바만 다시 그린다. 그래서 창을 닫지 않고도
- * 위쪽 툴바에서 바뀐 차례를 바로 볼 수 있다.
- * 순서를 바로잡는 규칙(모르는 이름·중복 버리기, 빠진 단추 병합)은 {@link BarPrefs} 가 갖는다.
+ * v1.0.20 — 단추를 **3구역**(늘 보이는 1열 · [∨] 접히는 부분 · 늘 보이는 보기 줄)으로 나눠
+ * 머리말 아래에 구역마다 `1.` `2.` … 순번을 매기고, **[▲]·[▼] 는 그 구역 안에서만** 움직인다
+ * (구역 경계를 넘어 섞이지 않는다). 규칙은 {@link BarPrefs#move}·{@link BarPrefs#canMove} 가 갖는다.
+ *
+ * 누를 때마다 곧바로 알린다(`OnOrder`) — MainActivity 가 `bar_order` 에 저장하고 툴바만
+ * 다시 그린다. 그래서 창을 닫지 않고도 위쪽 툴바에서 바뀐 차례를 바로 볼 수 있다.
+ *
+ * 창은 전체 화면 겹침 판(overlayHost)에 얹혀 화면 가운데 선다 — 툴바·[파일 정보]·키보드에
+ * 가리거나 잘리지 않는다(v1.0.20).
  */
 class BarOrderDialog {
 
@@ -37,28 +47,31 @@ class BarOrderDialog {
     }
 
     private final Activity activity;
-    private final FrameLayout root;
+    private final ViewGroup root;
     private final OnOrder cb;
     private final List<Row> rows = new ArrayList<>();
     private String[] order;
     private View overlay;
     private TextView reset;
 
+    /** 한 줄 — 구역(zone) 안 자리(pos)의 단추. 자리로 줄을 다시 그린다. */
     private static class Row {
+        int zone;
+        int pos;
         TextView name;
         TextView up;
         TextView down;
     }
 
-    private BarOrderDialog(Activity a, FrameLayout root, OnOrder cb) {
+    private BarOrderDialog(Activity a, ViewGroup root, OnOrder cb) {
         this.activity = a;
         this.root = root;
         this.cb = cb;
     }
 
     /** 창을 띄운다. `order` 는 지금 툴바 차례. */
-    static BarOrderDialog show(Activity a, FrameLayout stage, String[] order, OnOrder cb) {
-        BarOrderDialog d = new BarOrderDialog(a, stage, cb);
+    static BarOrderDialog show(Activity a, ViewGroup host, String[] order, OnOrder cb) {
+        BarOrderDialog d = new BarOrderDialog(a, host, cb);
         d.build(order);
         return d;
     }
@@ -97,19 +110,31 @@ class BarOrderDialog {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView hint = Dos.label(activity,
-                "[▲]·[▼] 로 한 칸씩 옮깁니다. 바꾸면 바로 저장됩니다. ∨ 는 [∨] 를 펼쳤을 때만 보이는 단추입니다.",
+                "[▲]·[▼] 로 한 칸씩 옮깁니다. 1열·접히는 부분·보기 줄은 따로이라 구역 안에서만 움직입니다."
+                        + " 바꾸면 바로 저장됩니다.",
                 Dos.PALE, 10.5f);
         hint.setPadding(0, Dos.dp(activity, 5), 0, Dos.dp(activity, 4));
         box.addView(hint, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // 구역마다 머리말 + 순번 줄 — 1열, [∨] 접히는 부분, 보기 줄 차례
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < order.length; i++) {
-            list.addView(buildRow(i), new LinearLayout.LayoutParams(
+        for (int z = 0; z < ToolBar.zoneCount(); z++) {
+            TextView head = Dos.label(activity, "\u258C" + ToolBar.zoneLabel(z), Dos.YELLOW, 11.5f);
+            head.setPadding(0, Dos.dp(activity, 7), 0, Dos.dp(activity, 2));
+            list.addView(head, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            int n = 0;
+            for (int i = 0; i < order.length; i++) {
+                if (ToolBar.zoneOf(order[i]) != z) continue;
+                list.addView(buildRow(z, n), new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                n++;
+            }
         }
 
+        // 제목·안내는 그대로 두고, 목록만 스크롤한다 — 아래 단추 줄은 늘 보인다.
         ScrollView sc = new ScrollView(activity);
         sc.setVerticalScrollBarEnabled(true);
         sc.addView(list, new ScrollView.LayoutParams(
@@ -144,10 +169,10 @@ class BarOrderDialog {
 
         int screenW = activity.getResources().getDisplayMetrics().widthPixels;
         int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        int boxW = Math.min(screenW - Dos.dp(activity, 40), Dos.dp(activity, 400));
+        int boxW = Math.min(screenW - Dos.dp(activity, 24), Dos.dp(activity, 400));
+        int boxH = Math.min((int) (screenH * 0.82f), screenH - Dos.dp(activity, 24));
 
-        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(boxW,
-                Math.min((int) (screenH * 0.82f), screenH), Gravity.CENTER);
+        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(boxW, boxH, Gravity.CENTER);
         layer.addView(box, boxLp);
         root.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -156,28 +181,30 @@ class BarOrderDialog {
         refresh();
     }
 
-    /** 한 줄 — 이름 + [▲][▼]. 단추는 그 줄의 자리 번호를 그대로 쓴다. */
-    private View buildRow(final int index) {
+    /** 한 줄 — 순번 + 이름 + [▲][▼]. 단추는 그 구역·자리를 그대로 쓴다. */
+    private View buildRow(final int zone, final int pos) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         Row r = new Row();
+        r.zone = zone;
+        r.pos = pos;
         r.name = Dos.label(activity, "", Dos.WHITE, 12f);
         r.name.setSingleLine(true);
-        r.name.setPadding(Dos.dp(activity, 2), Dos.dp(activity, 3), Dos.dp(activity, 2),
+        r.name.setPadding(Dos.dp(activity, 4), Dos.dp(activity, 3), Dos.dp(activity, 2),
                 Dos.dp(activity, 3));
         row.addView(r.name, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         r.up = Dos.keySmall(activity, "\u25B2", new Runnable() {
             public void run() {
-                move(index, -1);
+                move(zone, pos, -1);
             }
         });
         r.down = Dos.keySmall(activity, "\u25BC", new Runnable() {
             public void run() {
-                move(index, +1);
+                move(zone, pos, +1);
             }
         });
         for (TextView b : new TextView[]{r.up, r.down}) {
@@ -190,8 +217,9 @@ class BarOrderDialog {
         return row;
     }
 
-    /** 그 자리의 단추를 위(-1)·아래(+1)로 한 칸 옮긴다. */
-    private void move(int index, int delta) {
+    /** 구역 안 그 자리의 단추를 위(-1)·아래(+1)로 한 칸 옮긴다 — 구역 밖으로는 나가지 않는다. */
+    private void move(int zone, int pos, int delta) {
+        int index = ToolBar.zoneStart(zone) + pos;
         String[] next = BarPrefs.move(order, index, delta);
         if (sameArray(next, order)) return;
         order = next;
@@ -207,15 +235,15 @@ class BarOrderDialog {
         return true;
     }
 
-    /** 지금 차례를 줄에 다시 그린다 — 끝 줄의 [▲]/[▼] 는 흐리게. */
+    /** 지금 차례를 줄에 다시 그린다 — 구역 머리말마다 순번을 새로 매기고, 구역 끝의 [▲]/[▼] 는 흐리게. */
     private void refresh() {
-        for (int i = 0; i < rows.size() && i < order.length; i++) {
-            Row r = rows.get(i);
-            String name = order[i];
-            r.name.setText(name + (ToolBar.inDropdown(name) ? "  \u2228" : ""));
-            r.name.setTextColor(i % 2 == 0 ? Dos.WHITE : Dos.PALE);
-            dim(r.up, i > 0);
-            dim(r.down, i < order.length - 1);
+        for (Row r : rows) {
+            int index = ToolBar.zoneStart(r.zone) + r.pos;
+            String name = index < order.length ? order[index] : "";
+            r.name.setText((r.pos + 1) + ". " + name + (ToolBar.inDropdown(name) ? "  \u2228" : ""));
+            r.name.setTextColor(r.pos % 2 == 0 ? Dos.WHITE : Dos.PALE);
+            dim(r.up, BarPrefs.canMove(order, index, -1));
+            dim(r.down, BarPrefs.canMove(order, index, +1));
         }
         if (reset != null) {
             boolean def = BarPrefs.isDefaultOrder(order);

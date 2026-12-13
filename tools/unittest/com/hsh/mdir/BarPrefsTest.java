@@ -173,6 +173,35 @@ public class BarPrefsTest {
         check("순서 상태줄 — 지정", BarPrefs.orderSummary(swapped).contains("사용자 지정"),
                 BarPrefs.orderSummary(swapped));
 
+        System.out.println("[3구역 정규화 — v1.0.20]");
+        check("구역 합 8 + 16 + 7 = 31", ToolBar.zone(ToolBar.ZONE_TOP).length
+                + ToolBar.zone(ToolBar.ZONE_MORE).length + ToolBar.zone(ToolBar.ZONE_BOTTOM).length == 31, "");
+        // 예전(한 줄기) 저장값이 구역을 넘어 뒤섬여 있어도 1열 → 접히는 부분 → 보기 줄로 바로 선다
+        String[] mixed = {"아+", "노트북", "내장"};
+        String[] fixed = BarPrefs.normalizeOrder(mixed);
+        check("뒤섬인 저장값 — 1열이 먼저 (내장)", fixed[0].equals("내장"), fixed[0]);
+        check("뒤섬인 저장값 — 1열 나머지는 기본 차례", fixed[1].equals("외장") && fixed[7].equals("파일 정보"),
+                fixed[1] + "…" + fixed[7]);
+        check("뒤섬인 저장값 — 노트북은 접히는 부분 첫 칸", fixed[ToolBar.zoneStart(ToolBar.ZONE_MORE)].equals("노트북"),
+                fixed[ToolBar.zoneStart(ToolBar.ZONE_MORE)]);
+        check("뒤섬인 저장값 — 아+ 는 보기 줄 첫 칸", fixed[ToolBar.zoneStart(ToolBar.ZONE_BOTTOM)].equals("아+"),
+                fixed[ToolBar.zoneStart(ToolBar.ZONE_BOTTOM)]);
+        check("뒤섬인 저장값도 31칸", fixed.length == 31, "" + fixed.length);
+        check("구역 안 차례는 지킨다 (사진·문서 순서)",
+                BarPrefs.normalizeOrder(new String[]{"문서", "사진"})[0].equals("문서"),
+                BarPrefs.normalizeOrder(new String[]{"문서", "사진"})[0]);
+
+        // 움직임은 구역 안에서만
+        check("move — 1열 끝은 더 못 내려간다", sameSeq(BarPrefs.move(def, 7, +1), def), "");
+        check("move — 접히는 부분 첫 칸은 더 못 올라간다", sameSeq(BarPrefs.move(def, 8, -1), def), "");
+        check("move — 보기 줄 첫 칸은 더 못 올라간다", sameSeq(BarPrefs.move(def, 24, -1), def), "");
+        check("move — 보기 줄 끝은 더 못 내려간다", sameSeq(BarPrefs.move(def, 30, +1), def), "");
+        check("move — 접히는 부분 안에서는 바뀐다", BarPrefs.move(def, 9, -1)[8].equals("사진폴더"),
+                BarPrefs.move(def, 9, -1)[8]);
+        check("canMove — 경계", !BarPrefs.canMove(def, 7, +1) && BarPrefs.canMove(def, 7, -1)
+                && !BarPrefs.canMove(def, 8, -1) && BarPrefs.canMove(def, 8, +1) && !BarPrefs.canMove(def, 99, 1), "");
+        check("0 이동은 그대로", sameSeq(BarPrefs.move(def, 3, 0), def), "");
+
         System.out.println();
         System.out.println("BarPrefs: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);
