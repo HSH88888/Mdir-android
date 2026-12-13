@@ -145,7 +145,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.22";
+    static final String VERSION_NAME = "v1.0.23";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -1126,10 +1126,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     // ────────────────────────────────────── 아이콘(격자) 보기 · 연결 (v1.0.9)
 
-    /** [아이콘] 단추 글자 — 목록이면 `아이콘`, 아이콘 보기면 `아이콘 4열` (자동이면 `아이콘 자동`). */
+    /**
+     * [아이콘] 단추 글자 — 늘 `아이콘` (v1.0.23).
+     * 켜짐은 {@link Dos#barToggle} 의 하이라이트(앰버/반전)로 보이고,
+     * 열 수(3열·자동)는 상태줄({@code setMsg})에 나오므로 단추 글자에 붙이지 않는다
+     * — 글자가 길어져 툴바가 줄 바꿈되거나 폭을 넘지 않게.
+     */
     private String iconButtonText() {
-        if (!iconView) return "아이콘";
-        return "아이콘 " + (iconAuto ? "자동" : iconCols + "열");
+        return "아이콘";
     }
 
     /** [아이콘] 단추 글자를 지금 상태로 맞춘다 (화면을 다시 그리지 않고). */
