@@ -306,6 +306,7 @@ class FileInfoView extends View {
         final int req = ++previewReq;
         previewPool().execute(new Runnable() {
             public void run() {
+                if (req != previewReq) return;      // 목록을 빨리 넘겨 이미 지난 요청 — 읽지 않는다
                 final PhotoPreview.Shot s = PhotoPreview.decode(p, side);
                 ui.post(new Runnable() {
                     public void run() {
