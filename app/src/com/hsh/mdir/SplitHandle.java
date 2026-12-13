@@ -81,10 +81,17 @@ class SplitHandle extends View {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 if (SplitGeom.doubleTap(lastUpMs, ev.getEventTime())) {
-                    // 두 번 탭 — 기본 폭으로 (다음 뗌을 새 탭으로 본다)
+                    // 두 번 탭 — 기본 폭으로 (다음 뗌을 새 탭으로 본다).
+                    //  부르는 쪽이 화면을 다시 그리므로(이 뷰가 사라진다) 터치 처리 중에
+                    //  바로 부르지 않고 다음 차례로 미룬다.
                     lastUpMs = 0L;
                     dragging = false;
-                    if (listener != null) listener.onSplitReset();
+                    final Listener l = listener;
+                    if (l != null) post(new Runnable() {
+                        public void run() {
+                            l.onSplitReset();
+                        }
+                    });
                     invalidate();
                     return true;
                 }
