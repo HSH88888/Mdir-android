@@ -2548,6 +2548,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             p.mediaKind = MediaScan.NONE;
             p.mediaFolders = false;
             p.recentMode = true;
+            p.clearVoice();
             JSONArray arr = o.optJSONArray("items");
             int n = arr == null ? 0 : arr.length();
             for (int k = 0; k < n; k++) {
@@ -2749,6 +2750,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.recentMode = false;
         p.mediaKind = kind;
         p.mediaFolders = folders;
+        p.clearVoice();
         p.rows.addAll(rows);
         p.cursor = 0;
         p.top = 0;
@@ -3646,6 +3648,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             p.closeScan();
             p.searchPattern = pat;
             p.searchRoot = rootPath;
+            p.clearVoice();
             JSONArray arr = o.optJSONArray("items");
             if (arr != null) {
                 for (int k = 0; k < arr.length(); k++) {
