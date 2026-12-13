@@ -45,10 +45,10 @@ final class MediaScan {
     /** 음악 파일에 박힌 앨범 아트. */
     static final int T_AUDIO = 4;
 
-    /** [사진파일] 등이 한 번에 모으는 파일 수. */
-    static final int MAX_FILES = 500;
-    /** [사진폴더] 등이 한 번에 모으는 폴더 수. */
-    static final int MAX_FOLDERS = 300;
+    /** `[사진파일]` 등이 한 번에 모으는 파일 수 — MediaStore 조회 상한과 같다. */
+    static final int MAX_FILES = MediaStoreQuery.MAX_FILES;
+    /** `[사진폴더]` 등이 한 번에 모으는 폴더 수. */
+    static final int MAX_FOLDERS = MediaStoreQuery.MAX_FOLDERS;
 
     private MediaScan() {
     }
@@ -154,10 +154,14 @@ final class MediaScan {
         }
     }
 
-    /** 저장소를 훑을 때 건너뛰는 폴더인가 — Rust `media::skip_dir` 과 같은 규칙. */
+    /**
+     * 저장소를 훑을 때(MediaStore 폴백) 건너뛰는 폴더인가 — Rust `media::skip_dir` 과 같은 규칙.
+     * `Android` 아래 `data`·`obb`·`media` 는 앱 캐시가 수만 개씩 쌓이는 곳이라 통째로 건너뛴다.
+     */
     static boolean skipDir(String parentName, String name, boolean showHidden) {
         if (!showHidden && name.startsWith(".")) return true;
-        if ("Android".equals(parentName) && ("data".equals(name) || "obb".equals(name))) return true;
+        if ("Android".equals(parentName)
+                && ("data".equals(name) || "obb".equals(name) || "media".equals(name))) return true;
         return "LOST.DIR".equals(name) || ".thumbnails".equals(name);
     }
 

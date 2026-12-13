@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.database.Cursor;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -13,6 +14,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -33,7 +35,13 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.11 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.13 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.13 — 사진·음악·영상 여섯 단추(`doMedia`)가 저장소를 훑는 대신 안드로이드 `MediaStore`
+ *   (`Images`·`Audio`·`Video`)에 묻는다 — `_data`·`_display_name`·`_size`·`date_modified` 를
+ *   `date_modified DESC` 순으로 받아 실존하는 파일만 최신순으로 담고, [사진폴더] 는 부모 폴더별로
+ *   모아 가장 최신 파일이 든 폴더부터 보여 준다. 목록 다듬기는 순수 자바 `MediaStoreQuery`,
+ *   못 읽으면(SecurityException·커서 null·0건) v1.0.12 의 Rust `mediaFiles`·`mediaFolders` 로 폴백한다.
  *
  * v1.0.11 — 겹침 판(`overlayHost`): 사진 크게 보기·동영상 플레이어를 떼지 않는 판에 얹는다.
  *   회전·반접힘으로 `buildUi()` 가 화면을 다시 그려도 두 겹침은 창에 붙은 채 남아,
@@ -2487,14 +2495,23 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
-    // ────────────────────────────────────────────── 미디어 파일·폴더 목록 (v1.0.12)
+    // ────────────────────────────────────────────── 미디어 파일·폴더 목록 (v1.0.12 → v1.0.13 MediaStore)
+
+    /** MediaStore 조회 결과 — 패널에 담을 행과, 20,000개에서 끊겼는지. */
+    private static final class MediaRows {
+        final ArrayList<Panel.Row> rows = new ArrayList<Panel.Row>();
+        boolean truncated;
+    }
 
     /**
      * [사진파일]·[사진폴더]·[음악파일]·[음악폴더]·[영상파일]·[영상폴더].
      *
-     * 저장소 전체(`/storage/emulated/0`)를 순수 Rust(`mdir-core::media`)가 뒤쪽 실에서 훑는다 —
-     * 큰 저장소에서도 화면이 멈추지 않게 "찾는 중..." 창을 띄우고, 끝나면 그 패널에 담는다.
-     * 사진·음악·영상 바로 가기([사진]·[음악]·[영상])는 그 폴더로 이동만 한다.
+     * v1.0.13 — 저장소를 통째로 훑는 대신 안드로이드 `MediaStore` 에 물어본다(뒤쪽 실).
+     * 사진은 `Images`, 음악은 `Audio`, 영상은 `Video` 컬렉션에서 `_data`(경로)·`_display_name`(이름)·
+     * `_size`·`date_modified` 를 `date_modified DESC` 로 받아, 실존하는 파일만 최신순으로 담는다.
+     * [사진폴더] 는 그 결과를 부모 폴더별로 모아(파일 수·가장 최신 시각) 최신 파일이 든 폴더부터 보여 준다.
+     * MediaStore 를 못 읽으면(SecurityException·커서 없음·0건) 예전처럼 순수 Rust
+     * `MdirCore.mediaFiles`·`mediaFolders` 로 폴백한다.
      */
     private void doMedia(final int kind, final boolean folders) {
         if (!MediaScan.isKind(kind)) return;
@@ -2506,27 +2523,164 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         final String label = MediaScan.label(kind);
         final DosDialog busy = DosDialog.show(this, stage, MediaScan.title(kind, folders),
                 new String[]{
-                        "저장소에서 " + label + (folders ? " 파일이 든 폴더" : " 파일") + "을 찾는 중...",
+                        "MediaStore 에서 " + label + (folders ? " 파일이 든 폴더" : " 파일") + "을 찾는 중...",
                         ROOT_PATH,
-                        "Android/data · Android/obb · 숨김 폴더는 건너뜁니다.",
+                        "안드로이드 미디어 목록에서 최신순으로 읽습니다.",
                 }, null, null, null);
         new Thread(new Runnable() {
             public void run() {
-                final int max = folders ? MediaScan.MAX_FOLDERS : MediaScan.MAX_FILES;
-                final String json = folders
-                        ? MdirCore.mediaFolders(ROOT_PATH, kind, max, false)
-                        : MdirCore.mediaFiles(ROOT_PATH, kind, max, false);
+                MediaRows ms;
+                try {
+                    ms = mediaStoreRows(kind, folders);
+                } catch (RuntimeException e) {
+                    ms = null;                                  // 뜻밖의 오류 → Rust 폴백
+                }
+                final MediaRows got = ms;
+                final String json = got != null ? null
+                        : (folders
+                            ? MdirCore.mediaFolders(ROOT_PATH, kind, MediaScan.MAX_FOLDERS, false)
+                            : MdirCore.mediaFiles(ROOT_PATH, kind, MediaScan.MAX_FILES, false));
                 runOnUiThread(new Runnable() {
                     public void run() {
                         busy.dismiss();
-                        applyMedia(idx, kind, folders, json);
+                        if (got != null) {
+                            applyMediaRows(idx, kind, folders, got.rows, got.truncated);
+                        } else {
+                            applyMedia(idx, kind, folders, json);
+                        }
                     }
                 });
             }
         }).start();
     }
 
-    /** Rust 가 돌려준 JSON 을 패널에 담는다 — 다른 종류를 누르면 그 종류 목록으로 바뀐다. */
+    /**
+     * MediaStore 에서 고른 종류의 파일을 읽어 패널 행으로 만든다 — 못 읽으면 null(폴백 신호).
+     *
+     * · URI: 사진 `Images` · 음악 `Audio` · 영상 `Video` 의 `EXTERNAL_CONTENT_URI`
+     * · 컬럼: `_data`·`_display_name`·`_size`·`date_modified`, 정렬 `date_modified DESC`
+     * · 실존하는 파일(`File.isFile()`)만 남기되, 경로 접근이 막혀 하나도 안 남으면 받은 그대로 쓴다
+     * · [사진폴더] 는 {@link MediaStoreQuery#folderRows} 가 부모 폴더별로 모은다
+     */
+    private MediaRows mediaStoreRows(int kind, boolean folders) {
+        Uri uri;
+        if (kind == MediaScan.PHOTO) {
+            uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        } else if (kind == MediaScan.AUDIO) {
+            uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        } else if (kind == MediaScan.VIDEO) {
+            uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+        } else {
+            return null;
+        }
+        final String[] proj = {
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+        };
+        final String sort = MediaStore.MediaColumns.DATE_MODIFIED + " DESC";
+        ArrayList<MediaStoreQuery.Entry> entries = new ArrayList<MediaStoreQuery.Entry>();
+        boolean more = false;                                // 20,000개를 넘겨 끊었는가
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, proj, null, null, sort);
+            if (c == null) return null;
+            int pathCol = c.getColumnIndex(MediaStore.MediaColumns.DATA);
+            int nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            int sizeCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE);
+            int timeCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+            if (pathCol < 0) return null;
+            // 정렬이 최신순이라 20,000개에서 끊어도 최근 것부터 남는다.
+            while (c.moveToNext()) {
+                if (entries.size() >= MediaStoreQuery.MAX_FILES) {
+                    more = true;
+                    break;
+                }
+                if (c.isNull(pathCol)) continue;
+                String path = c.getString(pathCol);
+                if (path == null || path.isEmpty()) continue;
+                String name = nameCol < 0 || c.isNull(nameCol) ? null : c.getString(nameCol);
+                long size = sizeCol < 0 || c.isNull(sizeCol) ? 0 : c.getLong(sizeCol);
+                long mtime = timeCol < 0 || c.isNull(timeCol) ? 0 : c.getLong(timeCol);
+                entries.add(new MediaStoreQuery.Entry(path, name, size, mtime));
+            }
+        } catch (SecurityException e) {
+            return null;                                    // 미디어 접근 권한 없음 → Rust 폴백
+        } finally {
+            if (c != null) {
+                try {
+                    c.close();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        if (entries.isEmpty()) return null;                 // 읽을 게 없다 → Rust 폴백 (권한이 막힌 경우도 있다)
+
+        // 실존하는 파일 위주 — 경로 접근이 막혀 하나도 안 남으면 받은 목록을 그대로 쓴다.
+        ArrayList<MediaStoreQuery.Entry> alive = new ArrayList<MediaStoreQuery.Entry>(entries.size());
+        for (int i = 0; i < entries.size(); i++) {
+            MediaStoreQuery.Entry e = entries.get(i);
+            try {
+                if (new File(e.path).isFile()) alive.add(e);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (!alive.isEmpty()) entries = alive;
+
+        MediaRows out = new MediaRows();
+        out.truncated = more;
+        if (folders) {
+            for (MediaStoreQuery.Folder f : MediaStoreQuery.folderRows(entries, ROOT_PATH)) {
+                Panel.Row r = new Panel.Row();
+                r.fullPath = f.path;
+                r.name = f.name;
+                r.isDir = true;
+                r.size = 0;
+                r.mtime = f.mtime;
+                r.ext = "";
+                r.fromRoot = ROOT_PATH;
+                out.rows.add(r);
+            }
+        } else {
+            for (MediaStoreQuery.Entry e : MediaStoreQuery.fileRows(entries)) {
+                Panel.Row r = new Panel.Row();
+                r.fullPath = e.path;
+                r.name = e.name;
+                r.isDir = false;
+                r.size = e.size;
+                r.mtime = e.mtime;
+                r.ext = e.ext();
+                r.fromRoot = ROOT_PATH;
+                out.rows.add(r);
+            }
+        }
+        return out;
+    }
+
+    /** MediaStore(또는 Rust 폴백) 결과를 패널에 담는다 — 다른 종류를 누르면 그 종류 목록으로 바뀐다. */
+    private void applyMediaRows(int idx, int kind, boolean folders, List<Panel.Row> rows, boolean truncated) {
+        Panel p = panels[idx];
+        p.rows.clear();
+        p.marks.clear();
+        p.searchMode = false;
+        p.searchPattern = "";
+        p.recentMode = false;
+        p.mediaKind = kind;
+        p.mediaFolders = folders;
+        p.rows.addAll(rows);
+        p.cursor = 0;
+        p.top = 0;
+        if (views[idx] != null) {
+            views[idx].setPanel(p, idx == active);
+            views[idx].ensureCursorVisible();
+        }
+        setMsg(MediaScan.doneMessage(kind, folders, p.rows.size(), truncated)
+                + " · 탭=열기, [..]·Esc=닫기");
+        updateInfo();
+    }
+
+    /** Rust 폴백이 돌려준 JSON 을 같은 모양(행 목록)으로 바꿔 담는다. */
     private void applyMedia(int idx, int kind, boolean folders, String json) {
         try {
             JSONObject o = new JSONObject(json);
@@ -2534,14 +2688,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 setMsg(MediaScan.label(kind) + " 목록을 읽지 못했습니다: " + o.optString("err"));
                 return;
             }
-            Panel p = panels[idx];
-            p.rows.clear();
-            p.marks.clear();
-            p.searchMode = false;
-            p.searchPattern = "";
-            p.recentMode = false;
-            p.mediaKind = kind;
-            p.mediaFolders = folders;
+            ArrayList<Panel.Row> rows = new ArrayList<Panel.Row>();
             JSONArray arr = o.optJSONArray("items");
             int n = arr == null ? 0 : arr.length();
             for (int k = 0; k < n; k++) {
@@ -2554,17 +2701,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 r.mtime = e.optLong("t", 0);
                 r.ext = e.optString("x", "");
                 r.fromRoot = ROOT_PATH;
-                p.rows.add(r);
+                rows.add(r);
             }
-            p.cursor = 0;
-            p.top = 0;
-            if (views[idx] != null) {
-                views[idx].setPanel(p, idx == active);
-                views[idx].ensureCursorVisible();
-            }
-            setMsg(MediaScan.doneMessage(kind, folders, n, o.optBoolean("truncated", false))
-                    + " · 탭=열기, [..]·Esc=닫기");
-            updateInfo();
+            applyMediaRows(idx, kind, folders, rows, o.optBoolean("truncated", false));
         } catch (Exception e) {
             setMsg(MediaScan.label(kind) + " 목록을 읽지 못했습니다: " + e.getMessage());
         }

@@ -1,12 +1,43 @@
-# MDIR v1.0.12 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
+# MDIR v1.0.13 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
 
 코발트 블루 바탕에 시안 경로·노란 선택, 모노스페이스 1dp 직선 박스 — 도스 시절
 MDIR III 의 2패널 화면과 조작 감각을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-- 패키지: `com.hsh.mdir` · versionCode **13** · versionName **`1.0.12`**
+- 패키지: `com.hsh.mdir` · versionCode **14** · versionName **`1.0.13`**
 - minSdk 30 (Android 11) / targetSdk 34
 - ABI: **arm64-v8a 단독** · `extractNativeLibs="true"`
-- APK: **약 373 KB** (Rust 엔진 + dex, `dist/mdir-1.0.12.apk`)
+- APK: **약 373 KB** (Rust 엔진 + dex, `dist/mdir-1.0.13.apk`)
+
+## v1.0.13 에서 바뀐 것 — 사진·음악·영상 목록을 안드로이드 `MediaStore` 에서 읽는다
+
+### 1. 여섯 단추가 `MediaStore` 를 묻는다 (`MainActivity.doMedia`)
+
+- v1.0.12 는 저장소를 처음부터 끝까지 훑었습니다(순수 Rust `mdir-core::media`).
+  v1.0.13 부터는 **안드로이드가 이미 만들어 둔 미디어 색인(`MediaStore`)** 에 물어봅니다 —
+  사진은 `Images`, 음악은 `Audio`, 영상은 `Video` 의 `EXTERNAL_CONTENT_URI`. 큰 저장소에서도
+  훑는 시간이 거의 들지 않고, 다른 기기·앱이 방금 찍은 사진도 바로 나옵니다.
+- 조회 칸: `_data`(실제 경로) · `_display_name`(이름) · `_size` · `date_modified`(수정 시각, 초),
+  정렬은 `date_modified DESC` — **최신순**.
+- `[사진파일]`·`[음악파일]`·`[영상파일]`: `MediaStore` 가 준 파일을 실존하는 것(`File.isFile()`) 위주로
+  최신순으로 담습니다(같은 경로는 하나만). 상한은 20,000개 — v1.0.12 의 500개에서 넉넉히 늘렸습니다.
+- `[사진폴더]`·`[음악폴더]`·`[영상폴더]`: 받은 목록을 부모 폴더별로 모아(폴더 안 파일 수 + 그 폴더에서
+  가장 최신 파일의 시각) **가장 최근에 찍은 사진·받은 영상이 든 폴더가 맨 위**로 오게 담습니다.
+  폴더를 탭하면 그 디렉토리로 바로 이동하는 동작은 v1.0.12 그대로입니다.
+- 목록을 다듬는 규칙(최신순 정렬·같은 경로 하나로·폴더 집계·상한)은 안드로이드에 기대지 않는
+  순수 자바 **`MediaStoreQuery`** 로 떼어 `tools/unittest` 가 검사합니다(36건).
+
+### 2. 못 읽으면 예전 스캐너로 폴백
+
+- `SecurityException`, 커서가 null, 0건이면 v1.0.12 의 순수 Rust `MdirCore.mediaFiles`·
+  `mediaFolders` 로 그대로 돌아갑니다(같은 패널 모양으로 담기므로 화면은 똑같이 보입니다).
+- 폴백 스캐너도 손봤습니다: `Android/media` 를 건너뛰고(`skip_dir`), 훑는 항목 상한을
+  60,000 → **200,000** 으로 올려 `DCIM`·`Pictures` 가 뒤로 밀려 누락되지 않게 했습니다.
+
+### 3. 검증
+
+- Rust `cargo test` **51 통과**, JVM 단위 시험(`tools/unittest/run.sh`) **900 통과**,
+  JNI(`tools/jnitest/run.sh`) **85 통과** — 모두 0 실패.
+- 기존 키(`app/mdir.keystore`, SHA-256 `11ee4644…2d259f`)로 서명 — v1.0.12 위에 그대로 덮어 설치됩니다.
 
 ## v1.0.12 에서 더한 것 — 1칸 기본, 실제 아이콘·PDF·앨범 아트, 사진·음악·영상 목록, [버튼 설정]
 

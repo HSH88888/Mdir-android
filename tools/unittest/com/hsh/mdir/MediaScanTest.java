@@ -118,15 +118,15 @@ public class MediaScanTest {
         System.out.println("[훑지 않는 폴더]");
         check("Android/data", MediaScan.skipDir("Android", "data", false), "");
         check("Android/obb", MediaScan.skipDir("Android", "obb", false), "");
-        check("Android/media 는 본다", !MediaScan.skipDir("Android", "media", false), "");
+        check("Android/media 도 건너뛴다", MediaScan.skipDir("Android", "media", false), "");
         check("Download/data 는 본다", !MediaScan.skipDir("Download", "data", false), "");
         check("숨김 폴더", MediaScan.skipDir("", ".thumbnails", false), "");
         check("숨김 보기", !MediaScan.skipDir("", ".내폴더", true), "");
         check("LOST.DIR", MediaScan.skipDir("", "LOST.DIR", false), "");
 
         System.out.println("[한 번에 모으는 수]");
-        check("파일 500", MediaScan.MAX_FILES == 500, "" + MediaScan.MAX_FILES);
-        check("폴더 300", MediaScan.MAX_FOLDERS == 300, "" + MediaScan.MAX_FOLDERS);
+        check("파일 20,000", MediaScan.MAX_FILES == 20_000, "" + MediaScan.MAX_FILES);
+        check("폴더 2,000", MediaScan.MAX_FOLDERS == 2_000, "" + MediaScan.MAX_FOLDERS);
 
         System.out.println();
         System.out.println("MediaScan: " + pass + " OK, " + fail + " FAIL");

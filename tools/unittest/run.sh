@@ -1,7 +1,7 @@
 #!/bin/sh
 # Panel 모델·한글 조합기·툴바 기하·앱으로 열기 규칙·스크롤·키배치·사진 넘기기·사진 회전·
 # 사진 뷰어 2줄 바·동영상 제어 바·동영상 제어·확장자 연결·아이콘 격자·
-# 미디어 종류(사진·음악·영상)·[버튼 설정] 단위 시험
+# 미디어 종류(사진·음악·영상)·MediaStore 목록·[버튼 설정] 단위 시험
 # (Android 의존 없음 → JVM 에서 그대로 실행)
 set -eu
 cd "$(dirname "$0")"
@@ -27,6 +27,7 @@ cp ../../app/src/com/hsh/mdir/VideoFit.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/ExtLink.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/IconGrid.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MediaScan.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
 "$JDK/bin/javac" -d out com/hsh/mdir/Panel.java com/hsh/mdir/Hangul.java com/hsh/mdir/ToolBar.java \
     com/hsh/mdir/OpenRule.java com/hsh/mdir/ExtRule.java \
@@ -36,7 +37,7 @@ cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
     com/hsh/mdir/PlayerBars.java \
     com/hsh/mdir/PlayerState.java com/hsh/mdir/VideoFit.java \
     com/hsh/mdir/ExtLink.java com/hsh/mdir/IconGrid.java \
-    com/hsh/mdir/MediaScan.java com/hsh/mdir/BarPrefs.java \
+    com/hsh/mdir/MediaScan.java com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/BarPrefs.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
     com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java \
     com/hsh/mdir/ListScrollTest.java com/hsh/mdir/KeyLayoutTest.java \
@@ -45,7 +46,7 @@ cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
     com/hsh/mdir/PhotoBarsTest.java com/hsh/mdir/PlayerBarsTest.java \
     com/hsh/mdir/PlayerStateTest.java com/hsh/mdir/VideoFitTest.java \
     com/hsh/mdir/ExtLinkTest.java com/hsh/mdir/IconGridTest.java \
-    com/hsh/mdir/MediaScanTest.java com/hsh/mdir/BarPrefsTest.java
+    com/hsh/mdir/MediaScanTest.java com/hsh/mdir/MediaStoreQueryTest.java com/hsh/mdir/BarPrefsTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
 echo "── Hangul"
@@ -82,5 +83,7 @@ echo "── IconGrid (아이콘 격자 열 수·타일)"
 "$JDK/bin/java" -cp out com.hsh.mdir.IconGridTest
 echo "── MediaScan (사진·음악·영상 확장자·타일 그림 종류)"
 "$JDK/bin/java" -cp out com.hsh.mdir.MediaScanTest
+echo "── MediaStoreQuery (MediaStore 목록 → 파일·폴더 최신순)"
+"$JDK/bin/java" -cp out com.hsh.mdir.MediaStoreQueryTest
 echo "── BarPrefs ([버튼 설정] 목록·저장 형식)"
 "$JDK/bin/java" -cp out com.hsh.mdir.BarPrefsTest

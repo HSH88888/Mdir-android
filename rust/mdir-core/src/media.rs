@@ -32,7 +32,8 @@ pub const VIDEO_EXTS: &[&str] = &["mp4", "mkv", "webm", "mov", "avi", "3gp", "m4
 /// 이보다 깊이 들어가지는 않는다.
 const MAX_DEPTH: u32 = 10;
 /// 이만큼 항목을 보면 멈춘다 (아주 큰 저장소에서도 몇 초 안에 끝나게).
-const MAX_SCANNED: usize = 60_000;
+/// v1.0.13 — MediaStore 를 못 읽을 때의 폴백이라 `DCIM`·`Pictures` 가 밀리지 않게 넉넉히 둔다.
+const MAX_SCANNED: usize = 200_000;
 /// 한 번에 돌려주는 파일·폴더 수의 기본값과 상한.
 const DEFAULT_FILES: usize = 500;
 const MAX_FILES: usize = 5_000;
@@ -199,12 +200,14 @@ impl FolderReport {
     }
 }
 
-/// 훑지 않는 폴더인가. 숨김 폴더와 `Android/data`, `Android/obb` 는 제외한다.
+/// 훑지 않는 폴더인가. 숨김 폴더와 `Android/data`, `Android/obb`, `Android/media` 는 제외한다.
+/// (`Android/media` 아래에는 앱별 캐시·음성 파일이 수만 개씩 쌓이고, 그 안의 사진·영상은
+///  MediaStore 가 따로 알려 주므로 폴백 스캐너에서는 통째로 건너뛴다 — v1.0.13)
 fn skip_dir(parent_name: &str, name: &str, show_hidden: bool) -> bool {
     if !show_hidden && name.starts_with('.') {
         return true;
     }
-    if parent_name == "Android" && (name == "data" || name == "obb") {
+    if parent_name == "Android" && (name == "data" || name == "obb" || name == "media") {
         return true;
     }
     if name == "LOST.DIR" || name == ".thumbnails" {
@@ -461,6 +464,7 @@ mod tests {
         fs::create_dir_all(root.join("Music")).unwrap();
         fs::create_dir_all(root.join("Movies")).unwrap();
         fs::create_dir_all(root.join("Android/data/com.example")).unwrap();
+        fs::create_dir_all(root.join("Android/media/com.whatsapp")).unwrap();
         fs::create_dir_all(root.join(".hidden")).unwrap();
 
         touch(&root.join("DCIM/Camera/새 사진.jpg"), "a", 5);
@@ -468,8 +472,9 @@ mod tests {
         touch(&root.join("Music/노래.mp3"), "c", 10);
         touch(&root.join("Movies/영상.mp4"), "d", 3);
         touch(&root.join("Android/data/com.example/cache.jpg"), "e", 1);
-        touch(&root.join(".hidden/숨김.jpg"), "f", 2);
-        touch(&root.join("DCIM/Camera/메모.txt"), "g", 1);
+        touch(&root.join("Android/media/com.whatsapp/사진.jpg"), "f", 1);
+        touch(&root.join(".hidden/숨김.jpg"), "g", 2);
+        touch(&root.join("DCIM/Camera/메모.txt"), "h", 1);
 
         let rep = media_files(&root.to_string_lossy(), MediaKind::Photo, 100, false).unwrap();
         let names: Vec<&str> = rep.items.iter().map(|i| i.name.as_str()).collect();
@@ -488,7 +493,7 @@ mod tests {
         assert_eq!(video.items.len(), 1);
         assert_eq!(video.items[0].name, "영상.mp4");
 
-        // 숨김을 보라고 해도 Android/data 는 건너뛴다.
+        // 숨김을 보라고 해도 Android/data·Android/media 는 건너뛴다.
         let with_hidden = media_files(&root.to_string_lossy(), MediaKind::Photo, 100, true).unwrap();
         let hnames: Vec<&str> = with_hidden.items.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(hnames, vec!["숨김.jpg", "새 사진.jpg", "옛 사진.PNG"]);
