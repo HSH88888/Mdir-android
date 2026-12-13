@@ -1,10 +1,11 @@
 package com.hsh.mdir;
 
 /**
- * BarPrefs 단위 시험 (v1.0.12) — [버튼 설정] 창의 목록과 저장 문자열.
+ * BarPrefs 단위 시험 (v1.0.12 · v1.0.18) — [버튼 설정] 창의 목록과 저장 문자열.
  *
  * 사용자가 정한 규칙을 그대로 검사한다:
  *   · 저장소·미디어·배치·보기 단추는 모두 켜고 끌 수 있다 — 툴바 항목과 목록이 정확히 같다.
+ *   · v1.0.18 — [글자]·[음성]을 뺐고 [연결] 은 저장소 묶음으로 올렸다.
  *   · [버튼 설정] 자신은 숨길 수 없다(끄면 다시 켤 길이 없어지므로).
  *   · 끈 이름만 쉼표로 이어 저장하고, 앱을 다시 켜도 그대로 돌아온다.
  */
@@ -26,6 +27,14 @@ public class BarPrefsTest {
             if (x.equals(s)) return true;
         }
         return false;
+    }
+
+    static boolean same(String[] row, String... want) {
+        if (row.length != want.length) return false;
+        for (int i = 0; i < want.length; i++) {
+            if (!want[i].equals(row[i])) return false;
+        }
+        return true;
     }
 
     public static void main(String[] args) {
@@ -53,6 +62,13 @@ public class BarPrefsTest {
         check("미디어 6가지가 다 있다", has(hideable, "사진파일") && has(hideable, "사진폴더")
                 && has(hideable, "음악파일") && has(hideable, "음악폴더")
                 && has(hideable, "영상파일") && has(hideable, "영상폴더"), "");
+        check("[연결] 은 숨길 수 있다 (저장소 묶음)", BarPrefs.isHideable("연결") && has(BarPrefs.GROUPS[0], "연결"),
+                java.util.Arrays.toString(BarPrefs.GROUPS[0]));
+        check("[글자] 는 목록에서 뺐다", !BarPrefs.isHideable("글자"), "");
+        check("[음성] 은 목록에서 뺐다 (키보드 [음성 명령])", !BarPrefs.isHideable("음성"), "");
+        check("보기 묶음 = 자세히 간단 아이콘 가- 가+ 아- 아+", same(BarPrefs.GROUPS[4],
+                "보기", "자세히", "간단", "아이콘", "가-", "가+", "아-", "아+"),
+                java.util.Arrays.toString(BarPrefs.GROUPS[4]));
 
         System.out.println("[저장 문자열]");
         check("빈 집합은 빈 문자열", "".equals(BarPrefs.encode(BarPrefs.showAll())), BarPrefs.encode(BarPrefs.showAll()));

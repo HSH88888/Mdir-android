@@ -2,12 +2,12 @@ package com.hsh.mdir;
 
 /**
  * ToolBar 단위 시험 — v1.0.6 상단 툴바 흐름 배치·[파일 정보] 오른쪽 패널 기하,
- * v1.0.12 사진·음악·영상 단추와 [버튼 설정] 로 끈 항목 빼기.
+ * v1.0.12 사진·음악·영상 단추와 [버튼 설정] 로 끈 항목 빼기, v1.0.18 툴바 정리.
  *
- * 사용자가 정한 규칙을 그대로 검사한다:
- *   · 항목은 한 줄기다 — 내장 외장 다운로드 사진 음악 영상 문서 최근 파일 파일 정보
- *     / (∨ 안) 사진파일 … 영상폴더 · 1칸 … 노트북 / 가- … 연결 · 버튼 설정.
- *   · 1·3줄(저장소·미디어 바로 가기·보기)은 늘 흐름에 있고, [∨] 로 가운데 줄만 넣고 뺀다.
+ * 사용자가 정한 규칙을 그대로 검사한다 (v1.0.18):
+ *   · 1줄 — 내장 외장 다운로드 사진 문서 최근 파일 연결 파일 정보
+ *   · 보기 줄 — 자세히 간단 아이콘 가- 가+ 아- 아+  ([글자] 표시와 [🎤] 는 없다)
+ *   · [∨] 안 — 미디어 8칸 + 1칸 상·하 좌·우 테마 키보드 노트북 버튼 설정
  *   · 화면 폭에 맞춰 줄이 바뀐다 — 넓으면 1~2줄, 좁으면 2~3줄 ([∨] 단추 폭은 첫 줄에서 뺀다).
  *   · 폭 560dp 이상이면 [파일 정보]를 오른쪽 세로 패널로 둔다.
  *   · 1칸 크게에서는 활성 패널만 남고 나머지는 완전히 숨는다(가중치 합 100%).
@@ -47,12 +47,18 @@ public class ToolBarTest {
     }
 
     public static void main(String[] args) {
-        System.out.println("[항목 순서 — 한 줄기]");
-        check("1줄 항목 순서 (v1.0.11 그대로)", same(ToolBar.TOP, "내장", "외장", "다운로드", "사진",
-                "문서", "최근 파일", "파일 정보"), java.util.Arrays.toString(ToolBar.TOP));
+        System.out.println("[항목 순서 — 한 줄기] (v1.0.18 배치)");
+        check("1줄 — 최근 파일 뒤에 연결", same(ToolBar.TOP, "내장", "외장", "다운로드", "사진",
+                "문서", "최근 파일", "연결", "파일 정보"), java.util.Arrays.toString(ToolBar.TOP));
         check("1줄 두 번째 칸이 외장", "외장".equals(ToolBar.TOP[1]), ToolBar.TOP[1]);
-        check("3줄 항목 순서 (v1.0.15 — 끝에 [🎤] 음성)", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히",
-                "간단", "아이콘", "아-", "아+", "연결", "음성"), java.util.Arrays.toString(ToolBar.BOTTOM));
+        check("1줄 끝이 파일 정보", "파일 정보".equals(ToolBar.TOP[ToolBar.TOP.length - 1]),
+                ToolBar.TOP[ToolBar.TOP.length - 1]);
+        check("보기 줄 — 자세히 간단 아이콘 가- 가+ 아- 아+", same(ToolBar.BOTTOM, "자세히", "간단",
+                "아이콘", "가-", "가+", "아-", "아+"), java.util.Arrays.toString(ToolBar.BOTTOM));
+        check("[글자] 표시가 없다", !ToolBar.inFolded("글자") && !ToolBar.inDropdown("글자"),
+                "" + ToolBar.rowOf("글자"));
+        check("툴바에 [음성] 이 없다 (키보드로 옮김)", !ToolBar.inFolded("음성") && !ToolBar.inDropdown("음성"),
+                "" + ToolBar.rowOf("음성"));
         check("내림 두 줄", ToolBar.MORE.length == 2, "" + ToolBar.MORE.length);
         check("내림 1줄 = 미디어 8가지", same(ToolBar.MEDIA, "사진파일", "사진폴더", "음악",
                 "음악파일", "음악폴더", "영상", "영상파일", "영상폴더"), java.util.Arrays.toString(ToolBar.MEDIA));
@@ -60,36 +66,39 @@ public class ToolBarTest {
                 "테마", "키보드", "노트북", "버튼 설정"), java.util.Arrays.toString(ToolBar.MORE[1]));
 
         String[] folded = ToolBar.flowItems(false);
-        check("접힘 = 1줄(7) + 3줄(10) = 17칸", folded.length == 17, "" + folded.length);
+        check("접힘 = 1줄(8) + 보기 줄(7) = 15칸", folded.length == 15, "" + folded.length);
         check("접힘 첫 칸은 내장", folded[0].equals("내장"), folded[0]);
-        check("접힘 끝 칸은 [🎤] 음성", folded[folded.length - 1].equals("음성"),
-                folded[folded.length - 1]);
-        check("접힘 — 간단 뒤가 아이콘", folded[11].equals("간단") && folded[12].equals("아이콘"),
+        check("접힘 7칸(내장…) 뒤가 연결", folded[6].equals("연결"), folded[6]);
+        check("접힘 8칸째가 파일 정보", folded[7].equals("파일 정보"), folded[7]);
+        check("접힘 — 파일 정보 뒤가 자세히 (보기 줄 시작)", folded[8].equals("자세히"), folded[8]);
+        check("접힘 — 간단 뒤가 아이콘", folded[9].equals("간단") && folded[10].equals("아이콘"),
+                folded[9] + "/" + folded[10]);
+        check("접힘 — 아이콘 바로 뒤가 가-·가+", folded[11].equals("가-") && folded[12].equals("가+"),
                 folded[11] + "/" + folded[12]);
-        check("접힘 — 아이콘 뒤가 아-·아+ (바로 옆)", folded[13].equals("아-") && folded[14].equals("아+"),
+        check("접힘 — 가+ 뒤가 아-·아+", folded[13].equals("아-") && folded[14].equals("아+"),
                 folded[13] + "/" + folded[14]);
-        check("접힘 — 아+ 뒤가 연결 (연결은 그 오른쪽)", folded[15].equals("연결"), folded[15]);
-        check("접힘 끝 칸은 [🎤] 음성", folded[16].equals("음성"), folded[16]);
+        check("접힘 끝 칸은 아+", folded[14].equals("아+"), folded[14]);
         check("접힘에 배치·환경 없음", !ToolBar.inFolded("노트북"), "");
         check("접힘이 미디어 목록 없음", !ToolBar.inFolded("사진파일"), "");
         check("접힘에 사진 바로 가기", ToolBar.inFolded("사진"), "");
         check("접힘이 [버튼 설정] 없음 (∨ 안)", !ToolBar.inFolded(ToolBar.SETUP), "");
 
         String[] open = ToolBar.flowItems(true);
-        check("펼침 = 17 + 내림 15 = 32칸", open.length == 32, "" + open.length);
-        check("펼침 — 파일 정보 뒤가 사진파일", open[6].equals("파일 정보") && open[7].equals("사진파일"),
-                open[6] + "/" + open[7]);
-        check("펼침 — 영상폴더 뒤가 1칸", open[14].equals("영상폴더") && open[15].equals("1칸"),
-                open[14] + "/" + open[15]);
-        check("펼침 — 노트북 뒤가 [버튼 설정]", open[20].equals("노트북") && open[21].equals("버튼 설정"),
-                open[20] + "/" + open[21]);
-        check("펼침 — [버튼 설정] 뒤가 가-", open[22].equals("가-"), open[22]);
-        check("[🎤] 음성은 늘 보인다 (접힘)", ToolBar.inFolded("음성"), "");
-        check("[🎤] 음성이 내림 영역에 없다", !ToolBar.inDropdown("음성"), "");
-        check("줄번호 2 — 음성", ToolBar.rowOf("음성") == ToolBar.ROW_BOTTOM, "" + ToolBar.rowOf("음성"));
-        check("펼침 — 아이콘 뒤가 아-", open[27].equals("아이콘") && open[28].equals("아-"),
-                open[27] + "/" + open[28]);
-        check("펼침 — 맨 끝이 [🎤] 음성", open[31].equals("음성"), open[31]);
+        check("펼침 = 15 + 내림 15 = 30칸", open.length == 30, "" + open.length);
+        check("펼침 — 파일 정보 뒤가 사진파일", open[7].equals("파일 정보") && open[8].equals("사진파일"),
+                open[7] + "/" + open[8]);
+        check("펼침 — 영상폴더 뒤가 1칸", open[15].equals("영상폴더") && open[16].equals("1칸"),
+                open[15] + "/" + open[16]);
+        check("펼침 — 노트북 뒤가 [버튼 설정]", open[21].equals("노트북") && open[22].equals("버튼 설정"),
+                open[21] + "/" + open[22]);
+        check("펼침 — [버튼 설정] 뒤가 자세히", open[23].equals("자세히"), open[23]);
+        check("펼침 — 아이콘 뒤가 가-", open[25].equals("아이콘") && open[26].equals("가-"),
+                open[25] + "/" + open[26]);
+        check("펼침 — 맨 끝이 아+", open[29].equals("아+"), open[29]);
+        check("[연결] 은 늘 보인다 (접힘)", ToolBar.inFolded("연결"), "");
+        check("[연결] 은 내림 영역에 없다", !ToolBar.inDropdown("연결"), "");
+        check("줄번호 0 — 연결", ToolBar.rowOf("연결") == ToolBar.ROW_TOP, "" + ToolBar.rowOf("연결"));
+        check("[연결] 은 보기 줄에 없다", ToolBar.rowOf("자세히") != ToolBar.rowOf("연결"), "");
 
         for (String s : ToolBar.TOP) {
             check("늘 보임 — " + s, ToolBar.inFolded(s), s);
@@ -136,9 +145,9 @@ public class ToolBarTest {
         int folded405 = ToolBar.rowsIn(ToolBar.rowOfItems(foldedW, 3f, 405f, 37f));
         int open374 = ToolBar.rowsIn(ToolBar.rowOfItems(openW, 3f, 374f, 37f));
         int open667 = ToolBar.rowsIn(ToolBar.rowOfItems(openW, 3f, 667f, 37f));
-        check("접힘 405dp(갤럭시 S25 세로) — 2줄 ([🎤] 를 더해도 그대로)", folded405 == 2, "" + folded405);
-        check("접힘 374dp(접힌 폴드) — 3줄", folded374 == 3, "" + folded374);
-        check("펼침 374dp — 5줄", open374 == 5, "" + open374);
+        check("접힘 405dp(갤럭시 S25 세로) — 2줄", folded405 == 2, "" + folded405);
+        check("접힘 374dp(접힌 폴드) — 2줄 (글자·음성·연결 정리로 3줄→2줄)", folded374 == 2, "" + folded374);
+        check("펼침 374dp — 5줄 (∨ 를 펼치면 좁은 화면은 5줄)", open374 == 5, "" + open374);
         check("펼침 667dp — 3줄", open667 == 3, "" + open667);
         check("넓을수록 줄이 줄어든다", open667 < open374, open667 + " vs " + open374);
 
@@ -200,9 +209,7 @@ public class ToolBarTest {
     static int[] widthsOf(String[] items) {
         int[] out = new int[items.length];
         for (int i = 0; i < items.length; i++) {
-            // v1.0.15 — [🎤] 는 글리프 하나짜리 좁은 단추(최소 26dp), 나머지는 34dp
-            out[i] = Math.max(ToolBar.minWidthDp(items[i]),
-                    Math.round(textW(ToolBar.textOf(items[i])) + 12));
+            out[i] = Math.max(ToolBar.MIN_WIDTH_DP, Math.round(textW(items[i]) + 12));
         }
         return out;
     }

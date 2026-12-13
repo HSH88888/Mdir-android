@@ -36,7 +36,16 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.13 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.18 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.18 — 툴바 정리와 [음성 명령] 키 (사용자 확정안):
+ *   · 상단 툴바에서 **[글자]** 표시(`글자 9.0`)를 뺐다 — 크기는 [가-]/[가+] 로 바꾸고,
+ *     지금 값은 맨 아래 상태줄(`자세히 글자 9.0`)에 그대로 나온다.
+ *   · **[연결]** 을 보기 줄에서 1줄 `최근 파일` 바로 뒤로 올렸고, **[가-] [가+] [아-] [아+]** 를
+ *     [아이콘] 옆 한 묶음으로 모았다.
+ *   · 상단 **[🎤]** 를 빼고 **아래 도킹 키보드 1행 2칸을 [음성 명령]** 으로 바꿨다
+ *     (`KeyLayout` 토큰 `VOICE` → `onPadKey` → `startVoice()`). F1 도움말은 노트북 6행
+ *     풀 키보드(`FullKeyboard`)에 그대로 있다.
  *
  * v1.0.13 — 사진·음악·영상 여섯 단추(`doMedia`)가 저장소를 훑는 대신 안드로이드 `MediaStore`
  *   (`Images`·`Audio`·`Video`)에 묻는다 — `_data`·`_display_name`·`_size`·`date_modified` 를
@@ -135,11 +144,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 글자 크기 기본값 (sp). */
     static final float FONT_SP_DEFAULT = 13.5f;
 
-    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.17) */
-    static final String VERSION_NAME = "v1.0.17";
+    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.18) */
+    static final String VERSION_NAME = "v1.0.18";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
-    /** v1.0.15 — [🎤] 음성 인식(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
+    /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
     private static final int REQ_VOICE = 1215;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
     static final int BAR_ROW_DP = 38;
@@ -204,8 +213,6 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private TextView statusItemName;
     /** 같은 줄 오른쪽 — 크기·수정시각. */
     private TextView statusItemMeta;
-    /** 글자 크기 표시 ([가-] [가+] 사이). */
-    private TextView zoomLabel;
     private TextView activeBadge;
     private DosDialog dialog;
     private FullKeyboard fullKb;
@@ -697,11 +704,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /**
      * 상단 툴바 (v1.0.6) — 화면 가로 폭에 맞춰 스스로 줄을 바꾸는 흐름 상자.
      *
-     *   내장 다운로드 사진 문서 최근 파일 파일 정보  1칸 상·하 좌·우 테마 키보드 노트북  가- 가+ 글자 N.N 자세히 간단
+     *   내장 외장 다운로드 사진 문서 최근 파일 연결 파일 정보
+     *   / (∨ 안) 사진파일 … 영상폴더 · 1칸 상·하 좌·우 테마 키보드 노트북 버튼 설정
+     *   / 자세히 간단 아이콘 가- 가+ 아- 아+
      *
      * 를 한 줄기로 놓고(BarFlow), 폭이 넓으면(펼친 폴드·가로) 1~2줄로 위쪽부터 채우고
      * 좁으면(접힘·세로) 2~3줄로 내려간다. [∨] 는 첫 줄 오른쪽 끝에 고정한다.
      * 줄 높이는 38dp 로 두고 버튼은 12.5sp·여백 6dp·최소높이 34dp 라, 줄끼리 붙지 않는다.
+     *
+     * v1.0.18 — [글자]·[🎤] 음성을 뺐고([음성 명령]은 도킹 키보드로), [연결] 을 1줄로 올렸다.
      */
     private View buildToolBar() {
         LinearLayout box = new LinearLayout(this);
@@ -803,19 +814,6 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
      * 모르는 이름이면 null (그 줄에서 빠진다).
      */
     private View barItem(String item) {
-        if (ToolBar.VOICE.equals(item)) {
-            // v1.0.15 — [🎤] 말로 찾기·실행. 글리프 하나짜리 좁은 단추라 툴바 줄이 늘지 않는다.
-            TextView mic = Dos.barKey(this, ToolBar.VOICE_LABEL, new Runnable() {
-                public void run() {
-                    startVoice();
-                }
-            });
-            mic.setMinWidth(Dos.dp(this, ToolBar.VOICE_MIN_DP));
-            mic.setMinimumWidth(Dos.dp(this, ToolBar.VOICE_MIN_DP));
-            mic.setPadding(Dos.dp(this, 2), 0, Dos.dp(this, 2), 0);
-            mic.setContentDescription("음성 — 말로 파일 찾기·실행");
-            return mic;
-        }
         if ("가-".equals(item)) {
             return Dos.barKey(this, "가-", new Runnable() {
                 public void run() {
@@ -829,13 +827,6 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                     zoomStep(1);
                 }
             });
-        }
-        if ("글자".equals(item)) {
-            zoomLabel = Dos.label(this, fontSpText(), Dos.PALE, 11.5f);
-            zoomLabel.setSingleLine(true);
-            zoomLabel.setGravity(Gravity.CENTER_VERTICAL);
-            zoomLabel.setPadding(Dos.dp(this, 2), 0, Dos.dp(this, 10), 0);
-            return zoomLabel;
         }
         if ("자세히".equals(item)) {
             return Dos.barToggle(this, "자세히", !simpleView && !iconView, new Runnable() {
@@ -1063,7 +1054,6 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 }
             }
         }
-        if (zoomLabel != null) zoomLabel.setText(fontSpText());
         updateInfo();
         if (saveNow) {
             if (root != null) root.removeCallbacks(zoomSave);
@@ -3220,6 +3210,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             hangul.reset();
             if (fullKb != null) fullKb.setKorean(koreanInput);
             setMsg(koreanInput ? "한/영 — 한글 자판 (두벌식)" : "한/영 — 영문 자판");
+        } else if ("VOICE".equals(token)) {
+            // v1.0.18 — 도킹 키보드 1행 2칸 [음성 명령] (상단 툴바 [🎤] 를 옮긴 자리).
+            startVoice();
         } else if ("F1".equals(token)) {
             help();
         } else if ("F2".equals(token)) {
@@ -3333,7 +3326,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
-    /** F1 도움말 — MDIR 설명과 사용법을 도스 창으로 띄운다 (v1.0.9). */
+    /** F1 도움말 — MDIR 설명과 사용법을 도스 창으로 띄운다 (v1.0.9 · v1.0.18 부터 노트북 6행 키보드). */
     private void help() {
         String[] lines = {
                 "",
@@ -3347,19 +3340,20 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "",
                 "▌ 상단 버튼",
                 "  [내장][외장][다운로드][사진][음악][영상][문서][최근 파일] — 자리를 바로 열기",
+                "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기",
                 "  [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜 (넓으면 오른쪽 패널)",
                 "  [∨] 안 [사진파일][사진폴더][음악파일][음악폴더][영상파일][영상폴더] —",
                 "    저장소 전체에서 그 종류 파일만 / 그 종류가 든 폴더만 최신순 (뒤에서 훑어 화면이 멈추지 않음)",
                 "  [버튼 설정] — 툴바 단추를 체크상자로 켜고 끄기 (앱을 다시 켜도 유지)",
                 "  [1칸][상·하][좌·우] — 패널 배치   [테마] 파랑↔블랙   [키보드] 도킹 키보드",
                 "  [노트북] 폴드8 반접힘 6행 키보드",
-                "  [가-][가+] — 글자 크기   [자세히][간단] — 목록 모양",
+                "  [자세히][간단] — 목록 모양   [가-][가+] — 글자 크기 (지금 크기는 맨 아래 상태줄)",
                 "  [아이콘] — 바로 아이콘 보기 켜기/끄기 (창 없음)",
                 "  [아-][아+] — 아이콘 타일 크게/작게 (2·3·4·5·6·8열, 목록에서 눌러도 그대로 바뀜)",
-                "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기",
                 "",
                 "▌ 기능키",
-                "  F1 도움말   F2 이름   F3 보기(내장 줄·헥사·그림)   F5 복사   F6 이동",
+                "  [음성 명령] (베이지 키보드 1행 2칸) — 말로 파일 찾기·실행",
+                "  F1 도움말 (노트북 6행 키보드)   F2 이름   F3 보기(내장 줄·헥사·그림)   F5 복사   F6 이동",
                 "  F7 새폴더   F8 삭제   F9 찾기   F10 정렬   Space 선택   Tab 패널 전환",
                 "  PgUp/PgDn 페이지   Enter 열기   ZIP 묶기   ▲◀▼▶ 커서",
                 "",

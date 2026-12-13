@@ -1,13 +1,13 @@
 package com.hsh.mdir;
 
 /**
- * KeyLayout 단위 시험 — 2줄 도킹 키보드의 자리 (v1.0.9).
+ * KeyLayout 단위 시험 — 2줄 도킹 키보드의 자리 (v1.0.9 · v1.0.18).
  *
- * 사용자 확정 배치:
- *   1줄 [PgUp] [F1 도움말] [F2 이름] [F3 보기] [F5 복사] [Space] [Tab] [▲] [ZIP]
+ * 사용자 확정 배치 (v1.0.18 — 1행 2칸이 [F1 도움말] → [음성 명령]):
+ *   1줄 [PgUp] [음성 명령] [F2 이름] [F3 보기] [F5 복사] [Space] [Tab] [▲] [ZIP]
  *   2줄 [PgDn] [F6 이동] [F7 새폴더] [F8 삭제] [F9 찾기] [Enter] [◀] [▼] [▶]
  *
- * 이 시험은 그 자리와, F1 이 들어오면서 빠진 [..] 이 없는지, 나머지 키가 빠짐없이
+ * 이 시험은 그 자리와, [음성 명령] 이 들어오면서 빠진 F1·[..] 이 없는지, 나머지 키가 빠짐없이
  * 한 번씩만 있는지, 두 줄 길이가 같은지(그리기·터치 판정의 전제)를 본다.
  */
 public class KeyLayoutTest {
@@ -30,19 +30,19 @@ public class KeyLayoutTest {
         check("한 줄 9칸", KeyLayout.cols() == 9, "" + KeyLayout.cols());
         check("배치가 온전하다 (중복·빈칸 없음)", KeyLayout.isValid(), "");
 
-        System.out.println("[1행 — PgUp · F1 도움말]");
+        System.out.println("[1행 — PgUp · 음성 명령]");
         check("1행 첫 칸 = PgUp", "PGUP".equals(KeyLayout.token(0, 0)), KeyLayout.token(0, 0));
         check("1행 첫 칸 글자 = PgUp", "PgUp".equals(KeyLayout.label(0, 0)), KeyLayout.label(0, 0));
-        check("1행 2칸 = F1", "F1".equals(KeyLayout.token(0, 1)), KeyLayout.token(0, 1));
-        check("1행 2칸 글자 = F1 도움말", "F1 도움말".equals(KeyLayout.label(0, 1)), KeyLayout.label(0, 1));
+        check("1행 2칸 토큰 = VOICE", "VOICE".equals(KeyLayout.token(0, 1)), KeyLayout.token(0, 1));
+        check("1행 2칸 글자 = 음성 명령", "음성 명령".equals(KeyLayout.label(0, 1)), KeyLayout.label(0, 1));
         check("2행 첫 칸 = PgDn", "PGDN".equals(KeyLayout.token(1, 0)), KeyLayout.token(1, 0));
         check("2행 첫 칸 글자 = PgDn", "PgDn".equals(KeyLayout.label(1, 0)), KeyLayout.label(1, 0));
         check("PgUp 은 1행에만", KeyLayout.indexOf("PGUP") == 0, "" + KeyLayout.indexOf("PGUP"));
         check("PgDn 은 2행에만", KeyLayout.indexOf("PGDN") == 100, "" + KeyLayout.indexOf("PGDN"));
-        check("F1 은 1행 2칸", KeyLayout.indexOf("F1") == 1, "" + KeyLayout.indexOf("F1"));
+        check("VOICE 는 1행 2칸", KeyLayout.indexOf("VOICE") == 1, "" + KeyLayout.indexOf("VOICE"));
 
         System.out.println("[1행 나머지 — 사용자 확정 순서]");
-        String[] row0 = {"PGUP", "F1", "F2", "F3", "F5", "SPACE", "TAB", "UP", "ZIP"};
+        String[] row0 = {"PGUP", "VOICE", "F2", "F3", "F5", "SPACE", "TAB", "UP", "ZIP"};
         for (int c = 0; c < row0.length; c++) {
             check("1행 " + (c + 1) + "칸 = " + row0[c],
                     row0[c].equals(KeyLayout.token(0, c)), String.valueOf(KeyLayout.token(0, c)));
@@ -55,7 +55,8 @@ public class KeyLayoutTest {
                     row1[c].equals(KeyLayout.token(1, c)), String.valueOf(KeyLayout.token(1, c)));
         }
 
-        System.out.println("[F1 을 넣고 [..] 을 뺐다]");
+        System.out.println("[F1 을 뺐다 (도킹 키보드에는 없음)]");
+        check("F1 토큰은 없다 (노트북 6행 키보드에만)", KeyLayout.indexOf("F1") < 0, "" + KeyLayout.indexOf("F1"));
         check("[..] (PARENT) 키는 없다", KeyLayout.indexOf("PARENT") < 0, "" + KeyLayout.indexOf("PARENT"));
         check("'..' 글자는 없다", !hasLabel(".."), "");
         check("키는 18개", 2 * KeyLayout.cols() == 18, "" + (2 * KeyLayout.cols()));
