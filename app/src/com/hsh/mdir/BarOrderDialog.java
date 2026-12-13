@@ -372,10 +372,9 @@ class BarOrderDialog {
         float rawX = e.getRawX();
         float rawY = e.getRawY();
         if (dragPreview != null) {
-            dragPreview.setTranslationX(Dos.dp(activity, 4) + rawX - layerOriginX
-                    - dragPreview.getWidth() / 2f);
-            dragPreview.setTranslationY(Dos.dp(activity, 16) + rawY - layerOriginY
-                    - dragPreview.getHeight() / 2f);
+            // 미리보기는 손가락 **위**에 띄운다 — 칸 가운데를 손가락이 가리지 않게
+            dragPreview.setTranslationX(rawX - layerOriginX - dragPreview.getWidth() / 2f);
+            dragPreview.setTranslationY(rawY - layerOriginY - dragPreview.getHeight() * 0.8f);
         }
         int pos = posUnder(rawX, rawY);
         if (pos < 0 || pos == dragPos) return;
