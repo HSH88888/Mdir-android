@@ -21,7 +21,7 @@
 | 버전 | **v1.0.23** (versionCode 24) |
 | APK | **447,335 바이트 (약 437 KB)** — `libmdir.so` + `classes.dex` + 아이콘, 엔트리 12개 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
-| 엔진 | 순수 Rust `libmdir.so` (외부 crate 0개) · 화면은 안드로이드 기본 Java + JNI |
+| 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
 | 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 — **`INTERNET` 권한은 요청하지 않음** |
 | 서명 | SHA-256 `11ee4644d6c1db56c48e3b9b9fb796ab156920f70e78c78de39a60c47b2d259f` |
 
@@ -72,7 +72,7 @@
 
 **MDIR** is a **437 KB**, ad-free Android file manager that brings back the two-panel DOS look and
 keyboard workflow of the 1990s Korean file manager *MDIR III*. The file engine is pure Rust
-(`libmdir.so`, zero external crates); the UI is plain Android Java over JNI — **no third-party SDKs,
+(`libmdir.so`, zero external crates in the engine; a single `jni` crate is the bridge); the UI is plain Android Java — **no third-party SDKs,
 no ads, no analytics, and the app does not even request the `INTERNET` permission**.
 
 - Two panels (single / stacked / side-by-side), `Tab` to switch, DOS-style inverted cursor
