@@ -1,7 +1,7 @@
 #!/bin/sh
-# MDIR v1.0.14 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
+# MDIR v1.0.15 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
 #
-#   sh build.sh            # 전체 빌드 → dist/mdir-1.0.14.apk
+#   sh build.sh            # 전체 빌드 → dist/mdir-1.0.15.apk
 #   sh build.sh --no-rust  # Rust 는 그대로 두고 앱만 다시 빌드
 #
 # Gradle 없이 aapt2 → javac → d8 → zipalign → apksigner 순서로 만든다.
@@ -13,13 +13,13 @@ ROOT=$(pwd)
 SDK=${ANDROID_SDK_ROOT:-/workspace/toolchain/android-sdk}
 BT="$SDK/build-tools/34.0.0"
 PLATFORM="$SDK/platforms/android-34/android.jar"
-JDK=${JAVA_HOME:-/workspace/toolchain/jdk-17.0.21+9}
+JDK=${JAVA_HOME:-/workspace/toolchain/jdk17}
 CARGO_BIN=${CARGO_HOME:-/workspace/.cargo}/bin
 NDK_CLANG="$SDK/ndk/aarch64-linux-android26-clang.sh"
 HOST_LINKER=/workspace/toolchain/cc-gnu.sh
 
-VERSION=1.0.14
-VCODE=15
+VERSION=1.0.15
+VCODE=16
 KS=app/mdir.keystore
 KS_PASS=mdir2026
 KS_ALIAS=mdir
@@ -67,7 +67,7 @@ if ! "$JDK/bin/javac" -nowarn -source 8 -target 8 \
     -d "$BUILD/classes" @"$BUILD/sources.txt" > "$BUILD/javac.log" 2>&1; then
     echo "!! Java 컴파일 실패:"; grep -v "^Note:" "$BUILD/javac.log" | head -30; exit 1
 fi
-for f in MainActivity ViewerActivity DirPanelView MdirCore Panel Dos DosDialog Caps KeyDock KeyLayout FullKeyboard Hangul MdirProvider FileOpen OpenRule FileInfoView ToolBar BarFlow ExtRule ExtStorage ImagePopup ListScroll GalleryNav Slideshow MediaRule MediaScan MediaStoreQuery PhotoFit PhotoBars PlayerState VideoFit ExtLink IconGrid ThumbCache VideoPlayer BarPrefs BarSetupDialog; do
+for f in MainActivity ViewerActivity DirPanelView MdirCore Panel Dos DosDialog Caps KeyDock KeyLayout FullKeyboard Hangul MdirProvider FileOpen OpenRule FileInfoView ToolBar BarFlow ExtRule ExtStorage ImagePopup ListScroll GalleryNav Slideshow MediaRule MediaScan MediaStoreQuery PhotoFit PhotoBars PlayerState VideoFit ExtLink IconGrid ThumbCache VideoPlayer BarPrefs BarSetupDialog BrainPlan; do
     [ -f "$BUILD/classes/com/hsh/mdir/$f.class" ] || { echo "!! $f.class 가 없습니다"; exit 1; }
 done
 

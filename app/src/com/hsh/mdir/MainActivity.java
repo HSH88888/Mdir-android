@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -135,9 +136,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.14";
+    static final String VERSION_NAME = "v1.0.15";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
+    /** v1.0.15 — [🎤] 음성 인식(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
+    private static final int REQ_VOICE = 1215;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
     static final int BAR_ROW_DP = 38;
     /** 줄 안쪽 위·아래 여백 (dp) — 줄끼리 버튼이 붙지 않게. */
@@ -527,23 +530,17 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         // [파일 정보] (v1.0.6) — 폭이 좁으면(접힘·세로) 패널 아래·키보드 위에 한 줄 상자,
         //  폭이 충분하면(560dp 이상 — 펼친 폴드·가로) 목록 오른쪽 **세로 패널**로 옮긴다.
         //  꺼져 있으면 아무 자리도 차지하지 않으므로 1칸은 목록 100%, 2패널은 반씩 그대로다.
+        //  v1.0.15 — 오른쪽 패널을 stage 안이 아니라 **화면 맨 위부터 맨 아래까지** 세로 100%
+        //  높이로 둔다. 그래서 root 를 좌·우로 나누고, 왼쪽에 제목·툴바·목록·키보드·상태줄을
+        //  모두 담는다. 패널 폭은 화면 가로 폭의 약 34%(240~300dp) — 아래에서 정한다.
         final boolean sideInfo = showInfo
                 && ToolBar.infoSideAllowed(getResources().getConfiguration().screenWidthDp);
         infoView = null;
-        if (sideInfo) {
-            LinearLayout listRow = new LinearLayout(this);
-            listRow.setOrientation(LinearLayout.HORIZONTAL);
-            listRow.addView(panelsBox, new LinearLayout.LayoutParams(0, -1, 1f));
-            listRow.addView(buildInfoSide(), new LinearLayout.LayoutParams(
-                    Dos.dp(this, infoSideOpen ? ToolBar.INFO_SIDE_DP : ToolBar.INFO_RAIL_DP), -1, 0f));
-            stage.addView(listRow, new FrameLayout.LayoutParams(-1, -1));
-        } else {
-            stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
-            if (showInfo) {
-                infoView = new FileInfoView(this);
-                attachImageTap(infoView);
-                col.addView(infoView, lp(-1, Dos.dp(this, INFO_H_DP), 0));
-            }
+        stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
+        if (!sideInfo && showInfo) {
+            infoView = new FileInfoView(this);
+            attachImageTap(infoView);
+            col.addView(infoView, lp(-1, Dos.dp(this, INFO_H_DP), 0));
         }
 
         if (laptop) {
@@ -595,7 +592,20 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         col.addView(buildStatusBar(), lp(-1, -2, 0));
 
-        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        if (sideInfo) {
+            // v1.0.15 — 왼쪽(제목·툴바·목록·키보드·상태줄) | 오른쪽(파일 정보, 화면 맨 위~아래 100%)
+            final int sideDp = infoSideOpen
+                    ? ToolBar.infoSideWidthDp(getResources().getConfiguration().screenWidthDp)
+                    : ToolBar.INFO_RAIL_DP;
+            LinearLayout split = new LinearLayout(this);
+            split.setOrientation(LinearLayout.HORIZONTAL);
+            split.addView(col, new LinearLayout.LayoutParams(0, -1, 1f));
+            split.addView(buildInfoSide(), new LinearLayout.LayoutParams(
+                    Dos.dp(this, sideDp), -1, 0f));
+            root.addView(split, new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        }
         if (overlayHost != null && overlayHost.getParent() == root) {
             root.bringChildToFront(overlayHost);   // 떠 있는 사진·동영상은 늘 맨 위
         }
@@ -791,6 +801,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
      * 모르는 이름이면 null (그 줄에서 빠진다).
      */
     private View barItem(String item) {
+        if (ToolBar.VOICE.equals(item)) {
+            // v1.0.15 — [🎤] 말로 찾기·실행. 글리프 하나짜리 좁은 단추라 툴바 줄이 늘지 않는다.
+            TextView mic = Dos.barKey(this, ToolBar.VOICE_LABEL, new Runnable() {
+                public void run() {
+                    startVoice();
+                }
+            });
+            mic.setMinWidth(Dos.dp(this, ToolBar.VOICE_MIN_DP));
+            mic.setMinimumWidth(Dos.dp(this, ToolBar.VOICE_MIN_DP));
+            mic.setPadding(Dos.dp(this, 2), 0, Dos.dp(this, 2), 0);
+            mic.setContentDescription("음성 — 말로 파일 찾기·실행");
+            return mic;
+        }
         if ("가-".equals(item)) {
             return Dos.barKey(this, "가-", new Runnable() {
                 public void run() {
@@ -1402,6 +1425,25 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        // v1.0.15 — [🎤] 음성 인식 결과
+        if (req == REQ_VOICE) {
+            String text = null;
+            if (res == RESULT_OK && data != null) {
+                try {
+                    ArrayList<String> got = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                    if (got != null && !got.isEmpty()) text = got.get(0);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            if (text == null || text.trim().isEmpty()) {
+                setMsg("듣지 못했습니다 — 글로 입력해 주세요");
+                askBrainText();
+                return;
+            }
+            setMsg("[🎤] \"" + text.trim() + "\"");
+            runBrain(text.trim());
+            return;
+        }
         if (req != REQ_EXT_TREE) return;
         Uri uri = (res == RESULT_OK && data != null) ? data.getData() : null;
         if (uri == null) {
@@ -1832,6 +1874,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             }
             p.path = o.optString("path", p.path);
             p.searchMode = false;
+            p.clearVoice();
             p.rows.clear();
             JSONArray arr = o.optJSONArray("entries");
             if (arr != null) {
@@ -2076,6 +2119,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.path = path;
         p.searchMode = false;
         p.searchPattern = "";
+        p.clearVoice();
         p.closeScan();
         p.cursor = 0;
         p.top = 0;
@@ -2130,6 +2174,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         Panel.Row r = p.current();
         if (r == null) return;
+        if (p.voiceLabel != null) {
+            // v1.0.15 — 말로 찾은 목록: 폴더면 들어가고 파일이면 바로 연다
+            if (r.isDir) {
+                navigate(i, r.fullPath);
+            } else {
+                openFile(r.fullPath);
+            }
+            return;
+        }
         if (p.scanMode()) {
             if (r.isDir) {
                 navigate(i, r.fullPath);
@@ -2737,6 +2790,332 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
+    // ────────────────────────────────────────────── [🎤] 말로 파일 찾기·실행 (v1.0.15)
+
+    /**
+     * [🎤] — 안드로이드 음성 인식(한국어)을 띄운다. 인식 앱이 없으면 곧바로 글 입력창으로.
+     * 결과는 {@link #onActivityResult} 로 돌아와 `runBrain` 이 두뇌에 넘긴다.
+     */
+    private void startVoice() {
+        Intent it = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR");
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ko-KR");
+        it.putExtra(RecognizerIntent.EXTRA_PROMPT, "말로 파일 찾기·실행");
+        it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        try {
+            startActivityForResult(it, REQ_VOICE);
+            setMsg("[🎤] 듣는 중…  \"사진 파일만 검색해줘\" · \"동영상 재생해줘\" · \"2000년대 동영상 찾아줘\"");
+        } catch (ActivityNotFoundException e) {
+            setMsg("음성 인식 앱이 없습니다 — 글로 입력해 주세요");
+            askBrainText();
+        } catch (RuntimeException e) {
+            setMsg("음성 인식을 열지 못했습니다: " + e.getMessage());
+            askBrainText();
+        }
+    }
+
+    /** 음성 인식이 없거나 아무 말도 못 들었을 때 — 같은 문장을 글로 받는다. */
+    private void askBrainText() {
+        dialog = DosDialog.show(this, stage, "[🎤] 말로 찾기·실행",
+                new String[]{
+                        "찾고 싶은 것을 한 문장으로 적어 주세요.",
+                        "예: 사진 파일만 검색해줘 / 동영상 파일만 재생해줘 /",
+                        "      2000년대 동영상 파일만 찾아줘 / 어제 받은 apk / 용량 큰 영상 /",
+                        "      ㅁㄷㅇ 찾아줘 / 다운로드 열어줘 / 크기순 정렬 / 아이콘 보기",
+                },
+                "사진 파일만 검색해줘", new String[]{"실행", "취소"}, new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                        hangul.reset();
+                        if (index != 0 || input == null || input.trim().isEmpty()) return;
+                        setMsg("[🎤] \"" + input.trim() + "\"");
+                        runBrain(input.trim());
+                    }
+                });
+    }
+
+    /**
+     * 한 문장을 두뇌(`MdirCore.interpretBrain`)에 넘겨 무엇을 할지 정한다.
+     *
+     * · 폴더 이동·정렬·보기는 바로 한다(창을 띄우지 않는다)
+     * · 사진·영상·음악 찾기는 `MediaStore` 로 먼저, 없으면 Rust 가 저장소를 훑는다
+     * · 재생은 조건에 맞는 **가장 최근 파일 1개**를 바로 연다
+     */
+    private void runBrain(String text) {
+        String json = null;
+        try {
+            json = MdirCore.interpretBrain(text, System.currentTimeMillis() / 1000L);
+        } catch (RuntimeException e) {
+            setMsg("두뇌를 부르지 못했습니다: " + e.getMessage());
+            return;
+        }
+        BrainPlan plan = BrainPlan.parse(json);
+        if (plan == null) {
+            setMsg("[🎤] 판단을 읽지 못했습니다: " + json);
+            return;
+        }
+        if (BrainPlan.OPEN_DIR.equals(plan.action)) {
+            openBrainDir(plan);
+            return;
+        }
+        if (BrainPlan.SORT.equals(plan.action)) {
+            applyBrainSort(plan);
+            return;
+        }
+        if (BrainPlan.VIEW.equals(plan.action)) {
+            applyBrainView(plan);
+            return;
+        }
+        if (!plan.isSearch()) {
+            setMsg("[🎤] \"" + text + "\" — 알아듣지 못했습니다. \"사진 파일만\", \"동영상 재생해줘\", "
+                    + "\"2000년대 동영상 찾아줘\" 처럼 말해 주세요");
+            return;
+        }
+        runBrainSearch(plan);
+    }
+
+    /** 두뇌가 고른 조건으로 찾는다 — 뒤에서 훑고, 다 찾으면 화면에 담는다. */
+    private void runBrainSearch(final BrainPlan plan) {
+        final int idx = active;
+        final DosDialog busy = DosDialog.show(this, stage, "[🎤] " + plan.describe(),
+                new String[]{"찾는 중... (사진·영상·음악은 MediaStore, 나머지는 저장소를 직접 훑습니다)"}, null, null, null);
+        new Thread(new Runnable() {
+            public void run() {
+                final ArrayList<Panel.Row> rows = findBrainRows(plan, 500);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        busy.dismiss();
+                        if (rows == null) {
+                            setMsg("[🎤] " + plan.describe() + " — 조건에 맞는 파일을 찾지 못했습니다");
+                            return;
+                        }
+                        if (BrainPlan.PLAY_LATEST.equals(plan.action)) {
+                            playBrainRow(plan, rows);
+                        } else {
+                            applyBrainRows(idx, plan, rows, 500);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /**
+     * 뒤쪽 실 — 사진·영상·음악은 `MediaStore` 로 먼저(빠르다), 0건·오류·이름 조건이면
+     * 순수 Rust `MdirCore.brainSearch` 가 저장소를 직접 훑는다.
+     */
+    private ArrayList<Panel.Row> findBrainRows(BrainPlan plan, int max) {
+        ArrayList<Panel.Row> rows = null;
+        if (plan.mediaKind() && plan.keyword.isEmpty()) {
+            rows = mediaStoreBrainRows(plan, max);
+        }
+        if (rows == null || rows.isEmpty()) {
+            String json;
+            try {
+                json = MdirCore.brainSearch(ROOT_PATH, plan.kindCode(), plan.from, plan.to,
+                        plan.sizeMin, plan.sizeMax, plan.keyword, max, showHidden);
+            } catch (RuntimeException e) {
+                return rows;
+            }
+            try {
+                JSONObject o = new JSONObject(json);
+                if (!o.optBoolean("ok", false)) return rows;
+                ArrayList<Panel.Row> got = new ArrayList<>();
+                JSONArray arr = o.optJSONArray("items");
+                int n = arr == null ? 0 : arr.length();
+                for (int k = 0; k < n; k++) {
+                    JSONObject e = arr.getJSONObject(k);
+                    Panel.Row r = new Panel.Row();
+                    r.fullPath = e.optString("p");
+                    r.name = e.optString("n");
+                    r.isDir = false;
+                    r.size = e.optLong("s", 0);
+                    r.mtime = e.optLong("t", 0);
+                    r.ext = e.optString("x", "");
+                    r.fromRoot = ROOT_PATH;
+                    got.add(r);
+                }
+                if (!got.isEmpty()) rows = got;
+            } catch (Exception ignored) {
+            }
+        }
+        if (rows == null) rows = new ArrayList<>();
+        BrainPlan.sortRows(rows, plan.sort);
+        return rows;
+    }
+
+    /** 사진·영상·음악을 MediaStore 에서 기간·크기 조건까지 걸러 읽는다 — 못 읽으면 null. */
+    private ArrayList<Panel.Row> mediaStoreBrainRows(BrainPlan plan, int max) {
+        Uri uri;
+        if ("photo".equals(plan.kind)) {
+            uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        } else if ("video".equals(plan.kind)) {
+            uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+        } else if ("audio".equals(plan.kind)) {
+            uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        } else {
+            return null;
+        }
+        final String[] proj = {
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+        };
+        StringBuilder sel = new StringBuilder();
+        ArrayList<String> args = new ArrayList<>();
+        if (plan.from > 0) {
+            sel.append(MediaStore.MediaColumns.DATE_MODIFIED).append(" >= ?");
+            args.add(String.valueOf(plan.from));
+        }
+        if (plan.to > 0) {
+            if (sel.length() > 0) sel.append(" AND ");
+            sel.append(MediaStore.MediaColumns.DATE_MODIFIED).append(" < ?");
+            args.add(String.valueOf(plan.to));
+        }
+        if (plan.sizeMin > 0) {
+            if (sel.length() > 0) sel.append(" AND ");
+            sel.append(MediaStore.MediaColumns.SIZE).append(" >= ?");
+            args.add(String.valueOf(plan.sizeMin));
+        }
+        if (plan.sizeMax > 0) {
+            if (sel.length() > 0) sel.append(" AND ");
+            sel.append(MediaStore.MediaColumns.SIZE).append(" <= ?");
+            args.add(String.valueOf(plan.sizeMax));
+        }
+        final String[] selArgs = args.isEmpty() ? null : args.toArray(new String[0]);
+        final String sort = MediaStore.MediaColumns.DATE_MODIFIED + " DESC";
+        ArrayList<Panel.Row> out = new ArrayList<>();
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, proj, selArgs == null ? null : sel.toString(),
+                    selArgs, sort);
+            if (c == null) return null;
+            int pathCol = c.getColumnIndex(MediaStore.MediaColumns.DATA);
+            int nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            int sizeCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE);
+            int timeCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+            if (pathCol < 0) return null;
+            while (c.moveToNext()) {
+                if (out.size() >= max) break;
+                if (c.isNull(pathCol)) continue;
+                String path = c.getString(pathCol);
+                if (path == null || path.isEmpty()) continue;
+                String name = nameCol < 0 || c.isNull(nameCol) ? nameOf(path) : c.getString(nameCol);
+                Panel.Row r = new Panel.Row();
+                r.fullPath = path;
+                r.name = name;
+                r.size = sizeCol < 0 || c.isNull(sizeCol) ? 0 : c.getLong(sizeCol);
+                r.mtime = timeCol < 0 || c.isNull(timeCol) ? 0 : c.getLong(timeCol);
+                r.ext = ExtLink.extOf(path);
+                r.fromRoot = ROOT_PATH;
+                out.add(r);
+            }
+        } catch (SecurityException e) {
+            return null;                 // 미디어 접근 권한 없음 → Rust 폴백
+        } catch (RuntimeException e) {
+            return null;
+        } finally {
+            if (c != null) {
+                try {
+                    c.close();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    /** 찾은 결과를 패널에 담는다 — Esc·[..] 로 닫으면 원래 폴더로 돌아온다. */
+    private void applyBrainRows(int idx, BrainPlan plan, ArrayList<Panel.Row> rows, int max) {
+        Panel p = panels[idx];
+        p.rows.clear();
+        p.marks.clear();
+        p.closeScan();
+        p.searchMode = true;
+        p.searchRoot = ROOT_PATH;
+        p.searchPattern = plan.describe();
+        p.voiceLabel = plan.describe();
+        p.rows.addAll(rows);
+        p.cursor = 0;
+        p.top = 0;
+        if (views[idx] != null) {
+            views[idx].setPanel(p, idx == active);
+            views[idx].ensureCursorVisible();
+        }
+        int n = p.rows.size();
+        setMsg("[🎤] " + plan.describe() + " — " + n + "건"
+                + (n >= max ? " (" + max + "건에서 끊음)" : "")
+                + " · 한 번 더 탭=열기, Esc=닫기");
+        updateInfo();
+    }
+
+    /** 재생 — 조건에 맞는 가장 최근 파일 하나를 바로 연다. */
+    private void playBrainRow(BrainPlan plan, ArrayList<Panel.Row> rows) {
+        if (rows.isEmpty()) {
+            setMsg("[🎤] " + plan.describe() + " — 열 파일이 없습니다");
+            return;
+        }
+        Panel.Row r = rows.get(0);
+        setMsg("[🎤] " + plan.describe() + " — 최신 \"" + r.name + "\" 을(를) 엽니다");
+        openFile(r.fullPath);
+    }
+
+    /** 폴더 이동 — "다운로드 열어줘"·"내장 메모리". */
+    private void openBrainDir(BrainPlan plan) {
+        String path = plan.dirPath(ROOT_PATH);
+        if (path == null) {
+            setMsg("[🎤] " + BrainPlan.dirLabel(plan.dir)
+                    + " — 내장 메모리 안의 폴더만 말로 열 수 있습니다 ([외장] 단추로 외장을 여세요)");
+            return;
+        }
+        if (!dirExists(path)) {
+            setMsg("[🎤] " + path + " 폴더가 이 기기에 없습니다");
+            return;
+        }
+        navigate(active, path);
+        setMsg("[🎤] " + BrainPlan.dirLabel(plan.dir) + " — " + path);
+    }
+
+    /** 정렬 — "크기순 정렬". */
+    private void applyBrainSort(BrainPlan plan) {
+        if ("size_desc".equals(plan.sort) || "size_asc".equals(plan.sort)) {
+            sortKey = MdirCore.SORT_SIZE;
+            sortDesc = "size_desc".equals(plan.sort);
+        } else if ("time_desc".equals(plan.sort) || "time_asc".equals(plan.sort)) {
+            sortKey = MdirCore.SORT_TIME;
+            sortDesc = "time_desc".equals(plan.sort);
+        } else if ("ext_asc".equals(plan.sort)) {
+            sortKey = MdirCore.SORT_EXT;
+            sortDesc = false;
+        } else {
+            sortKey = MdirCore.SORT_NAME;
+            sortDesc = false;
+        }
+        savePrefs();
+        loadBoth();
+        setMsg("[🎤] 정렬: " + sortName() + (sortDesc ? " \u25BC" : " \u25B2"));
+    }
+
+    /** 보기 — "아이콘 보기"·"간단 보기"·"자세히 보기". */
+    private void applyBrainView(BrainPlan plan) {
+        if ("icons".equals(plan.view)) {
+            if (!iconView) setIconView(true);
+            else setMsg("[🎤] 이미 아이콘 보기입니다");
+            return;
+        }
+        if ("simple".equals(plan.view)) {
+            if (!simpleView) toggleSimple();
+            else setMsg("[🎤] 이미 간단 보기입니다");
+            return;
+        }
+        if (iconView) setIconView(false);
+        if (simpleView) toggleSimple();
+        setMsg("[🎤] 자세히 보기 — 이름·크기·날짜");
+    }
+
     // ────────────────────────────────────────────── [버튼 설정] (v1.0.12)
 
     /**
@@ -3208,7 +3587,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return;
         }
         dialog = DosDialog.show(this, stage, "F9 찾기",
-                new String[]{"기준 폴더: " + p.path, "이름 일부 또는 *.확장자 로 찾습니다."},
+                new String[]{
+                        "기준 폴더: " + p.path,
+                        "이름 일부 또는 *.확장자 로 찾습니다.",
+                        "말로 시켜도 됩니다 — \"사진 파일만\" · \"2000년대 동영상\" · \"어제 받은 apk\"",
+                },
                 "*.jpg", new String[]{"찾기", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -3218,11 +3601,21 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                         final String rootPath = p.path;
                         final String pat = input.trim();
                         final int idx = active;
+                        if (BrainPlan.looksLikeCommand(pat)) {
+                            // v1.0.15 — 두 낱말 이상·시키는 말이면 두뇌가 알아듣는다
+                            setMsg("[🎤] \"" + pat + "\"");
+                            runBrain(pat);
+                            return;
+                        }
                         runBgSearch(idx, rootPath, pat);
                     }
                 });
     }
 
+    /**
+     * F9 찾기 — `뒤에서 훑기 전에 자연어 명령인지 본다 (v1.0.15: `looksLikeCommand`).
+     * `보고서` 처럼 낱말 하나만 친 경우는 예전 그대로 지금 폴더에서 이름 찾기.
+     */
     private void runBgSearch(final int idx, final String rootPath, final String pat) {
         final DosDialog busy = DosDialog.show(this, stage, "F9 찾기",
                 new String[]{"\"" + pat + "\" 를 찾는 중...", rootPath}, null, null, null);

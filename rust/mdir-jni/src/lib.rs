@@ -8,9 +8,10 @@
 //! 모든 실패는 Result 로 받아 문자열로 바꾼다.
 
 use jni::objects::{JBooleanArray, JClass, JObjectArray, JString};
-use jni::sys::{jboolean, jint, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::JNIEnv;
 
+use mdir_core::brain;
 use mdir_core::gallery;
 use mdir_core::json;
 use mdir_core::list::{list_dir, ListOptions};
@@ -364,6 +365,49 @@ pub extern "system" fn Java_com_hsh_mdir_MdirCore_zipList(
                 .collect();
             reply(&mut env, json::ok_object(&[("items", json::arr(&arr))]))
         }
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+/// v1.0.15 — 말 한 마디를 두뇌(`brain.rs`)가 읽어 무엇을 할지 JSON 으로 돌려준다.
+/// `{"ok":true,"action":"smart_search","kind":"video","from":..,"to":..,"keyword":..,"label":..}`
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_interpretBrain(
+    mut env: JNIEnv,
+    _c: JClass,
+    query: JString,
+    now_secs: jlong,
+) -> jstring {
+    let q = jstr(&mut env, &query);
+    let now = if now_secs <= 0 { 0 } else { now_secs as u64 };
+    if now == 0 {
+        return fail(&mut env, "시각을 읽지 못했습니다");
+    }
+    reply(&mut env, brain::interpret_json(&q, now))
+}
+
+/// v1.0.15 — `interpretBrain` 이 고른 조건으로 저장소를 직접 훑는다 (MediaStore 에 없는 파일).
+/// 기간은 초 단위(`from` 포함·`to` 미포함), `sizeMin`·`sizeMax` 는 바이트(0 이면 제한 없음).
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_brainSearch(
+    mut env: JNIEnv,
+    _c: JClass,
+    root: JString,
+    kind: jint,
+    mtime_from: jlong,
+    mtime_to: jlong,
+    size_min: jlong,
+    size_max: jlong,
+    keyword: JString,
+    max: jint,
+    hidden: jboolean,
+) -> jstring {
+    let r = jstr(&mut env, &root);
+    let kw = jstr(&mut env, &keyword);
+    let cap = if max <= 0 { 500 } else { max as usize };
+    let plan = brain::search_plan(kind, mtime_from, mtime_to, size_min, size_max, &kw);
+    match brain::search(&r, &plan, cap, hidden != 0) {
+        Ok(rep) => reply(&mut env, rep.to_json()),
         Err(e) => fail(&mut env, &e.message()),
     }
 }

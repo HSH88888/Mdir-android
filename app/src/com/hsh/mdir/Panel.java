@@ -52,6 +52,12 @@ class Panel {
     boolean mediaFolders = false;
 
     /**
+     * v1.0.15 — [🎤] 로 말해 찾은 결과를 보여 주는 중이면 그 설명("2000년대 · 동영상").
+     * null 이면 말로 찾은 목록이 아니다(머리줄·빈 목록 안내에 쓴다).
+     */
+    String voiceLabel;
+
+    /**
      * 최근 파일·미디어처럼 저장소를 훑은 결과를 보여 주는 중인가.
      * 참이면 [..]·Esc 로 닫고, 항목 이름은 기준 폴더부터의 상대 경로로 보여 준다.
      */
@@ -73,6 +79,11 @@ class Panel {
         mediaKind = MediaScan.NONE;
         mediaFolders = false;
         return true;
+    }
+
+    /** 말로 찾은 목록 표시를 지운다 (v1.0.15) — 폴더를 옮기거나 다시 읽을 때. */
+    void clearVoice() {
+        voiceLabel = null;
     }
 
     // ── v1.0.7 외장 메모리 폴더 접근(SAF) 모드

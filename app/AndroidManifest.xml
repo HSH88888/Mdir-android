@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hsh.mdir"
-    android:versionCode="15"
-    android:versionName="1.0.14">
+    android:versionCode="16"
+    android:versionName="1.0.15">
 
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
 
@@ -27,6 +27,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" />
+        </intent>
+        <!-- v1.0.15 — [🎤] 말로 찾기: 기기에 깔린 음성 인식(RecognizerIntent)을 볼 수 있게 -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
     </queries>
 

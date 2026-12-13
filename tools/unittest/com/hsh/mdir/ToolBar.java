@@ -23,6 +23,10 @@ package com.hsh.mdir;
  *   · 바로 옆에 **[아-] · [아+]** 를 두어 열 수를 즉석에서 바꾸고, [연결] 은 그 오른쪽에 둔다.
  *     아- = 타일 크게(8→6→5→4→3→2), 아+ = 타일 작게(2→3→4→5→6→8).
  *
+ * v1.0.15 툴바 — 보기 줄 맨 끝에 **[🎤]** (말로 찾기·실행)를 더했다.
+ *   · 글리프 하나짜리 좁은 단추(26dp)라, 갤럭시 S25 세로(405dp)에서도 툴바가 2줄 그대로다.
+ *   · [버튼 설정] 에서 `음성` 을 끄면 흐름에서 빠진다(기본은 보임).
+ *
  * [파일 정보] 를 켜면 폭이 좁을 때는 패널 아래·키보드 위에 한 줄 상자로,
  * 폭이 충분할 때(v1.0.6)는 목록 오른쪽 세로 패널로 커서 항목의 아이콘·이름·경로·크기·날짜·권한을 보여 준다.
  *
@@ -49,9 +53,32 @@ final class ToolBar {
             {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북", SETUP},
     };
 
+    /** v1.0.15 — 말로 찾기·실행 단추의 이름(저장·[버튼 설정] 에 쓰는 말). */
+    static final String VOICE = "음성";
+
+    /** 그 단추에 그리는 글리프 — 마이크 하나. */
+    static final String VOICE_LABEL = "\uD83C\uDFA4";
+
+    /** [🎤] 단추의 최소 폭 (dp) — 글리프 하나짜리라 좁게 두어 줄이 늘지 않게 한다. */
+    static final int VOICE_MIN_DP = 26;
+
+    /**
+     * 항목마다의 최소 폭 (dp) — [🎤] 는 26dp, 나머지는 34dp.
+     * (MainActivity.barItem 이 이 값으로 setMinimumWidth 를 하고, 시험도 같은 값을 쓴다.)
+     */
+    static int minWidthDp(String item) {
+        return VOICE.equals(item) ? VOICE_MIN_DP : 34;
+    }
+
+    /** 툴바에 실제로 그리는 글자 — [음성] 은 마이크 글리프 하나(MainActivity.barItem 과 같아야 한다). */
+    static String textOf(String item) {
+        return VOICE.equals(item) ? VOICE_LABEL : item;
+    }
+
     /** 3줄 — 보기. 이것도 늘 보인다(사용자가 가장 많이 쓴다).
-     *  v1.0.14 — [아이콘] 바로 옆에 [아-][아+] 를 두고 [연결] 을 그 오른쪽으로 밀었다. */
-    static final String[] BOTTOM = {"가-", "가+", "글자", "자세히", "간단", "아이콘", "아-", "아+", "연결"};
+     *  v1.0.14 — [아이콘] 바로 옆에 [아-][아+] 를 두고 [연결] 을 그 오른쪽으로 밀었다.
+     *  v1.0.15 — 맨 끝에 말로 찾기·실행 [🎤] (이름은 `음성`). */
+    static final String[] BOTTOM = {"가-", "가+", "글자", "자세히", "간단", "아이콘", "아-", "아+", "연결", VOICE};
 
     /** 항목 사이 간격 (dp) — MainActivity.barLp 의 rightMargin 과 같다. */
     static final float GAP_DP = 3f;
@@ -69,8 +96,11 @@ final class ToolBar {
 
     /** 이 폭(dp) 이상이면 [파일 정보]를 오른쪽 세로 패널로 옮긴다 — 펼친 폴드·가로 화면. */
     static final float INFO_SIDE_MIN_DP = 560f;
-    /** 오른쪽 세로 패널 폭 (dp). */
-    static final int INFO_SIDE_DP = 200;
+    /** 오른쪽 세로 패널 폭의 기본 비율 — 화면 가로 폭의 약 34%. */
+    static final float INFO_SIDE_RATIO = 0.34f;
+    /** 오른쪽 세로 패널 폭의 하한·상한 (dp) — v1.0.15. */
+    static final int INFO_SIDE_MIN_WIDTH_DP = 240;
+    static final int INFO_SIDE_MAX_WIDTH_DP = 300;
     /** 접었을 때 남는 손잡이 폭 (dp) — 접기/펼치기 단추만 남는다. */
     static final int INFO_RAIL_DP = 26;
 
@@ -201,6 +231,19 @@ final class ToolBar {
      */
     static boolean infoSideAllowed(float widthDp) {
         return widthDp >= INFO_SIDE_MIN_DP;
+    }
+
+    /**
+     * 오른쪽 [파일 정보] 패널의 폭 (dp) — v1.0.15.
+     *
+     * 화면 가로 폭의 약 34% 를 쓰되 240dp 아래·300dp 위로는 가지 않는다.
+     * (800dp 가로 → 272dp, 펼친 폴드 673dp → 240dp, 아주 넓은 화면 → 300dp)
+     */
+    static int infoSideWidthDp(float screenWidthDp) {
+        int w = Math.round(screenWidthDp * INFO_SIDE_RATIO);
+        if (w < INFO_SIDE_MIN_WIDTH_DP) w = INFO_SIDE_MIN_WIDTH_DP;
+        if (w > INFO_SIDE_MAX_WIDTH_DP) w = INFO_SIDE_MAX_WIDTH_DP;
+        return w;
     }
 
     // ────────────────────────────────────── 패널 배치 (1칸 크게 / 2패널)

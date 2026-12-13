@@ -30,6 +30,8 @@ cp ../../app/src/com/hsh/mdir/SimpleColumns.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MediaScan.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/BrainPlan.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/MdirCore.java com/hsh/mdir/
 "$JDK/bin/javac" -d out com/hsh/mdir/Panel.java com/hsh/mdir/Hangul.java com/hsh/mdir/ToolBar.java \
     com/hsh/mdir/OpenRule.java com/hsh/mdir/ExtRule.java \
     com/hsh/mdir/ListScroll.java com/hsh/mdir/KeyLayout.java \
@@ -40,6 +42,7 @@ cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
     com/hsh/mdir/ExtLink.java com/hsh/mdir/IconGrid.java \
     com/hsh/mdir/SimpleColumns.java \
     com/hsh/mdir/MediaScan.java com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/BarPrefs.java \
+    com/hsh/mdir/BrainPlan.java com/hsh/mdir/MdirCore.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
     com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java \
     com/hsh/mdir/ListScrollTest.java com/hsh/mdir/KeyLayoutTest.java \
@@ -49,7 +52,8 @@ cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
     com/hsh/mdir/PlayerStateTest.java com/hsh/mdir/VideoFitTest.java \
     com/hsh/mdir/ExtLinkTest.java com/hsh/mdir/IconGridTest.java \
     com/hsh/mdir/SimpleColumnsTest.java \
-    com/hsh/mdir/MediaScanTest.java com/hsh/mdir/MediaStoreQueryTest.java com/hsh/mdir/BarPrefsTest.java
+    com/hsh/mdir/MediaScanTest.java com/hsh/mdir/MediaStoreQueryTest.java com/hsh/mdir/BarPrefsTest.java \
+    com/hsh/mdir/BrainPlanTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
 echo "── Hangul"
@@ -92,3 +96,5 @@ echo "── MediaStoreQuery (MediaStore 목록 → 파일·폴더 최신순)"
 "$JDK/bin/java" -cp out com.hsh.mdir.MediaStoreQueryTest
 echo "── BarPrefs ([버튼 설정] 목록·저장 형식)"
 "$JDK/bin/java" -cp out com.hsh.mdir.BarPrefsTest
+echo "── BrainPlan (🎤 말로 찾기 판단 읽기·정렬)"
+"$JDK/bin/java" -cp out com.hsh.mdir.BrainPlanTest

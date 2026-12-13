@@ -20,6 +20,15 @@ public final class MdirCore {
     public static final int KIND_AUDIO = 1;
     public static final int KIND_VIDEO = 2;
 
+    // ── v1.0.15 두뇌가 고르는 파일 종류 (`mdir-core::brain::K_*` 와 값이 같아야 한다)
+    public static final int BRAIN_ALL = 0;
+    public static final int BRAIN_PHOTO = 1;
+    public static final int BRAIN_VIDEO = 2;
+    public static final int BRAIN_AUDIO = 3;
+    public static final int BRAIN_APK = 4;
+    public static final int BRAIN_DOC = 5;
+    public static final int BRAIN_ZIP = 6;
+
     private MdirCore() {
     }
 
@@ -75,4 +84,21 @@ public final class MdirCore {
     public static native String zipExtract(String zipPath, String dst);
 
     public static native String zipList(String zipPath);
+
+    /**
+     * v1.0.15 — 말 한 마디를 두뇌(`mdir-core::brain`)가 읽어 판단 결과를 돌려준다.
+     * `{"ok":true,"action":"smart_search","kind":"video","from":946652400,"to":1262271600,
+     *   "sizeMin":0,"sizeMax":0,"keyword":"","sort":"time_desc","view":"","dir":"",
+     *   "play":false,"label":"2000년대 · 동영상","unknown":false}`
+     */
+    public static native String interpretBrain(String query, long nowSecs);
+
+    /**
+     * v1.0.15 — 두뇌가 고른 조건으로 저장소를 직접 훑는다 (MediaStore 에 없는 파일 폴백).
+     * 기간은 초(`from` 포함·`to` 미포함), 크기는 바이트(0 이면 제한 없음), 이름은 초성·오타 허용.
+     * `{"ok":true,"items":[{"p","n","s","t","x","sc"}],"count":n,"scanned":n,"truncated":false}`
+     */
+    public static native String brainSearch(String root, int kind, long mtimeFrom, long mtimeTo,
+                                            long sizeMin, long sizeMax, String keyword, int max,
+                                            boolean showHidden);
 }

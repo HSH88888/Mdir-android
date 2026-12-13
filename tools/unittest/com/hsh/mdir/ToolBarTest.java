@@ -51,8 +51,8 @@ public class ToolBarTest {
         check("1줄 항목 순서 (v1.0.11 그대로)", same(ToolBar.TOP, "내장", "외장", "다운로드", "사진",
                 "문서", "최근 파일", "파일 정보"), java.util.Arrays.toString(ToolBar.TOP));
         check("1줄 두 번째 칸이 외장", "외장".equals(ToolBar.TOP[1]), ToolBar.TOP[1]);
-        check("3줄 항목 순서 (v1.0.14 — 아이콘 옆에 아-·아+)", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히",
-                "간단", "아이콘", "아-", "아+", "연결"), java.util.Arrays.toString(ToolBar.BOTTOM));
+        check("3줄 항목 순서 (v1.0.15 — 끝에 [🎤] 음성)", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히",
+                "간단", "아이콘", "아-", "아+", "연결", "음성"), java.util.Arrays.toString(ToolBar.BOTTOM));
         check("내림 두 줄", ToolBar.MORE.length == 2, "" + ToolBar.MORE.length);
         check("내림 1줄 = 미디어 8가지", same(ToolBar.MEDIA, "사진파일", "사진폴더", "음악",
                 "음악파일", "음악폴더", "영상", "영상파일", "영상폴더"), java.util.Arrays.toString(ToolBar.MEDIA));
@@ -60,22 +60,23 @@ public class ToolBarTest {
                 "테마", "키보드", "노트북", "버튼 설정"), java.util.Arrays.toString(ToolBar.MORE[1]));
 
         String[] folded = ToolBar.flowItems(false);
-        check("접힘 = 1줄(7) + 3줄(9) = 16칸", folded.length == 16, "" + folded.length);
+        check("접힘 = 1줄(7) + 3줄(10) = 17칸", folded.length == 17, "" + folded.length);
         check("접힘 첫 칸은 내장", folded[0].equals("내장"), folded[0]);
-        check("접힘 끝 칸은 연결", folded[folded.length - 1].equals("연결"),
+        check("접힘 끝 칸은 [🎤] 음성", folded[folded.length - 1].equals("음성"),
                 folded[folded.length - 1]);
         check("접힘 — 간단 뒤가 아이콘", folded[11].equals("간단") && folded[12].equals("아이콘"),
                 folded[11] + "/" + folded[12]);
         check("접힘 — 아이콘 뒤가 아-·아+ (바로 옆)", folded[13].equals("아-") && folded[14].equals("아+"),
                 folded[13] + "/" + folded[14]);
         check("접힘 — 아+ 뒤가 연결 (연결은 그 오른쪽)", folded[15].equals("연결"), folded[15]);
+        check("접힘 끝 칸은 [🎤] 음성", folded[16].equals("음성"), folded[16]);
         check("접힘에 배치·환경 없음", !ToolBar.inFolded("노트북"), "");
         check("접힘이 미디어 목록 없음", !ToolBar.inFolded("사진파일"), "");
         check("접힘에 사진 바로 가기", ToolBar.inFolded("사진"), "");
         check("접힘이 [버튼 설정] 없음 (∨ 안)", !ToolBar.inFolded(ToolBar.SETUP), "");
 
         String[] open = ToolBar.flowItems(true);
-        check("펼침 = 16 + 내림 15 = 31칸", open.length == 31, "" + open.length);
+        check("펼침 = 17 + 내림 15 = 32칸", open.length == 32, "" + open.length);
         check("펼침 — 파일 정보 뒤가 사진파일", open[6].equals("파일 정보") && open[7].equals("사진파일"),
                 open[6] + "/" + open[7]);
         check("펼침 — 영상폴더 뒤가 1칸", open[14].equals("영상폴더") && open[15].equals("1칸"),
@@ -83,8 +84,12 @@ public class ToolBarTest {
         check("펼침 — 노트북 뒤가 [버튼 설정]", open[20].equals("노트북") && open[21].equals("버튼 설정"),
                 open[20] + "/" + open[21]);
         check("펼침 — [버튼 설정] 뒤가 가-", open[22].equals("가-"), open[22]);
+        check("[🎤] 음성은 늘 보인다 (접힘)", ToolBar.inFolded("음성"), "");
+        check("[🎤] 음성이 내림 영역에 없다", !ToolBar.inDropdown("음성"), "");
+        check("줄번호 2 — 음성", ToolBar.rowOf("음성") == ToolBar.ROW_BOTTOM, "" + ToolBar.rowOf("음성"));
         check("펼침 — 아이콘 뒤가 아-", open[27].equals("아이콘") && open[28].equals("아-"),
                 open[27] + "/" + open[28]);
+        check("펼침 — 맨 끝이 [🎤] 음성", open[31].equals("음성"), open[31]);
 
         for (String s : ToolBar.TOP) {
             check("늘 보임 — " + s, ToolBar.inFolded(s), s);
@@ -131,7 +136,7 @@ public class ToolBarTest {
         int folded405 = ToolBar.rowsIn(ToolBar.rowOfItems(foldedW, 3f, 405f, 37f));
         int open374 = ToolBar.rowsIn(ToolBar.rowOfItems(openW, 3f, 374f, 37f));
         int open667 = ToolBar.rowsIn(ToolBar.rowOfItems(openW, 3f, 667f, 37f));
-        check("접힘 405dp(갤럭시 S25 세로) — 2줄 (v1.0.11 과 같다)", folded405 == 2, "" + folded405);
+        check("접힘 405dp(갤럭시 S25 세로) — 2줄 ([🎤] 를 더해도 그대로)", folded405 == 2, "" + folded405);
         check("접힘 374dp(접힌 폴드) — 3줄", folded374 == 3, "" + folded374);
         check("펼침 374dp — 5줄", open374 == 5, "" + open374);
         check("펼침 667dp — 3줄", open667 == 3, "" + open667);
@@ -142,8 +147,19 @@ public class ToolBarTest {
         check("폰 세로 411dp 는 아래 상자", !ToolBar.infoSideAllowed(411f), "");
         check("펼친 폴드 673dp 는 오른쪽 패널", ToolBar.infoSideAllowed(673f), "");
         check("가로 800dp 는 오른쪽 패널", ToolBar.infoSideAllowed(800f), "");
-        check("세로 패널 폭 200dp", ToolBar.INFO_SIDE_DP == 200, "" + ToolBar.INFO_SIDE_DP);
         check("접힌 손잡이 폭 26dp", ToolBar.INFO_RAIL_DP == 26, "" + ToolBar.INFO_RAIL_DP);
+
+        // v1.0.15 — 오른쪽 패널 폭 = 화면 가로 폭의 약 34%, 240~300dp 로 자른다
+        check("가로 800dp → 272dp (34%)", ToolBar.infoSideWidthDp(800f) == 272,
+                "" + ToolBar.infoSideWidthDp(800f));
+        check("펼친 폴드 673dp → 240dp (하한)", ToolBar.infoSideWidthDp(673f) == 240,
+                "" + ToolBar.infoSideWidthDp(673f));
+        check("아주 넓은 1200dp → 300dp (상한)", ToolBar.infoSideWidthDp(1200f) == 300,
+                "" + ToolBar.infoSideWidthDp(1200f));
+        check("모든 폭에서 240~300dp", ToolBar.infoSideWidthDp(560f) >= 240
+                && ToolBar.infoSideWidthDp(2000f) <= 300, "");
+        check("왼쪽 목록이 패널보다 넓다 (800dp)", 800 - ToolBar.infoSideWidthDp(800f) > ToolBar.infoSideWidthDp(800f),
+                "");
 
         System.out.println("[1칸 크게 = 패널 하나가 100%]");
         check("활성 패널 보임", ToolBar.panelVisible(true, 0, 0), "");
@@ -184,15 +200,21 @@ public class ToolBarTest {
     static int[] widthsOf(String[] items) {
         int[] out = new int[items.length];
         for (int i = 0; i < items.length; i++) {
-            out[i] = Math.max(34, Math.round(textW(items[i]) + 12));
+            // v1.0.15 — [🎤] 는 글리프 하나짜리 좁은 단추(최소 26dp), 나머지는 34dp
+            out[i] = Math.max(ToolBar.minWidthDp(items[i]),
+                    Math.round(textW(ToolBar.textOf(items[i])) + 12));
         }
         return out;
     }
 
     static float textW(String s) {
+        // v1.0.15 — 글자 하나(코드 포인트)를 한 칸으로 센다. 🎤 같은 그림 글자는 UTF-16 으로
+        // 두 칸이지만 화면에는 한 글자로 그려지므로, 그대로 세면 폭을 두 배로 잡는다.
         float w = 0f;
-        for (int i = 0; i < s.length(); i++) {
-            w += s.charAt(i) < 0x80 ? 7.5f : 12.5f;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            w += cp < 0x80 ? 7.5f : 12.5f;
+            i += Character.charCount(cp);
         }
         return w;
     }

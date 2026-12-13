@@ -461,7 +461,9 @@ class DirPanelView extends View {
         pText.setTextAlign(Paint.Align.LEFT);
         String head;
         if (panel.searchMode) {
-            head = "F9 \"" + panel.searchPattern + "\"";
+            head = panel.voiceLabel != null
+                    ? "[\uD83C\uDFA4] \"" + panel.voiceLabel + "\""
+                    : "F9 \"" + panel.searchPattern + "\"";
         } else if (panel.recentMode) {
             head = "[최근 파일] 최근에 고친 순";
         } else if (panel.mediaKind != MediaScan.NONE) {
@@ -496,7 +498,8 @@ class DirPanelView extends View {
         // 빈 영역은 그대로 두고, 아래쪽 힌트
         if (n == 0) {
             pText.setColor(Dos.YELLOW);
-            c.drawText(panel.searchMode ? "찾은 항목이 없습니다"
+            c.drawText(panel.searchMode
+                            ? (panel.voiceLabel != null ? "말로 찾은 항목이 없습니다" : "찾은 항목이 없습니다")
                             : (panel.recentMode ? "최근에 고친 파일이 없습니다"
                             : (panel.mediaKind != MediaScan.NONE
                             ? MediaScan.emptyText(panel.mediaKind, panel.mediaFolders)

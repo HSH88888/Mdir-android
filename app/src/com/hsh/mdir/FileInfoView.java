@@ -322,8 +322,12 @@ class FileInfoView extends View {
         float maxW = w - x - pad - Dos.dp(getContext(), 2);
         if (maxW < Dos.dp(getContext(), 20)) return;
 
-        // 아이콘 칸 — 위쪽 정사각형 (세로 패널은 폭이 좁아 56dp 면 충분하다)
-        int box = Math.min(Math.round(maxW), Dos.dp(getContext(), 56));
+        // 아이콘 칸 — 위쪽 정사각형. v1.0.15 — 패널이 화면 맨 위부터 맨 아래까지 세로 100% 를
+        //  쓰게 되어 자리가 넉넉하므로, 폭을 다 쓰고 세로도 남는 공간의 45% 까지 키운다
+        //  (작은 패널에서는 예전처럼 56dp). 사진·영상 썸네일이 그만큼 크게 보인다.
+        float availH = h - pad * 2f - Dos.dp(getContext(), 2);
+        int box = Math.min(Math.round(maxW),
+                Math.max(Dos.dp(getContext(), 56), Math.round(availH * 0.45f)));
         iconBox.set(x, pad + Dos.dp(getContext(), 2), x + box, pad + Dos.dp(getContext(), 2) + box);
         drawIcon(c, Math.round(x), pad + Dos.dp(getContext(), 2), box);
         if (kind == KIND_IMAGE) zoomMark(c);

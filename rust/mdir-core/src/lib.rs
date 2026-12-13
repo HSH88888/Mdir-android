@@ -3,6 +3,7 @@
 //! 정통 도스 MDIR III 의 2패널 조작에 필요한 모든 파일 연산을 담는다.
 //! Android 쪽(`mdir-jni`)과 명령줄 예제(`examples/`)가 같은 코드를 쓴다.
 
+pub mod brain;
 pub mod error;
 pub mod gallery;
 pub mod json;
@@ -18,7 +19,7 @@ pub mod zip;
 pub use error::{ErrKind, FsError, FsResult};
 
 /// 앱·엔진 버전.
-pub const VERSION: &str = "1.0.12";
+pub const VERSION: &str = "1.0.15";
 
 /// 정렬 기준 (Java 쪽 `MdirCore.SORT_*` 와 값이 같아야 한다).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

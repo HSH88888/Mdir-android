@@ -32,7 +32,7 @@ public class JniTest {
 
         System.out.println("[1] version");
         String v = MdirCore.version();
-        check("version == 1.0.12", "1.0.12".equals(v), v);
+        check("version == 1.0.15", "1.0.15".equals(v), v);
 
         System.out.println("[2] list");
         File a = new File(tmp, "한글 폴더");
@@ -266,6 +266,64 @@ public class JniTest {
         check("없는 폴더 → 오류 JSON", noRoot.contains("\"ok\":false"), noRoot);
         String zeroMax = MdirCore.mediaFiles(media.getAbsolutePath(), MdirCore.KIND_PHOTO, 0, false);
         check("max 0 이면 기본값(500)으로 — 오류 아님", zeroMax.contains("\"ok\":true"), zeroMax);
+
+        System.out.println("[13] interpretBrain / brainSearch (🎤 말로 찾기 — v1.0.15)");
+        // 2026-12-13 16:27:56 KST
+        long now = 1_797_146_876L;
+        String p1 = MdirCore.interpretBrain("사진 파일만 검색해줘", now);
+        check("사진 파일만 → media_files", p1.contains("\"action\":\"media_files\""), p1);
+        check("사진 파일만 → kind photo", p1.contains("\"kind\":\"photo\""), p1);
+
+        String p2 = MdirCore.interpretBrain("2000년대 동영상 파일만 찾아줘", now);
+        check("2000년대 동영상 → smart_search", p2.contains("\"action\":\"smart_search\""), p2);
+        check("2000년대 동영상 → kind video", p2.contains("\"kind\":\"video\""), p2);
+        check("2000년대 시작 = 946652400", p2.contains("\"from\":946652400"), p2);
+        check("2000년대 끝 = 1262271600", p2.contains("\"to\":1262271600"), p2);
+
+        String p3 = MdirCore.interpretBrain("동영상 파일만 재생해줘", now);
+        check("동영상 재생 → play_latest", p3.contains("\"action\":\"play_latest\""), p3);
+        check("동영상 재생 → play true", p3.contains("\"play\":true"), p3);
+
+        String p4 = MdirCore.interpretBrain("다운로드 열어줘", now);
+        check("다운로드 열어줘 → open_dir", p4.contains("\"action\":\"open_dir\""), p4);
+        check("다운로드 열어줘 → dir download", p4.contains("\"dir\":\"download\""), p4);
+
+        String p5 = MdirCore.interpretBrain("용량 큰 영상", now);
+        check("용량 큰 영상 → sizeMin 50MB", p5.contains("\"sizeMin\":52428800"), p5);
+
+        String p6 = MdirCore.interpretBrain("ㅁㄷㅇ 찾아줘", now);
+        check("ㅁㄷㅇ → keyword", p6.contains("\"keyword\":\"ㅁㄷㅇ\""), p6);
+
+        String p7 = MdirCore.interpretBrain("크기순 정렬", now);
+        check("크기순 정렬 → sort", p7.contains("\"action\":\"sort\"") && p7.contains("\"sort\":\"size_desc\""), p7);
+
+        // Rust 가 직접 저장소를 훑는 폴백 — 기간·종류·이름
+        File scan = new File(tmp, "두뇌");
+        new File(scan, "Download").mkdirs();
+        new File(scan, "DCIM").mkdirs();
+        write(new File(scan, "DCIM/마이디어.jpg"), "x".getBytes(StandardCharsets.UTF_8));
+        write(new File(scan, "DCIM/바다.jpg"), "x".getBytes(StandardCharsets.UTF_8));
+        write(new File(scan, "Download/마이디어.apk"), "x".getBytes(StandardCharsets.UTF_8));
+        write(new File(scan, "Download/보고서.hwp"), "x".getBytes(StandardCharsets.UTF_8));
+
+        String s1 = MdirCore.brainSearch(scan.getAbsolutePath(), MdirCore.BRAIN_PHOTO, 0, 0, 0, 0, "", 50, false);
+        check("brainSearch 사진 2개", s1.contains("\"count\":2"), s1);
+        check("brainSearch 사진만", s1.contains("마이디어.jpg") && s1.contains("바다.jpg")
+                && !s1.contains("보고서.hwp"), s1);
+
+        String s2 = MdirCore.brainSearch(scan.getAbsolutePath(), MdirCore.BRAIN_ALL, 0, 0, 0, 0, "ㅁㄷㅇ", 50, false);
+        check("brainSearch 초성 2개", s2.contains("\"count\":2"), s2);
+        check("brainSearch 초성 = 마이디어 둘", s2.contains("마이디어.jpg") && s2.contains("마이디어.apk"), s2);
+
+        String s3 = MdirCore.brainSearch(scan.getAbsolutePath(), MdirCore.BRAIN_ALL, 946652400L, 1262271600L,
+                0, 0, "", 50, false);
+        check("brainSearch 2000년대 → 0건", s3.contains("\"count\":0"), s3);
+
+        String s4 = MdirCore.brainSearch("/no/such/dir", MdirCore.BRAIN_ALL, 0, 0, 0, 0, "", 10, false);
+        check("brainSearch 없는 폴더 → 오류 JSON", s4.contains("\"ok\":false"), s4);
+
+        String s5 = MdirCore.interpretBrain("", now);
+        check("빈 문장 → unknown", s5.contains("\"unknown\":true"), s5);
 
         System.out.println();
         System.out.println("결과: " + pass + " 통과, " + fail + " 실패");

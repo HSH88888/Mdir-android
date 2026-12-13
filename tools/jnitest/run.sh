@@ -2,7 +2,7 @@
 # JNI 통합 시험: 호스트 JVM 에서 libmdir.so 를 실제로 불러 Java↔Rust 경계를 검사한다.
 set -eu
 cd "$(dirname "$0")"
-JDK=${JAVA_HOME:-/workspace/toolchain/jdk-17.0.21+9}
+JDK=${JAVA_HOME:-/workspace/toolchain/jdk17}
 CARGO_HOME=${CARGO_HOME:-/workspace/.cargo}
 export PATH="$CARGO_HOME/bin:$JDK/bin:$PATH"
 export RUSTUP_HOME=${RUSTUP_HOME:-/workspace/.rustup}
