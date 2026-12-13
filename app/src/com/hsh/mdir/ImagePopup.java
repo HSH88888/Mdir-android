@@ -43,7 +43,9 @@ import java.util.Map;
  *    (일반 화면·전체화면 모두 같다. 가운데 두 번 탭은 2.5배 확대라 한 번 탭과 구분해 잠깐 미룬다)
  *  · 두 번 탭 = 2.5배 ↔ 맞춤 · 두 손가락 = 확대·축소(맞춤~8배) · 확대 중에는 사진을 민다
  *  · [자동] = 꺼짐 → 3초 → 5초 (켜져 있으면 그 간격으로 다음 장, 마지막에서 멈춤, 화면 꺼짐 방지)
- *  · [전체] = 제목줄·아래 바·시스템 바까지 숨김 · [✕] · 바깥 탭 · 뒤로 가기 = 닫기
+ *  · [전체] = 제목줄·아래 바·시스템 바까지 숨김 · [✕] · 뒤로 가기 = 닫기
+ *  · v1.0.24 — 창을 화면 전체(상태바·내비게이션 바 안쪽 100%)에 꽉 채우고 하단 2줄 단추를
+ *    화면 맨 아래에 붙였다 — 사진 자리(imgArea)가 예전보다 크게 넓어진다.
  *
  * 그림 목록과 지금 위치는 Rust 엔진(`mdir-core::gallery`)이 계산해 넘겨 준다. 넘어갈 때는
  * 바로 다음·이전 한 장을 뒤에서 미리 읽어 두어(인접 3장만 기억) 끊기지 않는다.
@@ -244,16 +246,25 @@ class ImagePopup extends View {
             BitmapFactory.Options bd = new BitmapFactory.Options();
             bd.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(path, bd);
-            w = bd.outWidth;
-            h = bd.outHeight;
+            int orient = ExifFix.orientation(path);          // v1.0.24 — 카톡·카메라 사진이 눕지 않게
+            int[] up = ExifFix.size(orient, bd.outWidth, bd.outHeight);
+            w = up[0];
+            h = up[1];
+            int rawW = bd.outWidth;
+            int rawH = bd.outHeight;
             int sample = 1;
-            while ((w > 0 && w / sample > MAX_SIDE) || (h > 0 && h / sample > MAX_SIDE)) {
+            while ((rawW > 0 && rawW / sample > MAX_SIDE) || (rawH > 0 && rawH / sample > MAX_SIDE)) {
                 sample *= 2;
             }
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inSampleSize = sample;
             b = BitmapFactory.decodeFile(path, o);
-            if (b == null) e = "사진을 읽지 못했습니다";
+            if (b == null) {
+                e = "사진을 읽지 못했습니다";
+            } else {
+                // 정방향으로 돌린 뒤부터 모든 계산(맞춤·확대·패닝)은 이 비트맵 크기로 한다.
+                b = ExifFix.upright(b, orient);
+            }
         } catch (OutOfMemoryError m) {
             e = "사진이 너무 큽니다 — 다른 앱으로 열어 보세요";
         } catch (RuntimeException ex) {
@@ -374,11 +385,14 @@ class ImagePopup extends View {
             imgArea.set(box);
             return;
         }
-        // 화면 둘레를 6%·8% 비워 두어 어둡게 덮인 뒤 화면이 보이게 한다 — "팝업"으로 읽히게.
-        float mx = Math.max(Dos.dp(getContext(), 8), w * 0.06f);
-        float my = Math.max(Dos.dp(getContext(), 12), h * 0.08f);
-        float bw = Math.max(Dos.dp(getContext(), 160), w - mx * 2);
-        float bh = Math.max(Dos.dp(getContext(), 160), h - my * 2);
+        // v1.0.24 — 팝업 박스를 없애고 **가용 화면 전체**를 쓴다.
+        //  예전에는 둘레를 6%·8% 비워 두어 위아래·양옆에 어두운 여백이 크게 남고, 그 위에
+        //  하단 단추 바가 떠 있는 것처럼 보였다. 지금은 창 전체가 곧 팝업 상자다
+        //  (상태바·내비게이션 바는 window 가 이미 빼고 준 높이라 그 안쪽 100% 를 쓴다).
+        float mx = 0f;
+        float my = 0f;
+        float bw = Math.max(Dos.dp(getContext(), 160), w);
+        float bh = Math.max(Dos.dp(getContext(), 160), h);
         float bx = (w - bw) / 2f;
         float by = (h - bh) / 2f;
         box.set(bx, by, bx + bw, by + bh);
@@ -824,8 +838,8 @@ class ImagePopup extends View {
 
     /**
      * 한 번 탭 (v1.0.10) — ① 단추를 먼저 본다 ② 사진 왼쪽/오른쪽 **1/3** 은 이전/다음
-     * ③ 사진 **가운데 1/3** 은 위·아래 바 토글(두 번 탭이면 2.5배) ④ 사진 밖은 바 토글·닫기.
-     * 전체화면에서도 같은 규칙이다.
+     * ③ 사진 **가운데 1/3** 은 위·아래 바 토글(두 번 탭이면 2.5배) ④ 사진 밖은 바 토글.
+     * 전체화면에서도 같은 규칙이다. (v1.0.24 — 창이 화면을 꽉 채워 "바깥"은 없어졌다)
      */
     private void tap(float x, float y) {
         if (chrome) {

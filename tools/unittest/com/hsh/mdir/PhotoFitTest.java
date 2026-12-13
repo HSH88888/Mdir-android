@@ -129,6 +129,40 @@ public class PhotoFitTest {
         check("자동맞춤 OFF", "자동맞춤".equals(PhotoFit.autoFitLabel(false)), PhotoFit.autoFitLabel(false));
         check("자동맞춤 ON", "자동맞춤 ON".equals(PhotoFit.autoFitLabel(true)), PhotoFit.autoFitLabel(true));
 
+        // ── v1.0.24 [파일 정보] 자르지 않는 맞춤 ──
+        System.out.println("[자르지 않는 맞춤 — 가로 사진 1920×1080]");
+        check("세로로 긴 창 250×400 → 90° (넓다)",
+                PhotoFit.bestContainDegrees(1920, 1080, 250f, 400f) == 90, "");
+        check("창을 넓히면(600×400) → 정방향",
+                PhotoFit.bestContainDegrees(1920, 1080, 600f, 400f) == 0, "");
+        check("세로 사진 1080×1920 은 정방향",
+                PhotoFit.bestContainDegrees(1080, 1920, 250f, 400f) == 0, "");
+        check("정사각 창에서는 돌리지 않는다",
+                PhotoFit.bestContainDegrees(1920, 1080, 400f, 400f) == 0, "");
+        check("정사각 사진도 그대로", PhotoFit.bestContainDegrees(1000, 1000, 250f, 400f) == 0, "");
+        check("크기 0 → 0°", PhotoFit.bestContainDegrees(0, 0, 100f, 100f) == 0, "");
+        check("contain 90° 는 min(250/1080, 400/1920) = 0.2083",
+                near(PhotoFit.contain(1920, 1080, 250f, 400f, 90), 0.20833f), "");
+        check("contain 0° 는 250/1920 = 0.1302",
+                near(PhotoFit.contain(1920, 1080, 250f, 400f, 0), 0.13021f), "");
+        int[] s90 = PhotoFit.containSize(1920, 1080, 250f, 400f, 90);
+        check("containSize 90° = 225×400", s90[0] == 225 && s90[1] == 400, s90[0] + "×" + s90[1]);
+        int[] s0 = PhotoFit.containSize(1920, 1080, 600f, 400f, 0);
+        check("containSize 0° = 600×338", s0[0] == 600 && s0[1] == 338, s0[0] + "×" + s0[1]);
+        int[] none = PhotoFit.containSize(0, 0, 0f, 0f, 0);
+        check("자리 0 이면 0×0", none[0] == 0 && none[1] == 0, "");
+        check("비율은 그대로 (225:400)",
+                Math.abs((s90[0] / (float) s90[1]) - (900f / 1600f)) < 0.01f, "");
+
+        System.out.println("[JSON 정수 읽기]");
+        String fitJson = "{\"ok\":true,\"deg\":90,\"dw\":225,\"dh\":400,\"k\":0.208333}";
+        check("dw 225", PhotoFit.parseInt(fitJson, "dw", -1) == 225, "");
+        check("dh 400", PhotoFit.parseInt(fitJson, "dh", -1) == 400, "");
+        check("deg 90", PhotoFit.parseInt(fitJson, "deg", -1) == 90, "");
+        check("없는 열쇠 → 기본값", PhotoFit.parseInt(fitJson, "zz", 7) == 7, "");
+        check("음수도 읽는다", PhotoFit.parseInt("{\"deg\":-90}", "deg", 0) == -90, "");
+        check("숫자 아닌 값 → 기본값", PhotoFit.parseInt("{\"dw\":x}", "dw", 3) == 3, "");
+
         System.out.println();
         System.out.println("PhotoFit: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);

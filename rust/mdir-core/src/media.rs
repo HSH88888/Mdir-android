@@ -35,8 +35,9 @@ const MAX_DEPTH: u32 = 10;
 /// v1.0.13 — MediaStore 를 못 읽을 때의 폴백이라 `DCIM`·`Pictures` 가 밀리지 않게 넉넉히 둔다.
 const MAX_SCANNED: usize = 200_000;
 /// 한 번에 돌려주는 파일·폴더 수의 기본값과 상한.
+/// v1.0.24 — 파일 상한을 5,000 → 100,000 으로 늘렸다(Java `MediaStoreQuery.MAX_FILES` 와 같은 값).
 const DEFAULT_FILES: usize = 500;
-const MAX_FILES: usize = 5_000;
+const MAX_FILES: usize = 100_000;
 const DEFAULT_FOLDERS: usize = 300;
 const MAX_FOLDERS: usize = 2_000;
 

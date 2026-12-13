@@ -125,7 +125,7 @@ public class MediaScanTest {
         check("LOST.DIR", MediaScan.skipDir("", "LOST.DIR", false), "");
 
         System.out.println("[한 번에 모으는 수]");
-        check("파일 20,000", MediaScan.MAX_FILES == 20_000, "" + MediaScan.MAX_FILES);
+        check("파일 100,000 (v1.0.24)", MediaScan.MAX_FILES == 100_000, "" + MediaScan.MAX_FILES);
         check("폴더 2,000", MediaScan.MAX_FOLDERS == 2_000, "" + MediaScan.MAX_FOLDERS);
 
         System.out.println();

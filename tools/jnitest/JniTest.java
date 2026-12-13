@@ -198,6 +198,26 @@ public class JniTest {
         String neg = MdirCore.photoRotation(-5, -5, 100, 100);
         check("음수도 실패 JSON (panic 없음)", neg.contains("\"ok\":false"), neg);
 
+        System.out.println("[11b] photoInfoFit ([파일 정보] 자르지 않는 맞춤 — v1.0.24)");
+        String info = MdirCore.photoInfoFit(1920, 1080, 250, 400);
+        check("세로 창 + 가로 사진 → deg 90", info.contains("\"deg\":90"), info);
+        check("표시 크기 225×400", info.contains("\"dw\":225") && info.contains("\"dh\":400"), info);
+        check("k·k0·k90 함께", info.contains("\"k\":") && info.contains("\"k0\":")
+                && info.contains("\"k90\":"), info);
+        check("넓은 면적 비교 area0·area90", info.contains("\"area0\":35250")
+                && info.contains("\"area90\":90000"), info);
+        String infoWide = MdirCore.photoInfoFit(1920, 1080, 600, 400);
+        check("창을 넓히면 → deg 0", infoWide.contains("\"deg\":0"), infoWide);
+        check("넓은 창 표시 크기 600×338", infoWide.contains("\"dw\":600")
+                && infoWide.contains("\"dh\":338"), infoWide);
+        String infoPort = MdirCore.photoInfoFit(1080, 1920, 250, 400);
+        check("세로 사진 → deg 0", infoPort.contains("\"deg\":0"), infoPort);
+        String infoZero = MdirCore.photoInfoFit(0, 0, 100, 100);
+        check("크기 0 → 실패 JSON", infoZero.contains("\"ok\":false")
+                && infoZero.contains("\"err\""), infoZero);
+        String infoNeg = MdirCore.photoInfoFit(-1, 1080, 100, 100);
+        check("음수도 실패 JSON (panic 없음)", infoNeg.contains("\"ok\":false"), infoNeg);
+
         System.out.println("[12] mediaFiles / mediaFolders (사진·음악·영상 — v1.0.12)");
         File media = new File(tmp, "media");
         new File(media, "DCIM/Camera").mkdirs();

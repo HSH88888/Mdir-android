@@ -206,7 +206,7 @@ public class ViewerActivity extends Activity {
             while (o.outWidth / (sample * 2) >= screenW && sample < 8) sample *= 2;
             BitmapFactory.Options o2 = new BitmapFactory.Options();
             o2.inSampleSize = sample;
-            Bitmap bmp = BitmapFactory.decodeFile(path, o2);
+            Bitmap bmp = ExifFix.upright(BitmapFactory.decodeFile(path, o2), path);   // v1.0.24 정방향
             if (bmp == null) {
                 body.addView(Dos.label(this, "이미지를 열지 못했습니다 (형식 미지원일 수 있음)", Dos.YELLOW, 12f));
                 return;
@@ -216,7 +216,8 @@ public class ViewerActivity extends Activity {
             iv.setAdjustViewBounds(true);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             body.addView(iv, new LinearLayout.LayoutParams(-1, -2));
-            body.addView(Dos.label(this, o.outWidth + " x " + o.outHeight + " px", Dos.PALE, 10.5f));
+            // 돌린 뒤 크기를 적는다 — 90° 사진은 가로·세로가 바뀐다.
+            body.addView(Dos.label(this, bmp.getWidth() + " x " + bmp.getHeight() + " px", Dos.PALE, 10.5f));
         } catch (RuntimeException e) {
             body.addView(Dos.label(this, "이미지를 열지 못했습니다: " + e.getMessage(), Dos.YELLOW, 12f));
         }

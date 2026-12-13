@@ -145,7 +145,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.23";
+    static final String VERSION_NAME = "v1.0.24";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -195,6 +195,17 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private View toolBarBox;
     /** 오른쪽 세로 [파일 정보] 패널을 펼쳐 두었는가 — 접으면 폭 26dp 손잡이만 남는다(v1.0.6). */
     private boolean infoSideOpen = true;
+    /**
+     * v1.0.24 — 경계선을 끌어 정한 [파일 정보] 폭 (dp). 0 이면 아직 고른 적 없음(기본 폭).
+     * 기본값(화면 34%, 240~300dp)은 그대로이고, 사용자가 끌어 바꾼 폭만 `infosidew` 로 저장한다.
+     */
+    private int infoSideDp;
+    /** 지금 그려진 오른쪽 [파일 정보] 패널과 그 왼쪽 경계선 손잡이 (없으면 null). */
+    private View splitSide;
+    private SplitHandle splitHandle;
+    /** 끌기 시작할 때의 폭 (dp) — 손잡이가 주는 누적 이동량의 기준. */
+    private int dragStartDp;
+    private boolean dragStarted;
     /** v1.0.5 — '출처를 알 수 없는 앱 설치' 설정에서 돌아오면 이어서 설치할 .apk 경로. */
     private String pendingInstall;
     /** 그 설정 화면을 열어 두고 돌아오기를 기다리는 중인가. */
@@ -338,6 +349,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         barOpen = p.getBoolean("baropen", false);
         showInfo = p.getBoolean("info", false);
         infoSideOpen = p.getBoolean("infoside", true);
+        infoSideDp = p.getInt("infosidew", 0);       // v1.0.24 — 끌어서 정한 폭 (0 = 기본)
         barHidden = BarPrefs.decode(p.getString("barhidden", ""));
         // v1.0.22 — 차례와 구역 칸 수는 함께 읽는다. 칸 수가 없던 예전 저장값이면
         // 기본 [8, 16, 7] 로 읽고 차례는 예전처럼 구역 차례로 다시 모은다.
@@ -365,6 +377,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("baropen", barOpen)
                 .putBoolean("info", showInfo)
                 .putBoolean("infoside", infoSideOpen)
+                .putInt("infosidew", infoSideDp)
                 .putString("barhidden", BarPrefs.encode(barHidden))
                 .putString(BarPrefs.ORDER_KEY, BarPrefs.encodeOrder(barOrder, barZoneCounts))
                 .putString(BarPrefs.COUNTS_KEY, BarPrefs.encodeCounts(barZoneCounts))
@@ -631,16 +644,29 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         if (sideInfo) {
             // v1.0.15 — 왼쪽(제목·툴바·목록·키보드·상태줄) | 오른쪽(파일 정보, 화면 맨 위~아래 100%)
+            // v1.0.24 — 사이에 얇은 경계선 손잡이를 두고 좌우로 끌어 폭을 바꾼다.
+            final float swDp = getResources().getConfiguration().screenWidthDp;
             final int sideDp = infoSideOpen
-                    ? ToolBar.infoSideWidthDp(getResources().getConfiguration().screenWidthDp)
+                    ? SplitGeom.clampDp(infoSideDp, swDp)
                     : ToolBar.INFO_RAIL_DP;
+            infoSideDp = infoSideOpen ? sideDp : infoSideDp;
             LinearLayout split = new LinearLayout(this);
             split.setOrientation(LinearLayout.HORIZONTAL);
             split.addView(col, new LinearLayout.LayoutParams(0, -1, 1f));
-            split.addView(buildInfoSide(), new LinearLayout.LayoutParams(
+            splitSide = buildInfoSide();
+            splitHandle = null;
+            if (infoSideOpen) {
+                splitHandle = new SplitHandle(this);
+                splitHandle.setListener(splitListener(swDp));
+                split.addView(splitHandle, new LinearLayout.LayoutParams(
+                        Dos.dp(this, SplitGeom.HANDLE_DP), -1, 0f));
+            }
+            split.addView(splitSide, new LinearLayout.LayoutParams(
                     Dos.dp(this, sideDp), -1, 0f));
             root.addView(split, new FrameLayout.LayoutParams(-1, -1));
         } else {
+            splitSide = null;
+            splitHandle = null;
             root.addView(col, new FrameLayout.LayoutParams(-1, -1));
         }
         if (overlayHost != null && overlayHost.getParent() == root) {
@@ -836,6 +862,60 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         setMsg(infoSideOpen
                 ? "파일 정보 — 오른쪽 세로 패널을 펼쳤습니다"
                 : "파일 정보 — 접었습니다. 오른쪽 [◀] 로 다시 펴면 목록이 그만큼 넓어집니다");
+    }
+
+    // ────────────────────────────────────── v1.0.24 경계선 끌기
+
+    /**
+     * 목록과 `[파일 정보]` 사이 경계선을 끄는 동안 할 일 — 폭을 실시간으로 바꾸고,
+     * 손을 떼면 저장한다. 두 번 탭하면 기본 폭으로 돌아간다({@link SplitGeom}).
+     *
+     * 폭이 바뀌면 왼쪽 목록({@link DirPanelView})은 `onSizeChanged` 에서 간단 보기 열 수를 다시
+     * 재고(`SimpleColumns`), 오른쪽 {@link FileInfoView} 도 자기 폭으로 사진 크기·각도를 다시 고른다
+     * — 둘 다 자기 크기를 보고 스스로 맞추므로 따로 알려 줄 필요가 없다.
+     */
+    private SplitHandle.Listener splitListener(final float swDp) {
+        return new SplitHandle.Listener() {
+            @Override
+            public void onSplitDrag(float dxPx) {
+                if (!dragStarted) {
+                    dragStarted = true;
+                    dragStartDp = infoSideDp > 0 ? infoSideDp : SplitGeom.defaultDp(swDp);
+                }
+                float density = getResources().getDisplayMetrics().density;
+                applySideWidth(SplitGeom.clampDp(
+                        SplitGeom.draggedDp(dragStartDp, dxPx, density), swDp));
+            }
+
+            @Override
+            public void onSplitRelease(float dxPx) {
+                dragStarted = false;
+                savePrefs();
+                setMsg(SplitGeom.widthLabel(infoSideDp)
+                        + " — 경계선을 끌어 바꿀 수 있고, 두 번 탭하면 기본 폭으로 돌아갑니다");
+            }
+
+            @Override
+            public void onSplitReset() {
+                dragStarted = false;
+                infoSideDp = SplitGeom.defaultDp(swDp);
+                savePrefs();
+                buildUi();
+                setMsg("파일 정보 폭 — 기본 " + infoSideDp + "dp 로 돌아왔습니다");
+            }
+        };
+    }
+
+    /** 오른쪽 패널 폭만 바꾼다 (화면을 다시 그리지 않는다 — 끌기 중에 매끄럽게). */
+    private void applySideWidth(int dp) {
+        infoSideDp = dp;
+        if (splitSide == null) return;
+        android.view.ViewGroup.LayoutParams lp = splitSide.getLayoutParams();
+        if (lp == null) return;
+        int px = Dos.dp(this, dp);
+        if (lp.width == px) return;
+        lp.width = px;
+        splitSide.setLayoutParams(lp);
     }
 
     /**
@@ -1697,7 +1777,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         imagePopup.requestFocus();
         String msg = images.length > 1
                 ? "사진 " + images.length + "장 — 좌우로 밀거나 끝을 탭해 넘기기 · 한 번 탭 = 전체화면 · [자동] = 3·5초"
-                : "사진 크게 보기 — 두 손가락 확대 · 한 번 탭 = 전체화면 · [✕] 또는 바깥 탭으로 닫기";
+                : "사진 크게 보기 — 두 손가락 확대 · 한 번 탭 = 전체화면 · [✕] 또는 뒤로 가기로 닫기";
         setMsg(msg);
     }
 
@@ -2558,25 +2638,135 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return;
         }
         final int idx = active;
-        final DosDialog busy = DosDialog.show(this, stage, "[최근 파일]",
-                new String[]{
-                        "사용자 폴더에서 최근에 고친 파일을 찾는 중...",
-                        ROOT_PATH,
-                        "Android/data · Android/obb · 숨김 폴더는 건너뜁니다.",
-                }, null, null, null);
+        // v1.0.24 — 저장소를 통째로 훑지 않고 MediaStore.Files 에 바로 물어본다(로딩 창 없음).
+        //  MediaStore 를 못 읽거나 걸러 낸 것이 없으면 예전처럼 Rust 폴더 스캔으로 폴백한다.
         new Thread(new Runnable() {
             public void run() {
-                final String json = MdirCore.recentFiles(ROOT_PATH, 60);
+                ArrayList<Panel.Row> rows = null;
+                try {
+                    rows = mediaStoreRecent(60);
+                } catch (RuntimeException e) {
+                    rows = null;
+                }
+                final ArrayList<Panel.Row> got = rows;
+                final String json = (got == null || got.isEmpty())
+                        ? MdirCore.recentFiles(ROOT_PATH, 60)          // 폴백 (뒤쪽 실에서 — 화면은 안 멈춘다)
+                        : null;
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        busy.dismiss();
-                        applyRecent(idx, json);
+                        if (got != null && !got.isEmpty()) {
+                            applyRecentRows(idx, got,
+                                    "[최근 파일] " + got.size() + "개 — 최근에 고친 순 (MediaStore)");
+                        } else {
+                            applyRecent(idx, json);
+                        }
                     }
                 });
             }
         }).start();
     }
 
+    /**
+     * [최근 파일] — 안드로이드 `MediaStore.Files` 에서 수정 시각 내림차순으로 `want` 개.
+     *
+     * v1.0.24 — `MdirCore.recentFiles` 가 저장소를 재귀 스캔하는 동안 도스 로딩 창이 몇 초 떴다.
+     * MediaStore 는 이미 기기 전체 파일의 색인이라 누르는 즉시 답이 온다.
+     *   · URI: `MediaStore.Files.getContentUri("external")` (사진·음악·영상·문서·APK 모두)
+     *   · 컬럼: `_data`·`_display_name`·`_size`·`date_modified`, 정렬 `date_modified DESC`
+     *   · 숨김 폴더·`Android/data`·`Android/obb`·`LOST.DIR` 은 건너뛴다(Rust `recent.rs` 와 같다)
+     *   · 실존하는 파일만 넣고 `want` 개에서 끊는다 — 못 읽으면 null(폴더 스캔 폴백 신호)
+     */
+    private ArrayList<Panel.Row> mediaStoreRecent(int want) {
+        final Uri uri = MediaStore.Files.getContentUri("external");
+        final String[] proj = {
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+        };
+        final String sort = MediaStore.MediaColumns.DATE_MODIFIED + " DESC";
+        ArrayList<MediaStoreQuery.Entry> entries = new ArrayList<MediaStoreQuery.Entry>();
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, proj, null, null, sort);
+            if (c == null) return null;
+            int pathCol = c.getColumnIndex(MediaStore.MediaColumns.DATA);
+            int nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            int sizeCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE);
+            int timeCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+            if (pathCol < 0) return null;
+            // 걸러지는 것(숨김·Android·없는 파일)을 감안해 넉넉히 받는다.
+            final int scanMax = want * 10;
+            while (c.moveToNext()) {
+                if (entries.size() >= scanMax) break;
+                if (c.isNull(pathCol)) continue;
+                String path = c.getString(pathCol);
+                if (path == null || path.isEmpty()) continue;
+                if (!MediaStoreQuery.recentAllowed(path)) continue;
+                String name = nameCol < 0 || c.isNull(nameCol) ? null : c.getString(nameCol);
+                long size = sizeCol < 0 || c.isNull(sizeCol) ? 0 : c.getLong(sizeCol);
+                long mtime = timeCol < 0 || c.isNull(timeCol) ? 0 : c.getLong(timeCol);
+                entries.add(new MediaStoreQuery.Entry(path, name, size, mtime));
+            }
+        } catch (SecurityException e) {
+            return null;                                    // 미디어 접근 권한 없음 → Rust 폴백
+        } catch (RuntimeException e) {
+            return null;                                    // 커서·URI 오류 → Rust 폴백
+        } finally {
+            if (c != null) {
+                try {
+                    c.close();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        ArrayList<MediaStoreQuery.Entry> alive = new ArrayList<MediaStoreQuery.Entry>();
+        for (int i = 0; i < entries.size() && alive.size() < want; i++) {
+            MediaStoreQuery.Entry e = entries.get(i);
+            try {
+                if (new File(e.path).isFile()) alive.add(e);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (alive.isEmpty()) return null;                   // MediaStore 가 비었거나 경로를 못 읽음
+        ArrayList<Panel.Row> rows = new ArrayList<Panel.Row>(alive.size());
+        for (MediaStoreQuery.Entry e : alive) {
+            Panel.Row r = new Panel.Row();
+            r.fullPath = e.path;
+            r.name = e.name;
+            r.isDir = false;
+            r.size = e.size;
+            r.mtime = e.mtime;
+            r.ext = e.ext();
+            r.fromRoot = ROOT_PATH;
+            rows.add(r);
+        }
+        return rows;
+    }
+
+    /** 행 목록을 [최근 파일] 패널로 — MediaStore 결과와 Rust 폴백이 함께 쓴다. */
+    private void applyRecentRows(int idx, ArrayList<Panel.Row> rows, String msg) {
+        Panel p = panels[idx];
+        p.rows.clear();
+        p.marks.clear();
+        p.searchMode = false;
+        p.searchPattern = "";
+        p.mediaKind = MediaScan.NONE;
+        p.mediaFolders = false;
+        p.recentMode = true;
+        p.clearVoice();
+        p.rows.addAll(rows);
+        p.cursor = 0;
+        p.top = 0;
+        if (views[idx] != null) {
+            views[idx].setPanel(p, idx == active);
+            views[idx].ensureCursorVisible();
+        }
+        setMsg(msg);
+        updateInfo();
+    }
+
+    /** Rust 폴더 스캔 폴백(`MdirCore.recentFiles`)의 JSON을 패널로 — {@link #applyRecentRows} 에 넘긴다. */
     private void applyRecent(int idx, String json) {
         try {
             JSONObject o = new JSONObject(json);
@@ -2584,17 +2774,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 setMsg("최근 파일을 읽지 못했습니다: " + o.optString("err"));
                 return;
             }
-            Panel p = panels[idx];
-            p.rows.clear();
-            p.marks.clear();
-            p.searchMode = false;
-            p.searchPattern = "";
-            p.mediaKind = MediaScan.NONE;
-            p.mediaFolders = false;
-            p.recentMode = true;
-            p.clearVoice();
             JSONArray arr = o.optJSONArray("items");
             int n = arr == null ? 0 : arr.length();
+            ArrayList<Panel.Row> rows = new ArrayList<Panel.Row>(n);
             for (int k = 0; k < n; k++) {
                 JSONObject e = arr.getJSONObject(k);
                 Panel.Row r = new Panel.Row();
@@ -2605,17 +2787,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 r.mtime = e.optLong("t", 0);
                 r.ext = e.optString("x", "");
                 r.fromRoot = ROOT_PATH;
-                p.rows.add(r);
+                rows.add(r);
             }
-            p.cursor = 0;
-            p.top = 0;
-            if (views[idx] != null) {
-                views[idx].setPanel(p, idx == active);
-                views[idx].ensureCursorVisible();
-            }
-            setMsg("[최근 파일] " + n + "개 — 최근에 고친 순 (F3 보기 · F5/F6 반대편으로"
+            applyRecentRows(idx, rows, "[최근 파일] " + n + "개 — 최근에 고친 순 (F3 보기 · F5/F6 반대편으로"
                     + (o.optBoolean("truncated", false) ? " · 훑는 도중 멈춤)" : ")"));
-            updateInfo();
         } catch (Exception e) {
             setMsg("최근 파일 목록을 읽지 못했습니다: " + e.getMessage());
         }
@@ -2623,7 +2798,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     // ────────────────────────────────────────────── 미디어 파일·폴더 목록 (v1.0.12 → v1.0.13 MediaStore)
 
-    /** MediaStore 조회 결과 — 패널에 담을 행과, 20,000개에서 끊겼는지. */
+    /** MediaStore 조회 결과 — 패널에 담을 행과, 100,000개에서 끊겼는지 (v1.0.24). */
     private static final class MediaRows {
         final ArrayList<Panel.Row> rows = new ArrayList<Panel.Row>();
         boolean truncated;
@@ -2707,7 +2882,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         };
         final String sort = MediaStore.MediaColumns.DATE_MODIFIED + " DESC";
         ArrayList<MediaStoreQuery.Entry> entries = new ArrayList<MediaStoreQuery.Entry>();
-        boolean more = false;                                // 20,000개를 넘겨 끊었는가
+        boolean more = false;                                // 100,000개를 넘겨 끊었는가 (v1.0.24)
         Cursor c = null;
         try {
             c = getContentResolver().query(uri, proj, null, null, sort);
@@ -2717,7 +2892,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             int sizeCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE);
             int timeCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
             if (pathCol < 0) return null;
-            // 정렬이 최신순이라 20,000개에서 끊어도 최근 것부터 남는다.
+            // 정렬이 최신순이라 100,000개에서 끊어도 최근 것부터 남는다.
             while (c.moveToNext()) {
                 if (entries.size() >= MediaStoreQuery.MAX_FILES) {
                     more = true;

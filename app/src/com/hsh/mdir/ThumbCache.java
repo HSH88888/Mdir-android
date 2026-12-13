@@ -176,7 +176,7 @@ class ThumbCache {
         }
     }
 
-    /** 사진 — 긴 변 MAX_SIDE 로 줄여 읽는다. */
+    /** 사진 — 긴 변 MAX_SIDE 로 줄여 읽고, EXIF 방향대로 정방향으로 돌린다 (v1.0.24). */
     static Bitmap photoThumb(String path) {
         try {
             BitmapFactory.Options bd = new BitmapFactory.Options();
@@ -190,7 +190,7 @@ class ThumbCache {
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inSampleSize = sample;
             o.inPreferredConfig = Bitmap.Config.RGB_565;    // 메모리 절반
-            return BitmapFactory.decodeFile(path, o);
+            return ExifFix.upright(BitmapFactory.decodeFile(path, o), path);
         } catch (OutOfMemoryError e) {
             return null;
         } catch (RuntimeException e) {

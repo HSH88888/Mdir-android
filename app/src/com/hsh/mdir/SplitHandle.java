@@ -1,0 +1,127 @@
+package com.hsh.mdir;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+
+/**
+ * 목록과 오른쪽 `[파일 정보]` 사이의 **얇은 경계선 손잡이** (v1.0.24).
+ *
+ * 도스 MDIR III 의 패널 구분선처럼 1dp 시안 선을 세우고, 가운데에 노란 눈금 세 개를 그려
+ * "여기를 끌 수 있다"는 것을 알린다. 끄는 동안 그 선이 굵어지고 노랗게 바뀐다.
+ *
+ * 계산은 {@link SplitGeom} 이 하고, 이 뷰는 **손가락 움직임만** 알려 준다:
+ *   · `onSplitDrag(dx)`    — 누른 자리에서 움직인 거리(px, 시작점 기준 누적)
+ *   · `onSplitRelease(dx)` — 손을 뗐다(여기서 폭을 저장한다)
+ *   · `onSplitReset()`     — 두 번 탭(기본 폭으로 되돌린다)
+ *
+ * 가로 스크롤·목록이 옆에 있어도 끌기를 뺏기지 않게 부모에게 알린다
+ * (`requestDisallowInterceptTouchEvent`).
+ */
+class SplitHandle extends View {
+
+    interface Listener {
+        void onSplitDrag(float dxPx);
+
+        void onSplitRelease(float dxPx);
+
+        void onSplitReset();
+    }
+
+    private final Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float slop;
+    private Listener listener;
+    private float downX;
+    private boolean dragging;
+    private long lastUpMs;
+
+    SplitHandle(Context c) {
+        super(c);
+        setBackgroundColor(Dos.BG);
+        setClickable(true);
+        setFocusable(false);
+        pLine.setStyle(Paint.Style.STROKE);
+        pFill.setStyle(Paint.Style.FILL);
+        slop = ViewConfiguration.get(c).getScaledTouchSlop();
+    }
+
+    void setListener(Listener l) {
+        listener = l;
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        float cx = w / 2f;
+        float stroke = Math.max(1f, Dos.dp(getContext(), dragging ? 2f : 1f));
+        pLine.setStrokeWidth(stroke);
+        pLine.setColor(dragging ? Dos.YELLOW : Dos.CYAN);
+        c.drawLine(cx, 0f, cx, h, pLine);
+
+        // 가운데 손잡이 — 노란 눈금 세 개 (누르면 조금 길게)
+        float tick = Dos.dp(getContext(), dragging ? 14f : 10f);
+        float gap = Dos.dp(getContext(), 3f);
+        pFill.setColor(dragging ? Dos.YELLOW : Dos.PALE);
+        float cy = h / 2f;
+        for (int i = -1; i <= 1; i++) {
+            float y = cy + i * gap;
+            c.drawRect(cx - tick, y - Dos.dp(getContext(), 0.75f),
+                    cx + tick, y + Dos.dp(getContext(), 0.75f), pFill);
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                if (SplitGeom.doubleTap(lastUpMs, ev.getEventTime())) {
+                    // 두 번 탭 — 기본 폭으로 (다음 뗌을 새 탭으로 본다)
+                    lastUpMs = 0L;
+                    dragging = false;
+                    if (listener != null) listener.onSplitReset();
+                    invalidate();
+                    return true;
+                }
+                downX = ev.getX();
+                dragging = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                float dx = ev.getX() - downX;
+                if (!dragging) {
+                    if (Math.abs(dx) < slop) return true;
+                    dragging = true;
+                    invalidate();
+                }
+                if (listener != null) listener.onSplitDrag(dx);
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                lastUpMs = ev.getEventTime();
+                float dx = ev.getX() - downX;
+                if (dragging && listener != null) listener.onSplitRelease(dx);
+                else if (listener != null) listener.onSplitRelease(0f);
+                dragging = false;
+                invalidate();
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL: {
+                dragging = false;
+                lastUpMs = 0L;
+                invalidate();
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
+            default:
+                return super.onTouchEvent(ev);
+        }
+    }
+}

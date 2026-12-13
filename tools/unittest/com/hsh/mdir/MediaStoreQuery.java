@@ -24,8 +24,12 @@ import java.util.Locale;
  */
 final class MediaStoreQuery {
 
-    /** `[사진파일]` 등이 한 번에 담는 파일 수 — 사실상 저장소 전체를 넣을 만큼 넉넉히. */
-    static final int MAX_FILES = 20_000;
+    /**
+     * `[사진파일]` 등이 한 번에 담는 파일 수 — v1.0.24 에 20,000 → 100,000 으로 늘렸다.
+     * 사진이 10만 장을 넘는 저장소(수년치 DCIM·백업 폴더)까지 목록에서 빠지지 않게.
+     * Rust 폴백(`mdir-core::media::MAX_FILES`)도 같은 값이다.
+     */
+    static final int MAX_FILES = 100_000;
     /** `[사진폴더]` 등이 한 번에 담는 폴더 수 (Rust `media::MAX_FOLDERS` 와 같다). */
     static final int MAX_FOLDERS = 2_000;
 
@@ -84,6 +88,31 @@ final class MediaStoreQuery {
         while (end > 0 && path.charAt(end - 1) == '/') end--;
         int slash = path.lastIndexOf('/', end - 1);
         return end <= 0 ? "" : path.substring(slash + 1, end);
+    }
+
+    /**
+     * `[최근 파일]` 에 넣어도 되는 경로인가 (v1.0.24) — Rust `recent.rs` 와 같은 규칙.
+     *
+     * MediaStore.Files 는 기기 안의 모든 파일을 돌려주므로, 사용자가 고른 것이 아닌 곳을 걸른다:
+     *   · 숨김 폴더·숨김 파일 (이름이 `.` 로 시작 — `.thumbnails` 등)
+     *   · `Android/data` · `Android/obb` (앱 내부 저장소)
+     *   · `LOST.DIR` (휴지통)
+     * 파일인지(폴더인지)는 부르는 쪽이 `File.isFile()` 로 본다.
+     */
+    static boolean recentAllowed(String path) {
+        if (path == null || path.isEmpty()) return false;
+        String[] seg = path.split("/");
+        for (int i = 0; i < seg.length; i++) {
+            String s = seg[i];
+            if (s.isEmpty()) continue;
+            if (s.startsWith(".")) return false;                 // 숨김 파일·폴더
+            if (s.equals("LOST.DIR")) return false;              // 휴지통
+            if (s.equals("Android") && i + 1 < seg.length) {
+                String next = seg[i + 1];
+                if (next.equals("data") || next.equals("obb")) return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -50,11 +50,25 @@ public class MediaStoreQueryTest {
 
     public static void main(String[] args) {
         System.out.println("[상한 — 저장소 전체를 담을 만큼]");
-        check("파일 20,000", MediaStoreQuery.MAX_FILES == 20_000, "" + MediaStoreQuery.MAX_FILES);
+        check("파일 100,000 (v1.0.24)", MediaStoreQuery.MAX_FILES == 100_000, "" + MediaStoreQuery.MAX_FILES);
         check("폴더 2,000", MediaStoreQuery.MAX_FOLDERS == 2_000, "" + MediaStoreQuery.MAX_FOLDERS);
         check("MediaScan 상한과 같다",
                 MediaScan.MAX_FILES == MediaStoreQuery.MAX_FILES
                         && MediaScan.MAX_FOLDERS == MediaStoreQuery.MAX_FOLDERS, "");
+
+        System.out.println("[최근 파일 거르기 (v1.0.24)]");
+        check("보통 사진", MediaStoreQuery.recentAllowed("/storage/emulated/0/DCIM/Camera/a.jpg"), "");
+        check("Download 문서", MediaStoreQuery.recentAllowed("/storage/emulated/0/Download/b.pdf"), "");
+        check("숨김 폴더", !MediaStoreQuery.recentAllowed("/storage/emulated/0/.thumbnails/a.jpg"), "");
+        check("숨김 파일", !MediaStoreQuery.recentAllowed("/storage/emulated/0/DCIM/.nomedia"), "");
+        check("Android/data", !MediaStoreQuery.recentAllowed("/storage/emulated/0/Android/data/com.a/f.bin"), "");
+        check("Android/obb", !MediaStoreQuery.recentAllowed("/storage/emulated/0/Android/obb/com.a/g.obb"), "");
+        check("Android/media 는 넣는다 (앱이 만든 사진)",
+                MediaStoreQuery.recentAllowed("/storage/emulated/0/Android/media/com.kakao/a.jpg"), "");
+        check("LOST.DIR", !MediaStoreQuery.recentAllowed("/storage/emulated/0/LOST.DIR/1234"), "");
+        check("이름에 Android 가 들어가도 폴더가 아니면 통과",
+                MediaStoreQuery.recentAllowed("/storage/emulated/0/Download/Android_정리.zip"), "");
+        check("빈 경로·null", !MediaStoreQuery.recentAllowed("") && !MediaStoreQuery.recentAllowed(null), "");
 
         System.out.println("[경로 쪼개기]");
         check("부모 — /a/b/c.jpg", "/a/b".equals(MediaStoreQuery.parentOf("/a/b/c.jpg")),
@@ -104,14 +118,14 @@ public class MediaStoreQueryTest {
         check("음수 크기·시각은 0", neg.size == 0 && neg.mtime == 0, neg.size + "/" + neg.mtime);
         check("이름이 null 이면 경로에서", "neg.jpg".equals(neg.name), neg.name);
 
-        System.out.println("[파일 목록 — 20,000개에서 끊는다]");
+        System.out.println("[파일 목록 — 100,000개에서 끊는다]");
         ArrayList<MediaStoreQuery.Entry> many = new ArrayList<MediaStoreQuery.Entry>();
-        for (int i = 0; i < 20_005; i++) {
+        for (int i = 0; i < 100_005; i++) {
             many.add(entry("/p/" + i + ".jpg", i + ".jpg", 1, i));
         }
         ArrayList<MediaStoreQuery.Entry> cut = MediaStoreQuery.fileRows(many);
-        check("20,000개", cut.size() == MediaStoreQuery.MAX_FILES, "" + cut.size());
-        check("끊겨도 최신 것부터", "20004.jpg".equals(cut.get(0).name), cut.get(0).name);
+        check("100,000개", cut.size() == MediaStoreQuery.MAX_FILES, "" + cut.size());
+        check("끊겨도 최신 것부터", "100004.jpg".equals(cut.get(0).name), cut.get(0).name);
         check("맨 끝은 5.jpg", "5.jpg".equals(cut.get(cut.size() - 1).name), cut.get(cut.size() - 1).name);
 
         System.out.println("[폴더 목록 — 폴더 안 가장 최신 파일 순]");

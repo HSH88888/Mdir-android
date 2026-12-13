@@ -124,21 +124,67 @@ class PhotoFit {
      * 실패 응답(`"ok":false`)이거나 읽을 수 없으면 -1.
      */
     static int parseDeg(String json) {
-        if (json == null) return -1;
-        int i = json.indexOf("\"deg\"");
-        if (i < 0) return -1;
-        int c = json.indexOf(':', i + 5);
-        if (c < 0) return -1;
+        return parseInt(json, "deg", -1);
+    }
+
+    /**
+     * JSON 문자열에서 정수 필드 하나를 읽는다 (v1.0.24) — `"dw":225` → 225.
+     * 없거나 읽을 수 없으면 `def`.
+     */
+    static int parseInt(String json, String key, int def) {
+        if (json == null || key == null || key.isEmpty()) return def;
+        int i = json.indexOf("\"" + key + "\"");
+        if (i < 0) return def;
+        int c = json.indexOf(':', i + key.length() + 2);
+        if (c < 0) return def;
         int j = c + 1;
-        while (j < json.length() && json.charAt(j) == ' ') j++;
+        while (j < json.length() && (json.charAt(j) == ' ' || json.charAt(j) == '\t')) j++;
         int start = j;
+        if (j < json.length() && (json.charAt(j) == '-' || json.charAt(j) == '+')) j++;
         while (j < json.length() && json.charAt(j) >= '0' && json.charAt(j) <= '9') j++;
-        if (j == start) return -1;
+        if (j == start) return def;
         try {
             return Integer.parseInt(json.substring(start, j));
         } catch (NumberFormatException e) {
-            return -1;
+            return def;
         }
+    }
+
+    // ─────────────────────────────────────── 자르지 않는 맞춤 (v1.0.24)
+
+    /**
+     * 사진을 `deg` 로 돌렸을 때 **자르지 않고** 영역에 들어가는 배율 — `min(vw/w, vh/h)`.
+     * Rust `mdir_core::photo::contain_scale` 과 같은 규칙이다(여백은 생겨도 사진은 잘리지 않는다).
+     */
+    static float contain(int bw, int bh, float areaW, float areaH, int deg) {
+        return fit(bw, bh, areaW, areaH, deg);
+    }
+
+    /**
+     * 자르지 않고 **가장 넓게(면적 최대)** 들어가는 각도 — 0 또는 90, 같으면 0.
+     *
+     * 실제 판단은 Rust(`mdir_core::photo::contain_rotation`, JNI `MdirCore.photoInfoFit`)가 하고,
+     * 이 함수는 그 호출이 실패했을 때만 쓰는 같은 규칙의 대체 계산이다.
+     */
+    static int bestContainDegrees(int bw, int bh, float areaW, float areaH) {
+        if (bw <= 0 || bh <= 0 || areaW <= 0f || areaH <= 0f) return 0;
+        float k0 = contain(bw, bh, areaW, areaH, 0);
+        float k90 = contain(bw, bh, areaW, areaH, 90);
+        return k90 > k0 * (1f + 1e-6f) ? STEP_DEG : 0;
+    }
+
+    /**
+     * `deg` 로 돌린 뒤 화면에 차지하는 크기 `{가로, 세로}` (px 반올림, 최소 1) —
+     * 자리가 없으면 `{0, 0}`. Rust `contain_size` 와 같다.
+     */
+    static int[] containSize(int bw, int bh, float areaW, float areaH, int deg) {
+        float k = contain(bw, bh, areaW, areaH, deg);
+        if (k <= 0f) return new int[]{0, 0};
+        float w = sideways(deg) ? bh : bw;
+        float h = sideways(deg) ? bw : bh;
+        int dw = Math.round(w * k);
+        int dh = Math.round(h * k);
+        return new int[]{Math.max(1, dw), Math.max(1, dh)};
     }
 
     /** [고정] 단추 글자 — 켜져 있으면 ON (v1.0.10). */

@@ -128,6 +128,27 @@ pub extern "system" fn Java_com_hsh_mdir_MdirCore_photoRotation(
     reply(&mut env, body)
 }
 
+/// [파일 정보] 사진 맞춤 (v1.0.24) — 사진 (pw,ph) 를 창 (vw,vh) 에 **자르지 않고**
+/// 가장 넓게 보이는 각도(0 또는 90)와 그때의 화면 크기(dw,dh)를 고른다.
+/// `{"ok":true,"deg":90,"dw":225,"dh":400,"k":…,"k0":…,"k90":…,"area0":…,"area90":…}`
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_photoInfoFit(
+    mut env: JNIEnv,
+    _c: JClass,
+    pw: jint,
+    ph: jint,
+    vw: jint,
+    vh: jint,
+) -> jstring {
+    let body = photo::contain_json(
+        pw.max(0) as u32,
+        ph.max(0) as u32,
+        vw.max(0) as u32,
+        vh.max(0) as u32,
+    );
+    reply(&mut env, body)
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_hsh_mdir_MdirCore_copy(
     mut env: JNIEnv,

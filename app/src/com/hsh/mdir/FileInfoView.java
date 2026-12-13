@@ -5,11 +5,18 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.LruCache;
 import android.view.MotionEvent;
 import android.view.View;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * [파일 정보] 창 — 좁은 화면에서는 패널 아래·키보드 위에 붙는 한 줄 상자(v1.0.4),
@@ -32,6 +39,12 @@ import java.util.Locale;
  *
  * v1.0.7 — 그림 파일의 썸네일(아이콘)을 탭하면 {@link ImagePopup} 이 그 사진을 크게 띄운다.
  * 썸네일 오른쪽 아래에 확대 표시(⤢)를 그려 눌러도 된다는 것을 알 수 있게 했다.
+ *
+ * v1.0.24 — 세로 패널의 사진은 **원본 비율 그대로, 자르지 않고, 남는 자리만큼 가장 크게**
+ * 그린다. 창(가로×남는 세로)과 사진 비율을 Rust(`MdirCore.photoInfoFit`)에 보내
+ * **정방향과 90° 중 더 넓게 들어가는 쪽**을 골라 돌려 그린다 — 세로로 긴 창에 가로 사진이
+ * 오면 90° 로 세로를 꽉 채우고, 경계선을 끌어 창을 넓히면 다시 정방향으로 돌아온다.
+ * 사진은 목록 아이콘(360px)을 늘리지 않고 창 크기에 맞춰 따로 읽는다({@link PhotoPreview}).
  */
 class FileInfoView extends View {
 
@@ -93,6 +106,27 @@ class FileInfoView extends View {
     /** 지금 그려진 아이콘(썸네일) 상자 — 탭 판정에 쓴다. */
     private final RectF iconBox = new RectF();
 
+    // ────────────────────────────── v1.0.24 사진 큰 미리보기·Rust 맞춤
+
+    /** 큰 미리보기 캐시 — 파일@해상도 하나가 몇 MB 라 서너 장만 둔다(12MB 상한). */
+    private static LruCache<String, PhotoPreview.Shot> previewCache;
+    /** 미리보기 읽기 실 — 파일 하나씩 차례대로(목록을 빨리 넘겨도 메모리가 늘지 않는다). */
+    private static ExecutorService previewPool;
+    /** 화면에 알리는 실 (UI 스레드). */
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    /** 지금 세로 패널에 크게 그릴 정방향 미리보기와 그 원본 크기. */
+    private Bitmap big;
+    private int bigW;
+    private int bigH;
+    /** 큰 미리보기를 읽어 둔 파일·해상도 (다른 파일로 옮겼는지 대조). */
+    private String bigPath;
+    private int bigSide;
+    /** 읽기 요청 번호 — 늦게 온 그림을 버린다. */
+    private int previewReq;
+    /** 마지막으로 Rust 에 물어본 (사진 크기·창 크기)와 그 답 — 매번 JNI 를 부르지 않는다. */
+    private int[] fitKey;
+    private int[] fitVal;
+
     FileInfoView(Context c) {
         super(c);
         thumbs = ThumbCache.shared(c);
@@ -150,6 +184,7 @@ class FileInfoView extends View {
             thumb = null;
             thumbPath = null;
             thumbKind = MediaScan.T_NONE;
+            clearBig();
             invalidate();
             return;
         }
@@ -159,6 +194,7 @@ class FileInfoView extends View {
         thumb = null;
         thumbPath = null;
         thumbKind = MediaScan.T_NONE;
+        clearBig();
         if (r.parent) {
             kind = KIND_FOLDER;
             kindName = "상위 폴더";
@@ -184,7 +220,157 @@ class FileInfoView extends View {
                 thumb = thumbs.get(path);
                 if (thumb == null) thumbs.request(path, tk, thumbReady);
             }
+            // v1.0.24 — 그림 파일이면 세로 창에 크게 그릴 정방향 미리보기를 따로 읽는다.
+            if (vertical && kind == KIND_IMAGE && r.size > 0 && r.size <= THUMB_MAX_BYTES) {
+                requestBig(path);
+            }
         }
+        invalidate();
+    }
+
+    // ────────────────────────────── v1.0.24 큰 미리보기
+
+    /** 세로 패널이면 큰 미리보기를 버리고, 아니면 그대로 둔다. */
+    private void clearBig() {
+        big = null;
+        bigW = 0;
+        bigH = 0;
+        bigPath = null;
+        bigSide = 0;
+        fitKey = null;
+        fitVal = null;
+    }
+
+    /** 미리보기 캐시 — 앱 전체에서 하나. */
+    private static LruCache<String, PhotoPreview.Shot> previewCache() {
+        if (previewCache == null) {
+            int maxKb = 12 * 1024;
+            try {
+                int heapKb = (int) (Runtime.getRuntime().maxMemory() / 1024L);
+                int eighth = heapKb / 8;
+                if (eighth < maxKb) maxKb = Math.max(4 * 1024, eighth);
+            } catch (RuntimeException ignored) {
+            }
+            previewCache = new LruCache<String, PhotoPreview.Shot>(maxKb) {
+                @Override
+                protected int sizeOf(String k, PhotoPreview.Shot s) {
+                    if (s == null || s.bmp == null) return 1;
+                    return Math.max(1, s.bmp.getByteCount() / 1024);
+                }
+            };
+        }
+        return previewCache;
+    }
+
+    /** 미리보기 실 — 하나. */
+    private static ExecutorService previewPool() {
+        if (previewPool == null) {
+            previewPool = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "mdir-preview");
+                    t.setPriority(Thread.MIN_PRIORITY);
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+        }
+        return previewPool;
+    }
+
+    /**
+     * 창 크기에 맞는 미리보기 해상도(긴 변, 160px 단위) — 몇 px 달라졌다고 다시 읽지 않는다.
+     * 창 크기를 아직 모르면 720px 로 시작하고, 자리가 잡힌 뒤 더 필요하면 다시 읽는다.
+     */
+    private int wantSide() {
+        int m = Math.max(getWidth(), getHeight());
+        if (m <= 0) m = 480;
+        int side = Math.round(m * 1.5f);
+        if (side < 480) side = 480;
+        if (side > 1280) side = 1280;
+        return (side / 160) * 160;
+    }
+
+    /** 이 파일을 세로 창에 크게 그릴 미리보기를 읽어 둔다(이미 있으면 바로). */
+    private void requestBig(final String p) {
+        if (p == null) return;
+        final int side = wantSide();
+        bigPath = p;
+        bigSide = side;
+        String key = p + "@" + side;
+        PhotoPreview.Shot have = previewCache().get(key);
+        if (have != null) {
+            useBig(have);
+            return;
+        }
+        final int req = ++previewReq;
+        previewPool().execute(new Runnable() {
+            public void run() {
+                final PhotoPreview.Shot s = PhotoPreview.decode(p, side);
+                ui.post(new Runnable() {
+                    public void run() {
+                        previewCache().put(p + "@" + side, s);
+                        if (req != previewReq || !p.equals(bigPath)) return;   // 늦게 온 그림
+                        useBig(s);
+                    }
+                });
+            }
+        });
+    }
+
+    /** 읽은 미리보기를 지금 그림으로 — 세로 패널이면 다시 그린다. */
+    private void useBig(PhotoPreview.Shot s) {
+        if (s == null || s.bmp == null) {
+            big = null;
+            bigW = 0;
+            bigH = 0;
+            fitKey = null;
+            invalidate();
+            return;
+        }
+        big = s.bmp;
+        bigW = s.w;
+        bigH = s.h;
+        fitKey = null;      // 크기가 바뀌었으니 Rust 에 다시 물어본다
+        invalidate();
+    }
+
+    /**
+     * 사진·창 크기가 바뀌었을 때만 Rust 에 물어본다 — 돌릴 각도(0/90)와 그때의 표시 크기.
+     * 답: `{deg, dw, dh}` (dw·dh 는 돌린 뒤 화면에 차지하는 px).
+     */
+    private int[] fitFor(int pw, int ph, int vw, int vh) {
+        if (fitKey != null && fitVal != null && fitKey[0] == pw && fitKey[1] == ph
+                && fitKey[2] == vw && fitKey[3] == vh) {
+            return fitVal;
+        }
+        int deg = -1;
+        int dw = 0;
+        int dh = 0;
+        try {
+            String j = MdirCore.photoInfoFit(pw, ph, vw, vh);
+            deg = PhotoFit.parseInt(j, "deg", -1);
+            dw = PhotoFit.parseInt(j, "dw", 0);
+            dh = PhotoFit.parseInt(j, "dh", 0);
+        } catch (Throwable ignored) {       // 엔진을 부를 수 없으면 아래 대체 계산
+        }
+        if (deg < 0 || dw <= 0 || dh <= 0) {
+            deg = PhotoFit.bestContainDegrees(pw, ph, vw, vh);
+            int[] sz = PhotoFit.containSize(pw, ph, vw, vh, deg);
+            dw = sz[0];
+            dh = sz[1];
+        }
+        fitKey = new int[]{pw, ph, vw, vh};
+        fitVal = new int[]{PhotoFit.norm(deg), dw, dh};
+        return fitVal;
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        fitKey = null;                      // 창이 커졌으면 각도를 다시 고른다
+        // 읽어 둔 미리보기가 이 창에 모자라면(해상도 단계가 바뀌면) 한 번 더 읽는다.
+        if (vertical && bigPath != null && wantSide() != bigSide) requestBig(bigPath);
         invalidate();
     }
 
@@ -323,74 +509,131 @@ class FileInfoView extends View {
         c.drawText(fit(meta.toString(), maxW), x, baseline + lineH * 3, pText);
     }
 
+    /** 세로 패널에 그릴 글줄 한 덩이 — 같은 글자 크기·색으로 maxLines 만큼 접어 그린다. */
+    private static final class Ln {
+        final String s;
+        final float spSize;
+        final int color;
+        final int maxLines;
+        final float gapDp;
+
+        Ln(String s, float spSize, int color, int maxLines, float gapDp) {
+            this.s = s == null ? "" : s;
+            this.spSize = spSize;
+            this.color = color;
+            this.maxLines = maxLines;
+            this.gapDp = gapDp;
+        }
+    }
+
+    /** 세로 패널의 글줄 차례 — 사진이면 맨 위에 "탭 = 사진 크게 보기" 힌트가 붙는다. */
+    private List<Ln> verticalLines() {
+        List<Ln> out = new ArrayList<>(6);
+        if (kind == KIND_IMAGE) {
+            out.add(new Ln("탭 = 사진 크게 보기", InfoText.HINT_SP, Dos.YELLOW, 1, 3f));
+        }
+        out.add(new Ln(name, InfoText.NAME_SP, Dos.YELLOW, 3, 3f));              // 이름
+        out.add(new Ln(path, InfoText.PATH_V_SP, Dos.PALE, 4, 5f));               // 경로
+        out.add(new Ln(kindName, InfoText.META_SP, Dos.WHITE, 3, 0f));            // 종류
+        out.add(new Ln(sizeText, InfoText.META_SP, Dos.WHITE, 3, 5f));            // 크기
+        if (mtime > 0) out.add(new Ln("수정 " + Dos.date(mtime), InfoText.META_SP, Dos.PALE, 2, 0f));
+        if (!permText.isEmpty()) out.add(new Ln("권한 " + permText, InfoText.META_SP, Dos.PALE, 2, 0f));
+        return out;
+    }
+
+    /** 글줄 묶음을 다 그렸을 때의 높이 (px) — 사진에 남는 자리를 재는 데 쓴다. */
+    private float blockHeight(List<Ln> lines, float maxW) {
+        float total = 0f;
+        for (Ln ln : lines) {
+            pText.setTextSize(Dos.sp(getContext(), InfoText.sp(ln.spSize, textSp)));
+            float lh = (pText.descent() - pText.ascent()) + Dos.dp(getContext(), 2);
+            total += wrap(ln.s, maxW, ln.maxLines).size() * lh + Dos.dp(getContext(), ln.gapDp);
+        }
+        return total;
+    }
+
     /**
-     * 오른쪽 세로 패널 (v1.0.6) — 아이콘을 위에 두고 이름·경로·종류·크기·수정·권한을 아래로 쌓는다.
-     * 폭이 좁으므로 긴 이름·경로는 여러 줄로 접고, 자리가 모자라면 그 자리에서 멈춘다.
+     * 오른쪽 세로 패널 (v1.0.6, v1.0.24) — 사진·아이콘을 위에, 이름·경로·종류·크기·수정·권한을 아래로.
+     *
+     * v1.0.24 바뀜
+     *   · 글자 왼쪽 여백을 6dp → 9dp 로 넓혀 테두리에 붙어 잘려 보이지 않게 한다(오른쪽도 6dp).
+     *   · 그림 파일은 **남는 세로 자리를 다 주고**, 원본 비율 그대로 자르지 않고 그 안에 꽉 차게
+     *     그린다 — 각도(정방향/90°)는 Rust 가 "더 넓게 들어가는 쪽"으로 고른다.
+     *   · 글자가 길어 자리가 모자라면 사진에 최소 30%(96dp)를 남기고 글자는 아래에서 잘린다
+     *     (예전과 같이 그 자리에서 그친다).
      */
     private void drawVertical(Canvas c) {
         int w = getWidth();
         int h = getHeight();
-        int pad = Dos.dp(getContext(), 4);
-        if (w <= pad * 2 || h <= pad * 2) return;
+        int padL = Dos.dp(getContext(), 9);       // v1.0.24 — 왼쪽 여백 (테두리에 붙지 않게)
+        int padR = Dos.dp(getContext(), 6);
+        int padT = Dos.dp(getContext(), 5);
+        int padB = Dos.dp(getContext(), 5);
+        if (w <= padL + padR || h <= padT + padB) return;
 
         // 테두리
         pLine.setColor(Dos.CYAN);
         float half = pLine.getStrokeWidth() / 2f;
         c.drawRect(half, half, w - half, h - half, pLine);
 
-        float x = pad + Dos.dp(getContext(), 2);
-        float maxW = w - x - pad - Dos.dp(getContext(), 2);
+        float x = padL;
+        float maxW = w - padL - padR;
         if (maxW < Dos.dp(getContext(), 20)) return;
 
-        // 아이콘 칸 — 위쪽 정사각형. v1.0.15 — 패널이 화면 맨 위부터 맨 아래까지 세로 100% 를
-        //  쓰게 되어 자리가 넉넉하므로, 폭을 다 쓰고 세로도 남는 공간의 45% 까지 키운다
-        //  (작은 패널에서는 예전처럼 56dp). 사진·영상 썸네일이 그만큼 크게 보인다.
-        float availH = h - pad * 2f - Dos.dp(getContext(), 2);
-        int box = Math.min(Math.round(maxW),
-                Math.max(Dos.dp(getContext(), 56), Math.round(availH * 0.45f)));
-        iconBox.set(x, pad + Dos.dp(getContext(), 2), x + box, pad + Dos.dp(getContext(), 2) + box);
-        drawIcon(c, Math.round(x), pad + Dos.dp(getContext(), 2), box);
-        if (kind == KIND_IMAGE) zoomMark(c);
-
-        float y = pad + Dos.dp(getContext(), 2) + box + Dos.dp(getContext(), 6);
-        float bottom = h - pad - Dos.dp(getContext(), 2);
+        float top = padT;
+        float bottom = h - padB;
         pText.setTextAlign(Paint.Align.LEFT);
+        List<Ln> lines = verticalLines();
 
-        // 그림 파일이면 썸네일을 누르면 커진다는 것을 바로 아래에 적어 둔다 (v1.0.7)
-        if (kind == KIND_IMAGE) {
-            pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.HINT_SP, textSp)));
-            pText.setColor(Dos.YELLOW);
-            y = drawLines(c, java.util.Collections.singletonList("탭 = 사진 크게 보기"),
-                    x, y, maxW, bottom);
-            y += Dos.dp(getContext(), 3);
+        boolean photo = vertical && kind == KIND_IMAGE && big != null && bigW > 0 && bigH > 0;
+        if (photo) {
+            // ── 사진: 남는 세로 자리를 다 주고, 자르지 않고 가장 넓게
+            float textH = blockHeight(lines, maxW);
+            float room = bottom - top - textH - Dos.dp(getContext(), 4);
+            float minH = Math.max(Dos.dp(getContext(), 96), h * 0.30f);
+            float imgH = Math.max(minH, room);
+            if (imgH > bottom - top) imgH = bottom - top;        // 창이 아주 낮으면 사진만
+            int vw = Math.max(1, Math.round(maxW));
+            int vh = Math.max(1, Math.round(imgH));
+            int[] fitv = fitFor(bigW, bigH, vw, vh);
+            int deg = fitv[0];
+            float dw = Math.max(1, fitv[1]);
+            float dh = Math.max(1, fitv[2]);
+            if (dw > maxW) dw = maxW;
+            if (dh > imgH) dh = imgH;
+            float cx = x + maxW / 2f;
+            float cy = top + imgH / 2f;
+            iconBox.set(x, top, x + maxW, top + imgH);
+            // 테두리 — 사진이 놓이는 자리를 도스 상자로 보여 준다
+            pLine.setColor(Dos.CYAN);
+            c.drawRect(x, top, x + maxW, top + imgH, pLine);
+            c.save();
+            c.rotate(deg, cx, cy);
+            float rw = PhotoFit.sideways(deg) ? dh : dw;      // 돌리기 전 사각형
+            float rh = PhotoFit.sideways(deg) ? dw : dh;
+            c.drawBitmap(big, null, new RectF(cx - rw / 2f, cy - rh / 2f,
+                    cx + rw / 2f, cy + rh / 2f), null);
+            c.restore();
+            zoomMark(c);
+            top += imgH + Dos.dp(getContext(), 6);
+        } else {
+            // ── 아이콘(도스 그림 또는 목록 썸네일) — 위쪽 정사각형
+            float availH = bottom - top;
+            int box = Math.min(Math.round(maxW),
+                    Math.max(Dos.dp(getContext(), 56), Math.round(availH * 0.45f)));
+            iconBox.set(x, top, x + box, top + box);
+            drawIcon(c, Math.round(x), Math.round(top), box);
+            if (kind == KIND_IMAGE) zoomMark(c);
+            top += box + Dos.dp(getContext(), 6);
         }
 
-        // 이름 (노랑, 최대 3줄)
-        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.NAME_SP, textSp)));
-        pText.setColor(Dos.YELLOW);
-        y = drawLines(c, wrap(name, maxW, 3), x, y, maxW, bottom);
-        y += Dos.dp(getContext(), 3);
-
-        // 경로 (연한 시안, 최대 4줄)
-        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.PATH_V_SP, textSp)));
-        pText.setColor(Dos.PALE);
-        y = drawLines(c, wrap(path, maxW, 4), x, y, maxW, bottom);
-        y += Dos.dp(getContext(), 5);
-
-        // 종류 (흰색) — 폭이 좁아 종류와 크기를 각각 한 덩이로 접는다
-        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.META_SP, textSp)));
-        pText.setColor(Dos.WHITE);
-        y = drawLines(c, wrap(kindName, maxW, 3), x, y, maxW, bottom);
-        y = drawLines(c, wrap(sizeText, maxW, 3), x, y, maxW, bottom);
-        y += Dos.dp(getContext(), 5);
-
-        // 수정 시각 · 권한 (연한 시안)
-        pText.setColor(Dos.PALE);
-        if (mtime > 0) {
-            y = drawLines(c, wrap("수정 " + Dos.date(mtime), maxW, 2), x, y, maxW, bottom);
-        }
-        if (!permText.isEmpty()) {
-            drawLines(c, wrap("권한 " + permText, maxW, 2), x, y, maxW, bottom);
+        // ── 글줄
+        float y = top;
+        for (Ln ln : lines) {
+            pText.setTextSize(Dos.sp(getContext(), InfoText.sp(ln.spSize, textSp)));
+            pText.setColor(ln.color);
+            y = drawLines(c, wrap(ln.s, maxW, ln.maxLines), x, y, maxW, bottom);
+            y += Dos.dp(getContext(), ln.gapDp);
         }
     }
 

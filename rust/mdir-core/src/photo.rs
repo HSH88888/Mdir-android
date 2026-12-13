@@ -2,6 +2,12 @@
 //! **여백 없이 가장 크게 꽉 차는 회전 각도(0° 또는 90°)** 를 고른다.
 //!
 //! Android 쪽 `ImagePopup` 의 `[자동맞춤]` 이 이 판단을 JNI(`MdirCore.photoRotation`)로 부른다.
+//!
+//! v1.0.24 — 같은 파일에 **자르지 않는(contain) 맞춤**을 더했다. 오른쪽 `[파일 정보]` 창은
+//! 사진을 잘라 내면 안 되므로(`[자동맞춤]` 의 fill 과 반대), 원본 비율 그대로 넣으면서
+//! **0° 와 90° 중 화면에 더 넓게(면적이 크게) 들어가는 쪽**을 고른다
+//! (세로로 긴 정보 창에 가로 사진이 오면 90° 로 돌려 세로를 꽉 채우는 편이 두 배 넘게 크다).
+//! JNI `MdirCore.photoInfoFit` → `{"ok":true,"deg":90,"dw":225,"dh":400,"k":…,"k0":…,"k90":…}`.
 //!  - 90°·270° 는 사진의 가로·세로가 뒤바뀐 것이라 크기가 같다 → 0° 와 90° 만 따지면 된다.
 //!  - 화면에 맞추는 배율은 `min(vw/w, vh/h)` 이므로, 0° 와 90° 중 배율이 큰 쪽이
 //!    여백(레터박스)을 가장 적게 남기고 꽉 찬다.
@@ -38,6 +44,7 @@ pub fn best_rotation(pw: u32, ph: u32, vw: u32, vh: u32) -> u32 {
 }
 
 /// `{"ok":true,"deg":90,"fill0":0.562500,"fill90":1.000000}` — JNI 가 그대로 돌려준다.
+/// (화면을 꽉 채우는 = 잘라 내는 쪽이다. 자르지 않는 쪽은 [`contain_json`].)
 pub fn rotation_json(pw: u32, ph: u32, vw: u32, vh: u32) -> String {
     if pw == 0 || ph == 0 || vw == 0 || vh == 0 {
         return json::err_object("사진이나 화면 크기가 0 입니다");
@@ -47,6 +54,80 @@ pub fn rotation_json(pw: u32, ph: u32, vw: u32, vh: u32) -> String {
         ("deg", deg.to_string()),
         ("fill0", format!("{:.6}", fill_scale(pw, ph, vw, vh, 0))),
         ("fill90", format!("{:.6}", fill_scale(pw, ph, vw, vh, 90))),
+    ])
+}
+
+// ──────────────────────────────────────── 자르지 않는 맞춤 (v1.0.24)
+
+/// 사진을 `deg`(0 또는 90)로 돌렸을 때 **자르지 않고** 영역 안에 들어가는 배율.
+///
+/// `min(vw/w, vh/h)` 이므로 사진 전체가 보이고, 남는 쪽은 여백이 된다(contain).
+/// 크기가 0 이면 0.
+pub fn contain_scale(pw: u32, ph: u32, vw: u32, vh: u32, deg: u32) -> f64 {
+    if pw == 0 || ph == 0 || vw == 0 || vh == 0 {
+        return 0.0;
+    }
+    let (w, h) = if deg % 180 == 90 { (ph, pw) } else { (pw, ph) };
+    let sx = vw as f64 / w as f64;
+    let sy = vh as f64 / h as f64;
+    if sx < sy {
+        sx
+    } else {
+        sy
+    }
+}
+
+/// 자르지 않고 **화면에 가장 넓게(면적 최대)** 들어가는 각도 — 0 또는 90.
+///
+/// 들어간 사진의 면적은 `pw·ph·k²` 이므로 배율 `k` 가 큰 쪽이 곧 넓은 쪽이다.
+/// 배율이 같으면 0° (괜히 돌리지 않는다).
+pub fn contain_rotation(pw: u32, ph: u32, vw: u32, vh: u32) -> u32 {
+    let k0 = contain_scale(pw, ph, vw, vh, 0);
+    let k90 = contain_scale(pw, ph, vw, vh, 90);
+    if k90 > k0 * (1.0 + 1e-9) {
+        90
+    } else {
+        0
+    }
+}
+
+/// 돌린 뒤 화면에 실제로 차지하는 크기 `(가로, 세로)` (px, 반올림·최소 1).
+/// 자리가 없으면 `(0, 0)`.
+pub fn contain_size(pw: u32, ph: u32, vw: u32, vh: u32, deg: u32) -> (u32, u32) {
+    let k = contain_scale(pw, ph, vw, vh, deg);
+    if k <= 0.0 {
+        return (0, 0);
+    }
+    let (w, h) = if deg % 180 == 90 { (ph, pw) } else { (pw, ph) };
+    let dw = (w as f64 * k).round() as u32;
+    let dh = (h as f64 * k).round() as u32;
+    (dw.max(1), dh.max(1))
+}
+
+/// 자른 면적 — 두 각도를 견줄 때 쓴다(px², 정수로 반올림).
+pub fn contain_area(pw: u32, ph: u32, vw: u32, vh: u32, deg: u32) -> u64 {
+    let (dw, dh) = contain_size(pw, ph, vw, vh, deg);
+    dw as u64 * dh as u64
+}
+
+/// `{"ok":true,"deg":90,"dw":225,"dh":400,"k":0.208333,"k0":0.130208,"k90":0.208333,
+///   "area0":35156,"area90":90000}` — 오른쪽 [파일 정보] 가 그대로 쓴다.
+/// `dw`·`dh` 는 **돌린 뒤** 화면에 차지하는 크기다.
+pub fn contain_json(pw: u32, ph: u32, vw: u32, vh: u32) -> String {
+    if pw == 0 || ph == 0 || vw == 0 || vh == 0 {
+        return json::err_object("사진이나 창 크기가 0 입니다");
+    }
+    let deg = contain_rotation(pw, ph, vw, vh);
+    let (dw, dh) = contain_size(pw, ph, vw, vh, deg);
+    json::ok_object(&[
+        ("deg", deg.to_string()),
+        ("dw", dw.to_string()),
+        ("dh", dh.to_string()),
+        ("k", format!("{:.6}", contain_scale(pw, ph, vw, vh, deg))),
+        ("k0", format!("{:.6}", contain_scale(pw, ph, vw, vh, 0))),
+        ("k90", format!("{:.6}", contain_scale(pw, ph, vw, vh, 90))),
+        ("area0", contain_area(pw, ph, vw, vh, 0).to_string()),
+        ("area90", contain_area(pw, ph, vw, vh, 90).to_string()),
     ])
 }
 
@@ -127,6 +208,79 @@ mod tests {
         assert!(j.contains("\"fill90\":1.000000"), "{}", j);
         let p = rotation_json(1080, 1920, 1080, 1920);
         assert!(p.contains("\"deg\":0"), "{}", p);
+    }
+
+    // ── v1.0.24 자르지 않는 맞춤 ──
+
+    #[test]
+    fn contain_landscape_in_portrait_panel_turns_90() {
+        // 세로로 긴 [파일 정보] 창 250×400 에 가로 사진 1920×1080.
+        //  0°  : min(250/1920, 400/1080) = 0.1302 → 250×141, 면적 35,156
+        //  90° : min(250/1080, 400/1920) = 0.2083 → 225×400, 면적 90,000
+        assert_eq!(contain_rotation(1920, 1080, 250, 400), 90);
+        assert!(contain_scale(1920, 1080, 250, 400, 90) > contain_scale(1920, 1080, 250, 400, 0));
+        let (dw, dh) = contain_size(1920, 1080, 250, 400, 90);
+        assert_eq!((dw, dh), (225, 400));
+        assert_eq!(contain_area(1920, 1080, 250, 400, 90), 90_000);
+        assert_eq!(contain_area(1920, 1080, 250, 400, 0), 35_250);
+    }
+
+    #[test]
+    fn contain_landscape_in_widened_panel_stays_upright() {
+        // 경계선을 끌어 창을 가로로 넓히면(600×400) 정방향이 훨씬 넓다.
+        assert_eq!(contain_rotation(1920, 1080, 600, 400), 0);
+        let (dw, dh) = contain_size(1920, 1080, 600, 400, 0);
+        assert_eq!((dw, dh), (600, 338));
+        assert!(contain_area(1920, 1080, 600, 400, 0) > contain_area(1920, 1080, 600, 400, 90));
+    }
+
+    #[test]
+    fn contain_portrait_photo_in_portrait_panel_stays() {
+        assert_eq!(contain_rotation(1080, 1920, 250, 400), 0);
+        let (dw, dh) = contain_size(1080, 1920, 250, 400, 0);
+        assert_eq!((dw, dh), (225, 400));
+        // 세로 사진을 90° 돌리면 오히려 작아진다.
+        assert!(contain_scale(1080, 1920, 250, 400, 90) < contain_scale(1080, 1920, 250, 400, 0));
+    }
+
+    #[test]
+    fn contain_square_box_never_rotates() {
+        // 창이 정사각형이면 두 각도의 배율이 s/max(pw,ph) 로 같다 — 돌리지 않는다.
+        assert_eq!(contain_rotation(1920, 1080, 400, 400), 0);
+        assert_eq!(contain_rotation(1080, 1920, 400, 400), 0);
+        assert_eq!(contain_rotation(1000, 1000, 400, 400), 0);
+        assert_eq!(contain_rotation(1000, 1000, 250, 400), 0);
+    }
+
+    #[test]
+    fn contain_keeps_original_ratio() {
+        // 어떤 각도로 넣어도 가로:세로 비는 원본과 같다(반올림 오차 ±1px).
+        let (dw, dh) = contain_size(1600, 900, 250, 400, 90);
+        let r = dw as f64 / dh as f64;
+        let want = 900.0 / 1600.0;
+        assert!((r - want).abs() < 0.01, "{} vs {}", r, want);
+        let (dw0, dh0) = contain_size(1600, 900, 600, 400, 0);
+        assert!((dw0 as f64 / dh0 as f64 - 1600.0 / 900.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn contain_json_reports_choice() {
+        let j = contain_json(1920, 1080, 250, 400);
+        assert!(j.contains("\"ok\":true"), "{}", j);
+        assert!(j.contains("\"deg\":90"), "{}", j);
+        assert!(j.contains("\"dw\":225"), "{}", j);
+        assert!(j.contains("\"dh\":400"), "{}", j);
+        assert!(j.contains("\"area90\":90000"), "{}", j);
+        let e = contain_json(0, 0, 100, 100);
+        assert!(e.contains("\"ok\":false"), "{}", e);
+    }
+
+    #[test]
+    fn contain_zero_sizes_are_safe() {
+        assert_eq!(contain_rotation(0, 100, 100, 100), 0);
+        assert_eq!(contain_size(100, 100, 0, 100, 0), (0, 0));
+        assert_eq!(contain_area(100, 100, 0, 0, 0), 0);
+        assert!(near(contain_scale(0, 0, 0, 0, 0), 0.0));
     }
 
     #[test]

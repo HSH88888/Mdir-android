@@ -50,6 +50,13 @@ public final class MdirCore {
      */
     public static native String photoRotation(int pw, int ph, int vw, int vh);
 
+    /**
+     * [파일 정보] 사진 맞춤(v1.0.24) — 사진을 **자르지 않고** 창에 가장 넓게 들어가는
+     * 각도(0 또는 90)와 그때 화면에 차지하는 크기를 순수 Rust(`mdir-core::photo`)가 고른다.
+     * `{"ok":true,"deg":90,"dw":225,"dh":400,"k":…,"k0":…,"k90":…,"area0":…,"area90":…}`
+     */
+    public static native String photoInfoFit(int pw, int ph, int vw, int vh);
+
     public static native String copy(String[] srcs, String dst, boolean overwrite);
 
     public static native String moveItems(String[] srcs, String dst, boolean overwrite);
