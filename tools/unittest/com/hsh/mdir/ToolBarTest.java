@@ -124,7 +124,7 @@ public class ToolBarTest {
         // 빈 흐름
         check("빈 흐름은 1줄", ToolBar.rowsIn(ToolBar.rowOfItems(new int[0], 3f, 100f, 0f)) == 1, "");
 
-        // 실제 화면 크기 — 접힘 374dp, 펼침 667dp. 버튼 폭은 글자 폭 근사(한글 13dp + 여백 12dp, 최소 34dp)
+        // 실제 화면 크기 — 접힘 374dp, 펼침 667dp. 버튼 폭은 글자 폭 근사(한글 12.5dp · ASCII 7.5dp + 여백 12dp, 최소 34dp)
         int[] foldedW = widthsOf(ToolBar.flowItems(false));
         int[] openW = widthsOf(ToolBar.flowItems(true));
         int folded374 = ToolBar.rowsIn(ToolBar.rowOfItems(foldedW, 3f, 374f, 37f));
