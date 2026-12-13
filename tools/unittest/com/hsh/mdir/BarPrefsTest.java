@@ -12,6 +12,9 @@ package com.hsh.mdir;
  * v1.0.19 — [순서 변경] 창이 쓰는 `bar_order` (사용자 지정 툴바 순서) encode/decode/초기화.
  *   [순서 변경] 도 [버튼 설정] 처럼 숨기기 대상이 아니다. 단추가 새로 생겨도
  *   저장해 둔 순서에서 잃지 않도록 빠진 이름은 기본 차례대로 병합한다.
+ *
+ * v1.0.21 — 4열 격자에서 손가락으로 끌어 놓는 삽입 이동 {@link BarPrefs#moveTo} 를 검사한다:
+ *   앞/뒤로 꺼내 끼우면 사이 항목이 한 칸씩 밀리고, 다른 구역으로는 넘어가지 않는다.
  */
 public class BarPrefsTest {
     static int pass = 0, fail = 0;
@@ -202,9 +205,64 @@ public class BarPrefsTest {
                 && !BarPrefs.canMove(def, 8, -1) && BarPrefs.canMove(def, 8, +1) && !BarPrefs.canMove(def, 99, 1), "");
         check("0 이동은 그대로", sameSeq(BarPrefs.move(def, 3, 0), def), "");
 
+        System.out.println("[4열 격자 드래그 — moveTo 삽입 이동 (v1.0.21)]");
+        // 1열(0..7) 앞으로 — 집은 칸을 꺼내 사이를 오른쪽으로 밀고 목표 자리에 끼운다
+        String[] a = def.clone();
+        boolean okA = BarPrefs.moveTo(a, 5, 0);
+        check("moveTo 뒤→앞 — 된다", okA, "");
+        check("moveTo 뒤→앞 — 최근 파일이 첫 칸", a[0].equals("최근 파일"), a[0]);
+        check("moveTo 뒤→앞 — 내장·외장·다운로드가 한 칸씩 밀린다",
+                a[1].equals("내장") && a[2].equals("외장") && a[3].equals("다운로드"),
+                a[1] + "," + a[2] + "," + a[3]);
+        check("moveTo 뒤→앞 — 길이·나머지 그대로", a.length == 31 && a[4].equals("사진") && a[5].equals("문서"),
+                "" + a.length);
+
+        // 앞으로 — 집은 칸을 꺼내 사이를 왼쪽으로 밀고 목표 자리에 끼운다
+        String[] b = def.clone();
+        boolean okB = BarPrefs.moveTo(b, 0, 3);
+        check("moveTo 앞→뒤 — 된다", okB, "");
+        check("moveTo 앞→뒤 — 내장이 네 번째 칸", b[3].equals("내장"), b[3]);
+        check("moveTo 앞→뒤 — 외장·다운로드·사진이 한 칸씩 올라온다",
+                b[0].equals("외장") && b[1].equals("다운로드") && b[2].equals("사진"),
+                b[0] + "," + b[1] + "," + b[2]);
+
+        // 삽입 이동은 한 칸 이웃도 바로 처리한다 (맞바꿈과 같은 결과)
+        String[] c = def.clone();
+        BarPrefs.moveTo(c, 1, 2);
+        check("moveTo 이웃 한 칸 — 외장·다운로드가 바뀐다", c[1].equals("다운로드") && c[2].equals("외장"),
+                c[1] + "," + c[2]);
+
+        // 경계 — 같은 구역 끝↔끝, 자리 같음, 범위 밖
+        String[] d = def.clone();
+        check("moveTo 같은 자리는 false·무변경", !BarPrefs.moveTo(d, 4, 4) && sameSeq(d, def), "");
+        check("moveTo 범위 밖은 false·무변경", !BarPrefs.moveTo(d, 0, 31) && !BarPrefs.moveTo(d, -1, 0)
+                && sameSeq(d, def), "");
+
+        // 타 구역 이동 차단 — 1열 ↔ 접히는 부분 ↔ 보기 줄
+        String[] e = def.clone();
+        check("moveTo 1열→접히는 부분 차단", !BarPrefs.moveTo(e, 0, 8) && sameSeq(e, def), "");
+        check("moveTo 접히는 부분→1열 차단", !BarPrefs.moveTo(e, 9, 2) && sameSeq(e, def), "");
+        check("moveTo 보기 줄→1열 차단", !BarPrefs.moveTo(e, 24, 10) && sameSeq(e, def), "");
+        check("moveTo 접히는 부분 안에서는 된다",
+                BarPrefs.moveTo(e, 8, 23) && e[23].equals("사진파일")
+                        && e[8].equals("사진폴더") && e[22].equals("순서 변경"),
+                e[8] + "/" + e[22] + "/" + e[23]);
+        check("moveTo — 차단된 뒤에도 길이 31", e.length == 31, "" + e.length);
+
+        // 4열 격자 줄 수 — 8열 2줄 · 16열 4줄 · 7열 2줄
+        check("격자 줄 수 8/16/7열 → 2/4/2줄", rowsOf(ToolBar.zone(ToolBar.ZONE_TOP).length) == 2
+                && rowsOf(ToolBar.zone(ToolBar.ZONE_MORE).length) == 4
+                && rowsOf(ToolBar.zone(ToolBar.ZONE_BOTTOM).length) == 2,
+                rowsOf(ToolBar.zone(ToolBar.ZONE_MORE).length) + "");
+
         System.out.println();
         System.out.println("BarPrefs: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);
+    }
+
+    /** 4열 격자 줄 수 — 창(BarOrderDialog)과 같은 식을 시험에서 쓴다. */
+    static int rowsOf(int cells) {
+        return (cells + 3) / 4;
     }
 
     /** 같은 이름이 두 번 들어가도 한 번만 남는가. */

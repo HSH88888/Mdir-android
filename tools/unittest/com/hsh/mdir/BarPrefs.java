@@ -23,6 +23,10 @@ import java.util.Set;
  * v1.0.20 — 순서를 **3구역**으로 나눴다({@link ToolBar#zone(int)}). 저장값이 예전처럼
  * 구역을 넘어 뒤섞여 있어도 {@link #normalizeOrder} 가 1열 → 접히는 부분 → 보기 줄 차례로
  * 다시 모으고, {@link #move} 는 **구역 안에서만** 한 칸씩 옮긴다(경계를 넘지 않는다).
+ *
+ * v1.0.21 — 창이 4열 버튼 격자 + 손가락 드래그 앤 드롭이 되면서 {@link #moveTo} 가 생겼다.
+ * 한 칸씩 맞바꾸는 {@link #move} 와 달리, 집은 단추를 **목표 자리에 끼워 넣고 사이를 민다**
+ * (스마트폰 홈화면과 같은 삽입 이동). 구역을 넘는 이동은 여기서도 막는다.
  */
 final class BarPrefs {
 
@@ -125,6 +129,31 @@ final class BarPrefs {
         a[index] = a[to];
         a[to] = t;
         return a;
+    }
+
+    /**
+     * 드래그 앤 드롭 **삽입 이동** (v1.0.21) — `order[from]` 을 꺼내 `to` 자리에 끼워 넣고
+     * 사이 항목들을 한 칸씩 민다. `from`·`to` 가 **같은 구역**일 때만 움직이고(구역 경계를 넘지
+     * 않는다), 다른 구역이거나 자리가 같으면 false 를 돌려주고 배열을 건드리지 않는다.
+     *
+     * `order` 는 {@link #normalizeOrder} 를 거친 배열이어야 한다(창은 늘 그 배열로 시작한다).
+     * 배열을 **그 자리에서** 바꾸므로, 창은 새 배열을 만들지 않고 바로 다시 그린다.
+     */
+    static boolean moveTo(String[] order, int from, int to) {
+        if (order == null) return false;
+        if (from < 0 || to < 0 || from >= order.length || to >= order.length) return false;
+        if (from == to) return false;
+        int zoneFrom = ToolBar.zoneOf(order[from]);
+        int zoneTo = ToolBar.zoneOf(order[to]);
+        if (zoneFrom < 0 || zoneFrom != zoneTo) return false;   // 다른 구역으로는 못 넘어간다
+        String moved = order[from];
+        if (from < to) {
+            System.arraycopy(order, from + 1, order, from, to - from);   // 왼쪽으로 한 칸씩
+        } else {
+            System.arraycopy(order, to, order, to + 1, from - to);       // 오른쪽으로 한 칸씩
+        }
+        order[to] = moved;
+        return true;
     }
 
     /** 그 자리의 단추를 위(-1)·아래(+1)로 옮길 수 있는가 — 구역 경계를 넘지는 않는다. */

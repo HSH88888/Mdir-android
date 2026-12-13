@@ -145,7 +145,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.20";
+    static final String VERSION_NAME = "v1.0.21";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -3175,11 +3175,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     // ────────────────────────────────────────────── [순서 변경] (v1.0.19)
 
     /**
-     * [순서 변경] — 툴바 단추 차례를 [▲]·[▼] 로 한 칸씩 바꾸는 도스 창을 연다.
-     * 누를 때마다 `bar_order` 에 저장하고 툴바를 바로 다시 그린다(다시 켜도 유지).
+     * [순서 변경] — 툴바 단추 차례를 창에서 바꾼다.
+     * 누르거나 끌 때마다 `bar_order` 에 저장하고 툴바를 바로 다시 그린다(다시 켜도 유지).
      *
      * v1.0.20 — 창을 stage 가 아니라 전체 화면 겹침 판(overlayHost)에 얹어 잘리거나
      * [파일 정보]에 가리지 않게 한다. 구역(1열·접히는 부분·보기 줄) 안에서만 옮겨진다.
+     * v1.0.21 — 세로 목록·[▲][▼] 대신 4열 버튼 격자 + 손가락 드래그 앤 드롭. 끄는 동안에는
+     * 격자만 다시 그리고, 손을 **떼는 순간 한 번** 저장·툴바 갱신하며 상태줄에 알린다.
      */
     private void orderButtons() {
         if (barOrderDialog != null) barOrderDialog.dismiss();
