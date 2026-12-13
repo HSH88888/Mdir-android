@@ -26,6 +26,7 @@ cp ../../app/src/com/hsh/mdir/PlayerState.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/VideoFit.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/ExtLink.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/IconGrid.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/SimpleColumns.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MediaScan.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
@@ -37,6 +38,7 @@ cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
     com/hsh/mdir/PlayerBars.java \
     com/hsh/mdir/PlayerState.java com/hsh/mdir/VideoFit.java \
     com/hsh/mdir/ExtLink.java com/hsh/mdir/IconGrid.java \
+    com/hsh/mdir/SimpleColumns.java \
     com/hsh/mdir/MediaScan.java com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/BarPrefs.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
     com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java \
@@ -46,6 +48,7 @@ cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
     com/hsh/mdir/PhotoBarsTest.java com/hsh/mdir/PlayerBarsTest.java \
     com/hsh/mdir/PlayerStateTest.java com/hsh/mdir/VideoFitTest.java \
     com/hsh/mdir/ExtLinkTest.java com/hsh/mdir/IconGridTest.java \
+    com/hsh/mdir/SimpleColumnsTest.java \
     com/hsh/mdir/MediaScanTest.java com/hsh/mdir/MediaStoreQueryTest.java com/hsh/mdir/BarPrefsTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
@@ -81,6 +84,8 @@ echo "── ExtLink (확장자별 연결 기억)"
 "$JDK/bin/java" -cp out com.hsh.mdir.ExtLinkTest
 echo "── IconGrid (아이콘 격자 열 수·타일)"
 "$JDK/bin/java" -cp out com.hsh.mdir.IconGridTest
+echo "── SimpleColumns (간단 보기 열 수 자동 조절)"
+"$JDK/bin/java" -cp out com.hsh.mdir.SimpleColumnsTest
 echo "── MediaScan (사진·음악·영상 확장자·타일 그림 종류)"
 "$JDK/bin/java" -cp out com.hsh.mdir.MediaScanTest
 echo "── MediaStoreQuery (MediaStore 목록 → 파일·폴더 최신순)"

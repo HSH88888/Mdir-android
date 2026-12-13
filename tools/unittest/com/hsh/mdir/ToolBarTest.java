@@ -51,8 +51,8 @@ public class ToolBarTest {
         check("1줄 항목 순서 (v1.0.11 그대로)", same(ToolBar.TOP, "내장", "외장", "다운로드", "사진",
                 "문서", "최근 파일", "파일 정보"), java.util.Arrays.toString(ToolBar.TOP));
         check("1줄 두 번째 칸이 외장", "외장".equals(ToolBar.TOP[1]), ToolBar.TOP[1]);
-        check("3줄 항목 순서 (v1.0.11 그대로)", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히",
-                "간단", "아이콘", "연결"), java.util.Arrays.toString(ToolBar.BOTTOM));
+        check("3줄 항목 순서 (v1.0.14 — 아이콘 옆에 아-·아+)", same(ToolBar.BOTTOM, "가-", "가+", "글자", "자세히",
+                "간단", "아이콘", "아-", "아+", "연결"), java.util.Arrays.toString(ToolBar.BOTTOM));
         check("내림 두 줄", ToolBar.MORE.length == 2, "" + ToolBar.MORE.length);
         check("내림 1줄 = 미디어 8가지", same(ToolBar.MEDIA, "사진파일", "사진폴더", "음악",
                 "음악파일", "음악폴더", "영상", "영상파일", "영상폴더"), java.util.Arrays.toString(ToolBar.MEDIA));
@@ -60,19 +60,22 @@ public class ToolBarTest {
                 "테마", "키보드", "노트북", "버튼 설정"), java.util.Arrays.toString(ToolBar.MORE[1]));
 
         String[] folded = ToolBar.flowItems(false);
-        check("접힘 = 1줄(7) + 3줄(7) = 14칸", folded.length == 14, "" + folded.length);
+        check("접힘 = 1줄(7) + 3줄(9) = 16칸", folded.length == 16, "" + folded.length);
         check("접힘 첫 칸은 내장", folded[0].equals("내장"), folded[0]);
         check("접힘 끝 칸은 연결", folded[folded.length - 1].equals("연결"),
                 folded[folded.length - 1]);
         check("접힘 — 간단 뒤가 아이콘", folded[11].equals("간단") && folded[12].equals("아이콘"),
                 folded[11] + "/" + folded[12]);
+        check("접힘 — 아이콘 뒤가 아-·아+ (바로 옆)", folded[13].equals("아-") && folded[14].equals("아+"),
+                folded[13] + "/" + folded[14]);
+        check("접힘 — 아+ 뒤가 연결 (연결은 그 오른쪽)", folded[15].equals("연결"), folded[15]);
         check("접힘에 배치·환경 없음", !ToolBar.inFolded("노트북"), "");
         check("접힘이 미디어 목록 없음", !ToolBar.inFolded("사진파일"), "");
         check("접힘에 사진 바로 가기", ToolBar.inFolded("사진"), "");
         check("접힘이 [버튼 설정] 없음 (∨ 안)", !ToolBar.inFolded(ToolBar.SETUP), "");
 
         String[] open = ToolBar.flowItems(true);
-        check("펼침 = 14 + 내림 15 = 29칸", open.length == 29, "" + open.length);
+        check("펼침 = 16 + 내림 15 = 31칸", open.length == 31, "" + open.length);
         check("펼침 — 파일 정보 뒤가 사진파일", open[6].equals("파일 정보") && open[7].equals("사진파일"),
                 open[6] + "/" + open[7]);
         check("펼침 — 영상폴더 뒤가 1칸", open[14].equals("영상폴더") && open[15].equals("1칸"),
@@ -80,6 +83,8 @@ public class ToolBarTest {
         check("펼침 — 노트북 뒤가 [버튼 설정]", open[20].equals("노트북") && open[21].equals("버튼 설정"),
                 open[20] + "/" + open[21]);
         check("펼침 — [버튼 설정] 뒤가 가-", open[22].equals("가-"), open[22]);
+        check("펼침 — 아이콘 뒤가 아-", open[27].equals("아이콘") && open[28].equals("아-"),
+                open[27] + "/" + open[28]);
 
         for (String s : ToolBar.TOP) {
             check("늘 보임 — " + s, ToolBar.inFolded(s), s);
@@ -172,12 +177,23 @@ public class ToolBarTest {
         if (fail > 0) System.exit(1);
     }
 
-    /** 버튼 폭 근사 — 한글 한 글자 13dp + 좌우 여백 12dp, 최소 34dp. */
+    /**
+     * 버튼 폭 근사 — 글자 폭(한글 12.5dp · ASCII 7.5dp, 도스 MONOSPACE 12.5sp) + 좌우 여백 12dp, 최소 34dp.
+     * v1.0.14 — ASCII 와 한글을 나눠 잰다(예전엔 모두 13dp 로 잡아 한글을 실제보다 크게 보았다).
+     */
     static int[] widthsOf(String[] items) {
         int[] out = new int[items.length];
         for (int i = 0; i < items.length; i++) {
-            out[i] = Math.max(34, items[i].length() * 13 + 12);
+            out[i] = Math.max(34, Math.round(textW(items[i]) + 12));
         }
         return out;
+    }
+
+    static float textW(String s) {
+        float w = 0f;
+        for (int i = 0; i < s.length(); i++) {
+            w += s.charAt(i) < 0x80 ? 7.5f : 12.5f;
+        }
+        return w;
     }
 }

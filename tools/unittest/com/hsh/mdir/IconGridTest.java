@@ -34,7 +34,33 @@ public class IconGridTest {
         check("6열 = 아주 작게", "6열 (아주 작게)".equals(IconGrid.optionLabel(4)), IconGrid.optionLabel(4));
         check("8열 = 빽빽", "8열 (빽빽)".equals(IconGrid.optionLabel(5)), IconGrid.optionLabel(5));
         check("글자 여섯 줄", IconGrid.optionLabels().length == 6, "");
-        check("처음은 3열", IconGrid.DEFAULT == 3, "" + IconGrid.DEFAULT);
+        check("자동은 0", IconGrid.AUTO == 0, "" + IconGrid.AUTO);
+        check("기준 타일 95dp", near(IconGrid.TILE_DP, 95f), "" + IconGrid.TILE_DP);
+
+        System.out.println("[자동 열 수 — 화면 폭 기준 (v1.0.14)]");
+        check("S25 세로 411dp → 4열", IconGrid.defaultColsForWidth(411f) == 4,
+                "" + IconGrid.defaultColsForWidth(411f));
+        check("2칸 분할 200dp → 2열", IconGrid.defaultColsForWidth(200f) == 2,
+                "" + IconGrid.defaultColsForWidth(200f));
+        check("좌·우 절반 205dp → 2열", IconGrid.defaultColsForWidth(205f) == 2,
+                "" + IconGrid.defaultColsForWidth(205f));
+        check("갤럭시 폴드 펼침 673dp → 6열", IconGrid.defaultColsForWidth(673f) == 6,
+                "" + IconGrid.defaultColsForWidth(673f));
+        check("가로 800dp → 8열", IconGrid.defaultColsForWidth(800f) == 8,
+                "" + IconGrid.defaultColsForWidth(800f));
+        check("아주 넓어도 8열", IconGrid.defaultColsForWidth(2000f) == 8,
+                "" + IconGrid.defaultColsForWidth(2000f));
+        check("아주 좁아도 2열", IconGrid.defaultColsForWidth(120f) == 2,
+                "" + IconGrid.defaultColsForWidth(120f));
+        check("폭 0 → 2열", IconGrid.defaultColsForWidth(0f) == 2, "" + IconGrid.defaultColsForWidth(0f));
+        check("허용 목록 안의 값만 (2·3·4·5·6·8)",
+                IconGrid.indexOf(IconGrid.defaultColsForWidth(380f)) >= 0, "");
+        check("자동(0) → 폭으로 계산", IconGrid.resolveCols(IconGrid.AUTO, 411f) == 4,
+                "" + IconGrid.resolveCols(IconGrid.AUTO, 411f));
+        check("직접 고른 6열은 그대로", IconGrid.resolveCols(6, 411f) == 6,
+                "" + IconGrid.resolveCols(6, 411f));
+        check("직접 고른 7열은 6열로 다듬기", IconGrid.resolveCols(7, 411f) == 6,
+                "" + IconGrid.resolveCols(7, 411f));
 
         System.out.println("[열 수 다듬기]");
         check("7 → 6 또는 8? 가장 가까운 6", IconGrid.clampCols(7) == 6, "" + IconGrid.clampCols(7));

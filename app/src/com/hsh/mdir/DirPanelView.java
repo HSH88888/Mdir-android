@@ -18,7 +18,7 @@ import android.widget.OverScroller;
  * · 자세히 보기: 각 줄 [*]이름            크기  날짜
  * · 간단 보기(v1.0.3): 이름만 다단 열 (2패널=2열, 1칸 크게=폭에 따라 3~4열)
  * · 아이콘 보기(v1.0.9): 도스 파란 테두리 타일 격자 — 사진·동영상은 실제 축소 그림,
- *   폴더·문서·ZIP·APK 는 레트로 도스 큰 아이콘, 아래에 파일 이름. 열 수는 [아이콘 ▾] 또는 핀치로.
+ *   폴더·문서·ZIP·APK 는 레트로 도스 큰 아이콘, 아래에 파일 이름. 열 수는 [아-]/[아+] 또는 핀치로.
  *   그림은 화면에 보이는 타일만 뒤에서 읽어 LruCache 에 둔다(3,000장 폴더도 끊기지 않게).
  * · 커서 막대: 청록(#00AAAA) 배경 + 검은 글씨 (도스 반전 막대)
  * · 한 번 탭 = 커서 이동, 커서가 이미 있는 줄을 한 번 더 탭 = 폴더 진입/F3 보기
@@ -59,9 +59,10 @@ class DirPanelView extends View {
     /** 이름만 다단 열로 보는 간단 보기. */
     private boolean simple;
 
-    // v1.0.9 — 아이콘(격자) 보기
+    // v1.0.9 — 아이콘(격자) 보기 (v1.0.14 — 열 수는 처음에 화면 폭으로 자동)
     private boolean icons;
-    private int iconCols = IconGrid.DEFAULT;
+    /** 사용자가 정한 아이콘 열 수 — {@link IconGrid#AUTO}(0)이면 화면 폭으로 계산한다. */
+    private int iconCols = IconGrid.AUTO;
     private float tileW = 1f;
     private float thumbH = 1f;
     private float labelH;
@@ -140,6 +141,8 @@ class DirPanelView extends View {
         this.active = isActive;
         abortFling();
         scroll.reset();
+        measureCols();   // v1.0.14 — 항목 수가 바뀌면 간단 보기 열 수도 다시 고른다
+        layoutRows();
         clampScroll();
         invalidate();
     }
@@ -197,20 +200,31 @@ class DirPanelView extends View {
         return icons;
     }
 
-    /** 아이콘 열 수 — 2·3·4·5·6·8 중 가장 가까운 값. */
+    /** 아이콘 열 수 — {@link IconGrid#AUTO}(0)이면 자동, 아니면 2·3·4·5·6·8 중 가장 가까운 값. */
     void setIconCols(int cols) {
-        int v = IconGrid.clampCols(cols);
+        int v = cols <= IconGrid.AUTO ? IconGrid.AUTO : IconGrid.clampCols(cols);
         if (v == iconCols) return;
         iconCols = v;
         if (icons) {
+            measureCols();
             layoutRows();
             clampScroll();
             invalidate();
         }
     }
 
+    /** 저장된(또는 고른) 열 수 — 0 이면 자동. */
     int iconCols() {
         return iconCols;
+    }
+
+    /** 지금 화면에 실제로 그리는 아이콘 열 수 — 자동이면 패널 폭으로 계산한 값. */
+    int iconColsShown() {
+        return IconGrid.resolveCols(iconCols, widthDp());
+    }
+
+    private float widthDp() {
+        return getWidth() / getResources().getDisplayMetrics().density;
     }
 
     boolean isSimple() {
@@ -232,10 +246,10 @@ class DirPanelView extends View {
         headerH = rowH + Dos.dp(getContext(), 2);
     }
 
-    /** 간단 보기에서 폭에 맞춰 열 수를 고른다 — 2패널 2열, 1칸 크게 3~4열. */
+    /** 간단 보기에서 폭·항목 수·이름 길이에 맞춰 열 수를 고른다 (v1.0.14). */
     private void measureCols() {
         if (icons) {
-            cols = Math.max(1, iconCols);
+            cols = Math.max(1, IconGrid.resolveCols(iconCols, widthDp()));
             return;
         }
         if (!simple) {
@@ -243,7 +257,31 @@ class DirPanelView extends View {
             return;
         }
         // 1칸 크게는 패널이 화면 폭을 다 쓰므로 열이 3~4개, 2패널은 절반 폭이라 2개.
-        cols = ToolBar.columnsForWidth(getWidth() / getResources().getDisplayMetrics().density);
+        // v1.0.14 — 거기에 더해 항목 수(빈 열 방지)와 이름 길이(… 잘림 완화)를 본다.
+        int rows = bodyRows();
+        int n = panel == null ? 0 : panel.rows.size();
+        cols = SimpleColumns.compute(widthDp(), n, rows, avgNameDp(Math.max(1, rows) * 2));
+    }
+
+    /** 목록 본문에 들어가는 줄 수 — 열 수와 상관없다 (글자 높이만 본다). */
+    private int bodyRows() {
+        int body = Math.max(0, getHeight() - headerH - Dos.dp(getContext(), 2));
+        return Math.max(1, body / Math.max(1, rowH));
+    }
+
+    /**
+     * 상위 항목들의 평균 이름 폭 (dp) — 간단 보기 열 수 계산에 쓴다 (v1.0.14).
+     * 화면에 처음 보이는 분량만 재서, 긴 이름 몇 개가 전체를 좌우하지 않게 한다.
+     */
+    private float avgNameDp(int max) {
+        if (panel == null || panel.rows.isEmpty() || max <= 0) return 0f;
+        int n = Math.min(max, panel.rows.size());
+        float sum = 0f;
+        for (int i = 0; i < n; i++) {
+            String nm = displayName(panel.rows.get(i));
+            if (nm != null) sum += pText.measureText(nm);
+        }
+        return sum / Math.max(1, n) / getResources().getDisplayMetrics().density;
     }
 
     @Override
@@ -261,11 +299,10 @@ class DirPanelView extends View {
         if (icons) {
             tileGap = Dos.dp(getContext(), 2);
             labelH = Dos.dp(getContext(), IconGrid.LABEL_DP);
-            tileW = IconGrid.tileW(getWidth(), pad, tileGap, Math.max(1, iconCols));
+            tileW = IconGrid.tileW(getWidth(), pad, tileGap, Math.max(1, cols));
             thumbH = IconGrid.thumbH(tileW);
             tileRowH = IconGrid.rowH(tileW, labelH, tileGap);
             rowsVisible = IconGrid.rowsVisible(body, tileRowH);
-            cols = Math.max(1, iconCols);
             return;
         }
         rowsVisible = Math.max(1, body / rowH);
@@ -309,7 +346,7 @@ class DirPanelView extends View {
      * 항목 번호는 `줄 × 열 + 칸`, panel.top 은 그 줄의 첫 항목 번호다.
      */
     private void clampIconScroll(int n) {
-        int colsI = Math.max(1, iconCols);
+        int colsI = Math.max(1, cols);
         scroll.viewport(Math.max(1, rowsVisible), 1, Math.max(1, Math.round(tileRowH)));
         if (n <= 0) {
             panel.cursor = 0;
@@ -419,7 +456,7 @@ class DirPanelView extends View {
             right = panel.rows.size() + "개";
         }
         if (simple) right = panel.rows.size() + "개 " + cols + "열";
-        if (icons) right = IconGrid.headLabel(panel.rows.size(), iconCols);
+        if (icons) right = IconGrid.headLabel(panel.rows.size(), Math.max(1, cols));
         pText.setColor(active ? Dos.CYAN : Dos.DIM);
         pText.setTextAlign(Paint.Align.LEFT);
         String head;
@@ -556,7 +593,7 @@ class DirPanelView extends View {
      */
     private void drawIcons(Canvas c, int w, int n, Paint.FontMetrics fm) {
         if (n <= 0) return;
-        int colsI = Math.max(1, iconCols);
+        int colsI = Math.max(1, cols);
         int rowsAll = IconGrid.rowCount(n, colsI);
         int off = Math.round(scroll.off);
         int first = scroll.top;
@@ -801,19 +838,21 @@ class DirPanelView extends View {
                     if (d > 1f) {
                         if (icons) {
                             // 벌리면 타일이 커지고(열 줄임), 오므리면 작아진다(열 늘림).
+                            // v1.0.14 — 자동 열 수일 때는 지금 화면에 그린 열 수에서 한 칸씩.
+                            final int curCols = Math.max(1, cols);
                             if (d / pinchDist0 > 1.30f) {
-                                int c = IconGrid.zoom(iconCols, -1);
+                                int c = IconGrid.zoom(curCols, -1);
                                 pinchDist0 = d;
-                                if (c != iconCols) {
+                                if (c != curCols) {
                                     setIconCols(c);
-                                    if (listener != null) listener.onPanelIconCols(this, iconCols);
+                                    if (listener != null) listener.onPanelIconCols(this, c);
                                 }
                             } else if (d / pinchDist0 < 0.77f) {
-                                int c = IconGrid.zoom(iconCols, 1);
+                                int c = IconGrid.zoom(curCols, 1);
                                 pinchDist0 = d;
-                                if (c != iconCols) {
+                                if (c != curCols) {
                                     setIconCols(c);
-                                    if (listener != null) listener.onPanelIconCols(this, iconCols);
+                                    if (listener != null) listener.onPanelIconCols(this, c);
                                 }
                             }
                         } else {
@@ -882,8 +921,9 @@ class DirPanelView extends View {
                     int row = scroll.top + rowRel;
                     int col = (int) ((ev.getX() - pad) / Math.max(1f, tileW + tileGap));
                     if (col < 0) col = 0;
-                    if (col >= iconCols) col = iconCols - 1;
-                    int idxi = IconGrid.index(row, col, iconCols, panel.rows.size());
+                    int colsI = Math.max(1, cols);
+                    if (col >= colsI) col = colsI - 1;
+                    int idxi = IconGrid.index(row, col, colsI, panel.rows.size());
                     if (idxi < 0) return true;
                     if (idxi == panel.cursor) {
                         if (listener != null) listener.onPanelOpen(this);

@@ -18,6 +18,11 @@ package com.hsh.mdir;
  * v1.0.9 툴바 — [자세히][간단] 옆에 **[아이콘 ▾]**(격자 보기·열 수 선택)과 **[연결]**(확장자별
  * 연결 프로그램 다시 정하기)을 더했다. 둘 다 늘 보이는 보기 줄에 있다.
  *
+ * v1.0.14 툴바 — [아이콘] 창을 없애고 바로 켜고 끈다.
+ *   · [아이콘] 을 누르면 목록 ↔ 아이콘 보기가 **바로** 바뀐다(예전엔 화면 가운데 큰 열 수 창).
+ *   · 바로 옆에 **[아-] · [아+]** 를 두어 열 수를 즉석에서 바꾸고, [연결] 은 그 오른쪽에 둔다.
+ *     아- = 타일 크게(8→6→5→4→3→2), 아+ = 타일 작게(2→3→4→5→6→8).
+ *
  * [파일 정보] 를 켜면 폭이 좁을 때는 패널 아래·키보드 위에 한 줄 상자로,
  * 폭이 충분할 때(v1.0.6)는 목록 오른쪽 세로 패널로 커서 항목의 아이콘·이름·경로·크기·날짜·권한을 보여 준다.
  *
@@ -44,8 +49,9 @@ final class ToolBar {
             {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북", SETUP},
     };
 
-    /** 3줄 — 보기. 이것도 늘 보인다(사용자가 가장 많이 쓴다). */
-    static final String[] BOTTOM = {"가-", "가+", "글자", "자세히", "간단", "아이콘", "연결"};
+    /** 3줄 — 보기. 이것도 늘 보인다(사용자가 가장 많이 쓴다).
+     *  v1.0.14 — [아이콘] 바로 옆에 [아-][아+] 를 두고 [연결] 을 그 오른쪽으로 밀었다. */
+    static final String[] BOTTOM = {"가-", "가+", "글자", "자세히", "간단", "아이콘", "아-", "아+", "연결"};
 
     /** 항목 사이 간격 (dp) — MainActivity.barLp 의 rightMargin 과 같다. */
     static final float GAP_DP = 3f;
@@ -56,8 +62,8 @@ final class ToolBar {
     static final int ROW_BOTTOM = 2;
     static final int ROW_PERM = 3;
 
-    /** 간단 보기에서 한 열에 필요한 최소 폭 (dp). */
-    static final float MIN_COL_DP = 130f;
+    /** 간단 보기에서 한 열에 필요한 최소 폭 (dp) — 계산은 {@link SimpleColumns}. */
+    static final float MIN_COL_DP = SimpleColumns.MIN_COL_DP;
 
     // ────────────────────────────────────── [파일 정보] 오른쪽 세로 패널 (v1.0.6)
 
@@ -219,11 +225,11 @@ final class ToolBar {
 
     // ────────────────────────────────────── 간단 보기 열 수
 
-    /** 간단 보기에서 이 폭(dp)에 들어가는 열 수 — 최소 2, 최대 4. */
+    /**
+     * 간단 보기에서 이 폭(dp)에 들어가는 열 수 — 최소 2, 최대 4.
+     * 항목 수·이름 길이까지 보는 실제 계산은 {@link SimpleColumns#compute} 가 한다 (v1.0.14).
+     */
     static int columnsForWidth(float widthDp) {
-        int n = (int) (widthDp / MIN_COL_DP);
-        if (n < 2) n = 2;
-        if (n > 4) n = 4;
-        return n;
+        return SimpleColumns.byWidth(widthDp);
     }
 }

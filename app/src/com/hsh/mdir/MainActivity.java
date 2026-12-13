@@ -135,7 +135,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.12";
+    static final String VERSION_NAME = "v1.0.14";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
@@ -218,8 +218,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private boolean pendingExternal;
     /** v1.0.9 — 아이콘(격자) 보기 — 켜져 있으면 목록 대신 타일 격자로 본다. */
     private boolean iconView = false;
-    /** v1.0.9 — 아이콘 열 수 (2·3·4·5·6·8). */
-    private int iconCols = IconGrid.DEFAULT;
+    /** v1.0.9 — 아이콘 열 수 (2·3·4·5·6·8). v1.0.14 — {@link IconGrid#AUTO} 이면 화면 폭으로 자동. */
+    private int iconCols = IconGrid.AUTO;
+    /** v1.0.14 — 사용자가 아직 열 수를 직접 고르지 않았는가 (자동). */
+    private boolean iconAuto = true;
+    /** 툴바 [아이콘] 단추 — 지금 열 수를 보여 주려고 들고 있는다. */
+    private TextView iconLabel;
     /** v1.0.9 — 확장자별 연결 프로그램 기억 (`[연결]` 창에서 바꾸다). */
     private ExtLink extLink = new ExtLink();
     /** v1.0.9 — 내장 동영상 플레이어 (떠 있지 않으면 null). */
@@ -306,7 +310,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         fontSp = DirPanelView.clampSp(p.getFloat("fontsp", FONT_SP_DEFAULT));
         simpleView = p.getBoolean("simple", false);
         iconView = p.getBoolean("icons", false);
-        iconCols = IconGrid.clampCols(p.getInt("iconcols", IconGrid.DEFAULT));
+        // v1.0.14 — 열 수는 처음에 자동(화면 폭). [아-]/[아+]/핀치로 고르면 그 값을 기억한다.
+        iconAuto = p.getBoolean("iconauto", true);
+        int savedCols = p.getInt("iconcols", IconGrid.AUTO);
+        if (savedCols <= IconGrid.AUTO) iconAuto = true;
+        iconCols = iconAuto ? IconGrid.AUTO : IconGrid.clampCols(savedCols);
         if (iconView) simpleView = false;      // 둘은 함께 켜지지 않는다
         extLink = ExtLink.decode(p.getString("extlink", ""));
         barOpen = p.getBoolean("baropen", false);
@@ -327,7 +335,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putFloat("fontsp", fontSp)
                 .putBoolean("simple", simpleView)
                 .putBoolean("icons", iconView)
-                .putInt("iconcols", iconCols)
+                .putBoolean("iconauto", iconAuto)
+                .putInt("iconcols", iconAuto ? IconGrid.AUTO : iconCols)
                 .putString("extlink", extLink.encode())
                 .putBoolean("baropen", barOpen)
                 .putBoolean("info", showInfo)
@@ -804,9 +813,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return zoomLabel;
         }
         if ("자세히".equals(item)) {
-            return Dos.barToggle(this, "자세히", !simpleView, new Runnable() {
+            return Dos.barToggle(this, "자세히", !simpleView && !iconView, new Runnable() {
                 public void run() {
-                    if (simpleView) toggleSimple();
+                    if (iconView) {
+                        setIconView(false);      // v1.0.14 — 아이콘 보기에서도 [자세히]는 목록으로
+                    } else if (simpleView) {
+                        toggleSimple();
+                    }
                 }
             });
         }
@@ -818,13 +831,22 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             });
         }
         if ("아이콘".equals(item)) {
-            // v1.0.9 — 격자 보기. 열 수를 바로 고르는 창을 연다 (켜져 있으면 [목록 보기] 도 있다).
-            return Dos.barToggle(this, "아이콘 " + (iconView ? iconCols + "열" : "\u25BE"), iconView,
-                    new Runnable() {
-                        public void run() {
-                            iconColsDialog();
-                        }
-                    });
+            // v1.0.14 — 창 없이 바로 목록 ↔ 아이콘 보기. 열 수는 옆의 [아-][아+] 로.
+            iconLabel = Dos.barToggle(this, iconButtonText(), iconView, new Runnable() {
+                public void run() {
+                    setIconView(!iconView);
+                }
+            });
+            return iconLabel;
+        }
+        if ("아-".equals(item) || "아+".equals(item)) {
+            // v1.0.14 — 아이콘 타일 크기 즉석 조절. 아- = 크게(열 줄임), 아+ = 작게(열 늘림).
+            final int dir = "아+".equals(item) ? 1 : -1;
+            return Dos.barKey(this, item, new Runnable() {
+                public void run() {
+                    stepIconCols(dir);
+                }
+            });
         }
         if ("연결".equals(item)) {
             // v1.0.9 — 확장자별 '늘 이렇게 열기' 기억을 보고 다시 정한다.
@@ -1041,58 +1063,64 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     // ────────────────────────────────────── 아이콘(격자) 보기 · 연결 (v1.0.9)
 
-    /**
-     * [아이콘 ▾] — 열 수(2·3·4·5·6·8)를 바로 고르는 도스 창.
-     * 이미 아이콘 보기면 [목록 보기] 로 되돌릴 수 있다.
-     */
-    private void iconColsDialog() {
-        final String[] labels = IconGrid.optionLabels();
-        String[] lines = new String[labels.length + 1];
-        for (int i = 0; i < labels.length; i++) {
-            lines[i] = (iconView && IconGrid.at(i) == iconCols ? "* " : "  ") + labels[i];
-        }
-        lines[labels.length] = iconView
-                ? "지금: 아이콘 " + iconCols + "열 — 두 손가락 핀치로도 바뀝니다"
-                : "지금: 목록 보기 — 열 수를 고르면 아이콘 보기로 바뀝니다";
-        String[] buttons = new String[labels.length + 1];
-        for (int i = 0; i < labels.length; i++) {
-            buttons[i] = IconGrid.at(i) + "열";
-        }
-        buttons[labels.length] = iconView ? "목록 보기" : "취소";
-        dialog = DosDialog.show(this, stage, "[아이콘 ▾] — 한 줄에 몇 칸", lines, null, buttons,
-                new DosDialog.OnResult() {
-                    @Override
-                    public void onChoose(int index, String input) {
-                        dialog = null;
-                        hangul.reset();
-                        if (index >= 0 && index < labels.length) {
-                            applyIconCols(IconGrid.at(index));
-                        } else if (iconView) {
-                            setIconView(false);
-                            setMsg("목록 보기로 돌아왔습니다");
-                        }
-                    }
-                });
+    /** [아이콘] 단추 글자 — 목록이면 `아이콘`, 아이콘 보기면 `아이콘 4열` (자동이면 `아이콘 자동`). */
+    private String iconButtonText() {
+        if (!iconView) return "아이콘";
+        return "아이콘 " + (iconAuto ? "자동" : iconCols + "열");
     }
 
-    /** 아이콘 보기를 켜고 열 수를 정한다 (핀치·창에서 함께 쓴다). */
+    /** [아이콘] 단추 글자를 지금 상태로 맞춘다 (화면을 다시 그리지 않고). */
+    private void updateIconLabel() {
+        if (iconLabel != null) iconLabel.setText(iconButtonText());
+    }
+
+    /**
+     * [아-] / [아+] — 아이콘 열 수를 한 칸 옮긴다 (v1.0.14).
+     * 목록 보기에서 눌러도 아이콘 보기로 바뀌면서 크기가 조절된다.
+     */
+    private void stepIconCols(int dir) {
+        int cur = IconGrid.resolveCols(iconCols, panelWidthDp(active));
+        int next = IconGrid.zoom(cur, dir);
+        if (next == cur) {
+            setMsg("아이콘 " + cur + "열 — " + (dir > 0 ? "더 작게는 안 됩니다" : "더 크게는 안 됩니다")
+                    + " (2~8열)");
+            return;
+        }
+        applyIconCols(next);
+        setMsg("아이콘 보기 — " + next + "열 · [아-] 타일 크게  [아+] 타일 작게");
+    }
+
+    /** 이 패널의 폭(dp) — 아직 자리가 잡히지 않았으면 화면 폭으로 대신한다. */
+    private float panelWidthDp(int i) {
+        DirPanelView v = views[i];
+        if (v != null && v.getWidth() > 0) {
+            return v.getWidth() / getResources().getDisplayMetrics().density;
+        }
+        return getResources().getConfiguration().screenWidthDp;
+    }
+
+    /** 아이콘 보기를 켜고 열 수를 정한다 (아- · 아+ · 핀치가 함께 쓴다). */
     private void applyIconCols(int cols) {
         iconCols = IconGrid.clampCols(cols);
+        iconAuto = false;
         iconView = true;
         simpleView = false;
         savePrefs();
         buildUi();
-        setMsg("아이콘 보기 — " + iconCols + "열 · 사진·동영상은 축소 그림, 폴더·문서는 도스 아이콘 · "
-                + "두 손가락 핀치로 열 수 변경");
         updateInfo();
     }
 
-    /** 아이콘 보기 ↔ 목록 보기. */
+    /** 아이콘 보기 ↔ 목록 보기 — [아이콘] 을 누르면 바로 바뀐다 (v1.0.14). */
     private void setIconView(boolean on) {
         iconView = on;
         if (on) simpleView = false;
         savePrefs();
         buildUi();
+        setMsg(on
+                ? "아이콘 보기 — " + (iconAuto
+                ? IconGrid.resolveCols(iconCols, panelWidthDp(active)) + "열(자동)"
+                : iconCols + "열") + " · [아-] 크게 [아+] 작게 · 두 손가락 핀치"
+                : "목록 보기로 돌아왔습니다");
         updateInfo();
     }
 
@@ -1959,7 +1987,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** ▲▼ — 아이콘 보기에서는 한 줄(열 수만큼), 목록에서는 한 항목씩 (v1.0.9). */
     private void moveRow(int d) {
         DirPanelView v = views[active];
-        int step = v != null && v.isIcons() ? d * Math.max(1, v.iconCols()) : d;
+        int step = v != null && v.isIcons() ? d * Math.max(1, v.iconColsShown()) : d;
         moveCursor(step);
     }
 
@@ -2931,7 +2959,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "  [1칸][상·하][좌·우] — 패널 배치   [테마] 파랑↔블랙   [키보드] 도킹 키보드",
                 "  [노트북] 폴드8 반접힘 6행 키보드",
                 "  [가-][가+] — 글자 크기   [자세히][간단] — 목록 모양",
-                "  [아이콘 ▾] — 2·3·4·5·6·8열 격자 보기 (사진·동영상·APK 실제 아이콘·PDF 첫 장·앨범 아트)",
+                "  [아이콘] — 바로 아이콘 보기 켜기/끄기 (창 없음)",
+                "  [아-][아+] — 아이콘 타일 크게/작게 (2·3·4·5·6·8열, 목록에서 눌러도 그대로 바뀜)",
                 "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기",
                 "",
                 "▌ 기능키",
@@ -3617,11 +3646,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     @Override
     public void onPanelIconCols(DirPanelView v, int cols) {
         iconCols = IconGrid.clampCols(cols);
+        iconAuto = false;
         iconView = true;
         savePrefs();
         for (int i = 0; i < 2; i++) {
             if (views[i] != null && views[i] != v) views[i].setIconCols(iconCols);
         }
+        updateIconLabel();
         setMsg("아이콘 " + iconCols + "열 — 두 손가락으로 열 수를 바꿨습니다");
     }
 }

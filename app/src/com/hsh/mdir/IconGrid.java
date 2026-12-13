@@ -1,10 +1,14 @@
 package com.hsh.mdir;
 
 /**
- * 아이콘(격자) 보기의 계산 (v1.0.9) — `DirPanelView` 의 아이콘 모드와 `MainActivity` 의
- * `[아이콘 ▾]` 창이 함께 쓴다. 안드로이드 의존이 없어 JVM 단위 시험으로 검사한다.
+ * 아이콘(격자) 보기의 계산 (v1.0.9, v1.0.14 자동 열 수) — `DirPanelView` 의 아이콘 모드와
+ * `MainActivity` 의 툴바 `[아이콘]`·`[아-]`·`[아+]` 가 함께 쓴다.
+ * 안드로이드 의존이 없어 JVM 단위 시험으로 검사한다.
  *
  *   · 열 수: 2열(아주 크게) · 3열(크게) · 4열(보통) · 5열(작게) · 6열(아주 작게) · 8열(빽빽)
+ *   · **처음(자동)**: 사용자가 아직 열 수를 정하지 않았으면 화면 폭으로 계산한다 —
+ *     보통 스마트폰 홈 화면 앱 아이콘 타일(약 {@link #TILE_DP}dp) 크기를 기준으로
+ *     S25 세로(411dp) 4열 · 2칸 분할(200dp) 2열 · 가로 넓은 화면 6~8열.
  *   · 타일은 정사각에 가깝게 — 그림 상자(타일 폭) 위에 파일 이름 한 줄이 붙는다.
  *   · 핀치: 두 손가락을 벌리면 타일이 커지고(열 줄임), 오므리면 작아진다(열 늘림).
  *   · 스크롤은 **타일 한 줄** 단위 — 항목 번호 = 줄 × 열 + 칸.
@@ -15,8 +19,10 @@ class IconGrid {
 
     /** 고를 수 있는 열 수 — 순서대로 창에 나온다. */
     static final int[] COLS = {2, 3, 4, 5, 6, 8};
-    /** 처음 아이콘 보기 열 수 — 보통(4열). */
-    static final int DEFAULT = 3;
+    /** 사용자가 아직 열 수를 정하지 않았다 — 화면 폭으로 자동 계산한다 (v1.0.14). */
+    static final int AUTO = 0;
+    /** 기준 타일 크기 (dp) — 보통 스마트폰 홈 화면 앱 아이콘 한 칸. */
+    static final float TILE_DP = 95f;
     /** 이름 한 줄 높이 (dp) — 타일 아래. */
     static final float LABEL_DP = 14f;
 
@@ -55,6 +61,27 @@ class IconGrid {
         String[] out = new String[COLS.length];
         for (int i = 0; i < COLS.length; i++) out[i] = optionLabel(i);
         return out;
+    }
+
+    /**
+     * 화면 폭만 보고 고르는 자동 열 수 (v1.0.14) — 타일 한 칸이 {@link #TILE_DP}dp 가 되도록
+     * 폭을 나눈 뒤, 고를 수 있는 열 수(2·3·4·5·6·8) 가운데 그보다 크지 않은 가장 큰 값.
+     *
+     *   411dp(S25 세로) → 4열 · 200dp(2칸 분할) → 2열 · 600dp → 6열 · 800dp 이상 → 8열.
+     */
+    static int defaultColsForWidth(float widthDp) {
+        if (widthDp <= 0f) return COLS[0];
+        int n = (int) (widthDp / TILE_DP);
+        int best = COLS[0];
+        for (int c : COLS) {
+            if (c <= n && c > best) best = c;
+        }
+        return best;
+    }
+
+    /** 저장된 열 수 → 지금 쓸 열 수 (`AUTO` 이거나 0 이하면 화면 폭으로 계산). */
+    static int resolveCols(int cols, float widthDp) {
+        return cols <= AUTO ? defaultColsForWidth(widthDp) : clampCols(cols);
     }
 
     static int clampIndex(int i) {
