@@ -237,6 +237,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private FullKeyboard fullKb;
     /** [파일 정보] 창 — 꺼져 있으면 null. */
     private FileInfoView infoView;
+    /** v1.0.24b — [파일 정보] 안에서 영상을 바로 재생하는 TextureView+MediaPlayer (없으면 null). */
+    private InfoVideo infoVideo;
     /** v1.0.7 — 사진 크게 보기 팝업 (떠 있지 않으면 null). */
     private ImagePopup imagePopup;
     /** 이 팝업을 연 패널 — 사진을 넘길 때 그 패널 커서를 따라 움직인다. */
@@ -312,6 +314,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     @Override
     protected void onPause() {
         unregisterHinge();
+        stopInfoVideo();          // v1.0.24b — [파일 정보] 영상도 앱이 가리면 멈춘다
         super.onPause();
     }
 
@@ -494,6 +497,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (dialog != null) {
             dialog.dismiss();
             dialog = null;
+        }
+        // v1.0.24b — 화면을 다시 그리면 [파일 정보] 자리도 새로 만든다 — 재생 중인 영상은 놓는다.
+        if (infoVideo != null) {
+            infoVideo.release();
+            infoVideo = null;
         }
         if (barSetup != null) {
             barSetup.dismiss();
@@ -832,7 +840,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             infoView.setVertical(true);
             infoView.setTextSp(fontSp);          // v1.0.17 — 오른쪽 세로 창도 같은 배율
             attachImageTap(infoView);
-            side.addView(infoView, lp(-1, 0, 1f));
+            // v1.0.24b — 같은 자리에 영상 재생기를 겹쳐 놓는다(평소에는 GONE).
+            FrameLayout infoHost = new FrameLayout(this);
+            infoHost.addView(infoView, new FrameLayout.LayoutParams(-1, -1));
+            infoVideo = new InfoVideo(this);
+            infoVideo.setListener(infoVideoListener());
+            infoHost.addView(infoVideo.view(), new FrameLayout.LayoutParams(1, 1));
+            attachVideoTap(infoView);
+            side.addView(infoHost, lp(-1, 0, 1f));
         }
         return side;
     }
@@ -1719,6 +1734,75 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         });
     }
 
+    // ────────────────────────────────────── v1.0.24b [파일 정보] 영상 재생
+
+    /**
+     * [파일 정보] 영상 미리보기를 탭했을 때 — 사진과 **같은 틀** 안에서 바로 재생한다.
+     * 틀(각도·크기·자리)은 `FileInfoView` 가 Rust(`MdirCore.photoInfoFit`)로 고른 값을 그대로 쓴다.
+     * 재생기는 `TextureView` + `MediaPlayer` 라 추가 라이브러리가 없다.
+     */
+    private void attachVideoTap(FileInfoView v) {
+        if (v == null) return;
+        v.setOnVideoTap(new FileInfoView.OnVideoTap() {
+            @Override
+            public void onVideoTap(String path, android.graphics.RectF box) {
+                playInfoVideo();
+            }
+        });
+        // 창 폭을 끌거나 돌려서 미리보기 자리가 바뀌면 재생기도 같은 자리로 다시 놓는다.
+        v.setOnPreviewMoved(new Runnable() {
+            public void run() {
+                if (infoVideo != null && infoVideo.isActive() && infoView != null) {
+                    android.graphics.RectF r = infoView.previewBox();
+                    infoVideo.place(infoView.previewDeg(), Math.round(r.width()),
+                            Math.round(r.height()), r);
+                }
+            }
+        });
+    }
+
+    /** 지금 커서의 영상을 [파일 정보] 틀 안에서 재생(이미 재생 중이면 그대로). */
+    private void playInfoVideo() {
+        if (infoVideo == null || infoView == null) {
+            setMsg("영상 재생은 오른쪽 [파일 정보] 패널을 펼쳤을 때 됩니다");
+            return;
+        }
+        Panel.Row r = cur().current();
+        if (r == null || r.isDir) return;
+        String p = r.fullPath != null ? r.fullPath : Panel.join(cur().path, r.name);
+        if (p == null || !p.startsWith("/")) {
+            setMsg("폴더 접근(SAF) 목록의 영상은 이 자리에서 재생할 수 없습니다 — Enter 로 앱에서 여세요");
+            return;
+        }
+        android.graphics.RectF box = infoView.previewBox();
+        infoVideo.play(p, infoView.previewDeg(), Math.round(box.width()),
+                Math.round(box.height()), box);
+    }
+
+    /** 영상 재생기의 알림 — 상태줄에 짧게 알린다. */
+    private InfoVideo.Listener infoVideoListener() {
+        return new InfoVideo.Listener() {
+            @Override
+            public void onVideoPlay(String path) {
+                setMsg("재생 중 — 탭하면 일시정지, 다른 파일로 옮기면 멈춥니다");
+            }
+
+            @Override
+            public void onVideoStop(String path) {
+            }
+
+            @Override
+            public void onVideoError(String path, String why) {
+                setMsg(why);
+            }
+        };
+    }
+
+    /** 재생 중인 영상을 바로 멈추고 놓는다 — 커서 이동·패널 닫기·백그라운드. */
+    private void stopInfoVideo() {
+        if (infoVideo != null && infoVideo.isActive()) infoVideo.stop();
+    }
+
     /**
      * 화면 가운데 큰 사진 — 같은 폴더의 그림들을 차례로 넘겨 본다 (v1.0.8).
      *
@@ -2053,6 +2137,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void updateInfo() {
         updateItem();
+        // v1.0.24b — 커서가 다른 파일로 옮겨 갔으면 [파일 정보]에서 재생 중인 영상을 멈춘다.
+        if (infoVideo != null && infoVideo.isActive()) {
+            Panel.Row now = cur().current();
+            String nowPath = (now == null || now.parent) ? null
+                    : (now.fullPath != null ? now.fullPath : Panel.join(cur().path, now.name));
+            if (!infoVideo.pathNow().equals(nowPath)) infoVideo.stop();
+        }
         if (infoView != null) infoView.setFile(cur().current(), cur().path);
         if (statusInfo == null) return;
         Panel a = panels[0];

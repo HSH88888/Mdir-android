@@ -1,15 +1,15 @@
 # MDIR — 90년대 도스 MDIR III 를 안드로이드로
 
-**445 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
+**449 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
 
 코발트 블루 바탕에 시안 경로·노란 선택, 1dp 직선 박스. 도스 시절 `MDIR III` 의 2패널 화면과
 키보드 조작(Tab 전환 · F5 복사 · F6 이동)을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
 ### [⬇ MDIR v1.0.24 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
 
-`Mdir-v1.0.24.apk` · **455,527 바이트 (약 445 KB)** · arm64-v8a · Android 11(API 30) 이상
+`Mdir-v1.0.24.apk` · **459,623 바이트 (약 449 KB)** · arm64-v8a · Android 11(API 30) 이상
 
-![APK 445 KB](https://img.shields.io/badge/APK-455%2C527%20B%20%C2%B7%20445%20KB-blue)
+![APK 449 KB](https://img.shields.io/badge/APK-459%2C623%20B%20%C2%B7%20449%20KB-blue)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B%20%28API%2030%29-green)
 ![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 ![pure Rust](https://img.shields.io/badge/engine-pure%20Rust-orange)
@@ -19,7 +19,7 @@
 |---|---|
 | 패키지 | `com.hsh.mdir` |
 | 버전 | **v1.0.24** (versionCode 25) |
-| APK | **455,527 바이트 (약 445 KB)** — `libmdir.so` + `classes.dex` + 아이콘, 엔트리 12개 |
+| APK | **459,623 바이트 (약 449 KB)** — `libmdir.so` + `classes.dex` + 아이콘, 엔트리 12개 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
 | 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
 | 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 — **`INTERNET` 권한은 요청하지 않음** |
@@ -54,7 +54,7 @@
 | **찾기** | F9 재귀 검색(`*`, `?`), `[🎤]` 로 말해서 찾기 |
 | **아이콘 보기** | 2~8열 격자에 실제 썸네일, 두 손가락 핀치로 열 수 조절 |
 | **미디어** | 사진·음악·영상 목록(`MediaStore`, 최대 10만 개), 사진 뷰어(화면 전체·회전·자동 넘김), 내장 동영상 플레이어(화면을 돌려도 보던 자리에서 이어 보기) |
-| **[파일 정보]** | 오른쪽 세로 패널 — 사진을 **자르지 않고** 창에 가장 크게(정방향/90° 중 넓은 쪽, Rust 계산), 경계선을 끌어 폭 조절(두 번 탭 = 기본 폭) |
+| **[파일 정보]** | 오른쪽 세로 패널 — 사진·영상을 **자르지 않고** 창에 가장 크게(정방향/90° 중 넓은 쪽, Rust 계산), 영상은 그 자리에서 바로 재생(`▶` 탭), 경계선을 끌어 폭 조절(두 번 탭 = 기본 폭) |
 | **저장소** | 내장 저장소 · SD카드 · USB OTG · `[최근 파일]`(MediaStore 에서 즉시) |
 | **화면 다듬기** | 파랑/블랙 테마, 글자 9~27pt, 툴바 단추를 손가락으로 끌어 순서 바꾸기 · 버튼 설정, 접이식 폰·노트북 모드용 도킹 키보드 |
 | **한글 파일명** | 겹모음(ㅘ) · 겹받침(값) · 받침 넘김(갑사)까지 조합 처리, 목록·검색·이름 변경·ZIP |
@@ -74,7 +74,7 @@
 
 ## English
 
-**MDIR** is a **445 KB**, ad-free Android file manager that brings back the two-panel DOS look and
+**MDIR** is a **449 KB**, ad-free Android file manager that brings back the two-panel DOS look and
 keyboard workflow of the 1990s Korean file manager *MDIR III*. The file engine is pure Rust
 (`libmdir.so`, zero external crates in the engine; a single `jni` crate is the bridge); the UI is plain Android Java — **no third-party SDKs,
 no ads, no analytics, and the app does not even request the `INTERNET` permission**.
@@ -127,6 +127,20 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
   30%(96dp)를 남기고 글자는 아래에서 그칩니다(기존처럼 잘리는 방식 그대로).
 - 창의 사진을 탭하면 예전처럼 `ImagePopup` 이 **정방향**으로 크게 띄웁니다.
 
+#### 2b. [파일 정보] 영상 미리보기 · 그 자리에서 재생 (`PhotoPreview.decodeVideo` · `InfoVideo`)
+
+- v1.0.23 까지는 영상이 [파일 정보]에서 **도스 삼각형 아이콘**만 떴습니다(목록에는 썸네일이 보이는데
+  오른쪽 창만 비어 보였음).
+- 이제 영상도 사진과 **같은 틀**에 첫 화면(1초 지점 프레임)을 그립니다 — 창 크기에 맞춰
+  `MediaMetadataRetriever` 로 읽고, 영상 메타데이터의 회전 값(세로로 찍은 폰 영상)을 적용해 바로 세운 뒤,
+  Rust 가 고른 각도(0°/90°)와 크기로 **원본 비율 그대로** 채웁니다. 오른쪽 아래에 작은 `▶` 표시.
+- 그 미리보이를 **탭하면 그 자리에서 바로 재생**합니다 — `TextureView` + `MediaPlayer`(안드로이드 기본 API,
+  추가 라이브러리 없음). `TextureView` 도 같은 사각형(돌리기 전 크기)을 `setRotation` 으로 돌려
+  미리보기와 **정확히 같은 자리·비율**로 재생됩니다.
+- 재생 중 다시 탭하면 재생/일시정지, 끝까지 가면 멈췄다가 다시 탭하면 처음부터.
+- 다른 파일로 커서를 옮기거나, [파일 정보]를 접거나, 앱이 백그라운드로 가면 **즉시 `stop()` + `release()`**
+  (소리·화면이 남지 않게). 창 폭을 끌어 틀이 바뀌면 재생기도 같은 자리로 다시 놓입니다.
+
 #### 3. 경계선을 끌어 [파일 정보] 폭 조절 (`SplitGeom` · `SplitHandle`)
 
 - 목록과 [파일 정보] 사이에 **10dp 손잡이**를 두었습니다(가운데 노란 눈금 세 개, 끄는 동안 굵어지고 노랗게 바뀜).
@@ -173,7 +187,7 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 | JNI `tools/jnitest` | **114개** (`photoInfoFit` 9개 추가) |
 | JVM `tools/unittest` | **1,520개 / 25종** (`SplitGeom` 27 신규 · `PhotoFit` 75 — 자르지 않는 맞춤·JSON 정수 18 추가 · `MediaStoreQuery` 46 — 최근 파일 거르기 10 추가) |
 
-- `versionCode 25 · versionName 1.0.24`, APK **455,527 바이트 (445 KB)**.
+- `versionCode 25 · versionName 1.0.24`, APK **459,623 바이트 (449 KB)**.
 
 ### v1.0.23 에서 바뀐 것 — [아이콘] 단추 글자는 늘 `아이콘`
 
@@ -985,7 +999,8 @@ mdir-android/
 │       ├── ToolBar             상단 툴바 구성·줄바꿈 식·1칸 패널 기하 (Android 의존 없음, v1.0.6)
 │       ├── BarFlow             폭에 맞춰 줄을 바꾸는 툴바 상자 (v1.0.6)
 │       ├── FileInfoView        [파일 정보] 한 줄 상자·오른쪽 세로 패널 — 사진은 자르지 않고 가장 크게 (v1.0.24)
-│       ├── PhotoPreview        [파일 정보] 창 크기에 맞춘 정방향 큰 미리보기 (v1.0.24)
+│       ├── PhotoPreview        [파일 정보] 창 크기에 맞춘 정방향 큰 미리보기 — 사진·영상 첫 화면 (v1.0.24)
+│       ├── InfoVideo           [파일 정보] 안에서 바로 재생 (TextureView + MediaPlayer, v1.0.24b)
 │       ├── ExifFix             EXIF 방향(90·180·270°, 반전) 보정 (v1.0.24)
 │       ├── SplitGeom           [파일 정보] 폭 끌기 계산 (Android 의존 없음, v1.0.24)
 │       ├── SplitHandle         목록↔[파일 정보] 경계선 손잡이 (v1.0.24)

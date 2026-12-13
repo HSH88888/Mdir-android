@@ -53,6 +53,14 @@ class FileInfoView extends View {
         void onImageTap(String path, String name);
     }
 
+    /**
+     * 영상 미리보기 탭 (v1.0.24b) — `[파일 정보]` 안에서 바로 재생한다.
+     * `box` 는 미리보기가 차지한 자리(이 뷰 좌표)다 — 재생기가 같은 자리에 놓인다.
+     */
+    interface OnVideoTap {
+        void onVideoTap(String path, RectF box);
+    }
+
     /** 썸네일을 만들 파일 크기 한계 — 이보다 크면 아이콘만 그린다. */
     private static final long THUMB_MAX_BYTES = 32L * 1024 * 1024;
     /** APK·PDF 는 아이콘·첫 장만 읽으면 되므로 조금 더 큰 파일도 받는다. */
@@ -103,8 +111,18 @@ class FileInfoView extends View {
     private float textSp = InfoText.BASE_SP;
     /** 썸네일을 탭했을 때 알려 줄 곳 (v1.0.7). */
     private OnImageTap imageTap;
+    /** 영상 미리보기를 탭했을 때 알려 줄 곳 (v1.0.24b). */
+    private OnVideoTap videoTap;
     /** 지금 그려진 아이콘(썸네일) 상자 — 탭 판정에 쓴다. */
     private final RectF iconBox = new RectF();
+    /** 사진·영상이 실제로 그려진 사각형 (상자 안 가운데) — 재생기를 같은 자리에 놓는다. */
+    private final RectF photoRect = new RectF();
+    /** 마지막으로 고른 회전 각도 (0/90) — 재생기에 넘긴다. */
+    private int lastDeg;
+    /** 마지막으로 알린 사각형 — 자리가 바뀜때만 알린다. */
+    private final RectF reportedRect = new RectF();
+    /** 미리보기 자리가 바뀌었다 — 부르는 쪽이 재생기를 다시 놓는다. */
+    private Runnable previewMoved;
 
     // ────────────────────────────── v1.0.24 사진 큰 미리보기·Rust 맞춤
 
@@ -121,6 +139,8 @@ class FileInfoView extends View {
     /** 큰 미리보기를 읽어 둔 파일·해상도 (다른 파일로 옮겼는지 대조). */
     private String bigPath;
     private int bigSide;
+    /** 이 미리보기가 영상 프레임인가 (그림이면 false) — ▶ 표시를 얹는 데 쓴다. */
+    private boolean bigVideo;
     /** 읽기 요청 번호 — 늦게 온 그림을 버린다. */
     private int previewReq;
     /** 마지막으로 Rust 에 물어본 (사진 크기·창 크기)와 그 답 — 매번 JNI 를 부르지 않는다. */
@@ -142,6 +162,31 @@ class FileInfoView extends View {
     /** 썸네일 탭을 받을 곳을 정한다 — MainActivity 가 사진 크게 보기 팝업을 연다. */
     void setOnImageTap(OnImageTap l) {
         imageTap = l;
+    }
+
+    /** 영상 미리보기 탭을 받을 곳을 정한다 — MainActivity 가 그 자리에서 재생한다 (v1.0.24b). */
+    void setOnVideoTap(OnVideoTap l) {
+        videoTap = l;
+    }
+
+    /** 미리보기 자리(또는 각도)가 바뀌었다 — 재생기를 같은 자리로 다시 놓는 데 쓴다. */
+    void setOnPreviewMoved(Runnable r) {
+        previewMoved = r;
+    }
+
+    /** 지금 그려진 미리보기(사진·영상) 자리 — 재생기를 같은 자리에 놓는다. */
+    RectF previewBox() {
+        return photoRect.width() > 0 ? new RectF(photoRect) : new RectF(iconBox);
+    }
+
+    /** 미리보기에 고른 각도 (0 또는 90). */
+    int previewDeg() {
+        return lastDeg;
+    }
+
+    /** 지금 영상 미리보기가 떠 있는가 (큰 프레임을 읽었고 영상 파일). */
+    boolean videoReady() {
+        return kind == KIND_VIDEO && big != null && photoRect.width() > 0;
     }
 
     /** 지금 커서 항목이 그림 파일인가 (탭하면 크게 보기가 되는가). */
@@ -221,8 +266,10 @@ class FileInfoView extends View {
                 if (thumb == null) thumbs.request(path, tk, thumbReady);
             }
             // v1.0.24 — 그림 파일이면 세로 창에 크게 그릴 정방향 미리보기를 따로 읽는다.
-            if (vertical && kind == KIND_IMAGE && r.size > 0 && r.size <= THUMB_MAX_BYTES) {
-                requestBig(path);
+            //  v1.0.24b — 영상도 같은 자리에 **첫 화면(1초 지점 프레임)** 을 크게 보여 준다.
+            if (vertical && (kind == KIND_IMAGE || kind == KIND_VIDEO)
+                    && r.size > 0 && r.size <= THUMB_MAX_BYTES) {
+                requestBig(path, kind == KIND_VIDEO);
             }
         }
         invalidate();
@@ -237,6 +284,7 @@ class FileInfoView extends View {
         bigH = 0;
         bigPath = null;
         bigSide = 0;
+        bigVideo = false;
         fitKey = null;
         fitVal = null;
     }
@@ -291,13 +339,15 @@ class FileInfoView extends View {
         return (side / 160) * 160;
     }
 
-    /** 이 파일을 세로 창에 크게 그릴 미리보기를 읽어 둔다(이미 있으면 바로). */
-    private void requestBig(final String p) {
+    /** 이 파일을 세로 창에 크게 그릴 미리보기를 읽어 둔다(이미 있으면 바로).
+     *  `video` 면 목록 아이콘과 같은 1초 지점 프레임을 창 크기로 읽는다(v1.0.24b). */
+    private void requestBig(final String p, final boolean video) {
         if (p == null) return;
         final int side = wantSide();
         bigPath = p;
         bigSide = side;
-        String key = p + "@" + side;
+        bigVideo = video;
+        final String key = p + "@" + side + (video ? "#v" : "#p");
         PhotoPreview.Shot have = previewCache().get(key);
         if (have != null) {
             useBig(have);
@@ -307,10 +357,12 @@ class FileInfoView extends View {
         previewPool().execute(new Runnable() {
             public void run() {
                 if (req != previewReq) return;      // 목록을 빨리 넘겨 이미 지난 요청 — 읽지 않는다
-                final PhotoPreview.Shot s = PhotoPreview.decode(p, side);
+                final PhotoPreview.Shot s = video
+                        ? PhotoPreview.decodeVideo(p, side)
+                        : PhotoPreview.decode(p, side);
                 ui.post(new Runnable() {
                     public void run() {
-                        previewCache().put(p + "@" + side, s);
+                        previewCache().put(key, s);
                         if (req != previewReq || !p.equals(bigPath)) return;   // 늦게 온 그림
                         useBig(s);
                     }
@@ -371,7 +423,7 @@ class FileInfoView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         fitKey = null;                      // 창이 커졌으면 각도를 다시 고른다
         // 읽어 둔 미리보기가 이 창에 모자라면(해상도 단계가 바뀌면) 한 번 더 읽는다.
-        if (vertical && bigPath != null && wantSide() != bigSide) requestBig(bigPath);
+        if (vertical && bigPath != null && wantSide() != bigSide) requestBig(bigPath, bigVideo);
         invalidate();
     }
 
@@ -527,11 +579,13 @@ class FileInfoView extends View {
         }
     }
 
-    /** 세로 패널의 글줄 차례 — 사진이면 맨 위에 "탭 = 사진 크게 보기" 힌트가 붙는다. */
+    /** 세로 패널의 글줄 차례 — 사진·영상이면 맨 위에 안내 한 줄이 붙는다. */
     private List<Ln> verticalLines() {
         List<Ln> out = new ArrayList<>(6);
         if (kind == KIND_IMAGE) {
             out.add(new Ln("탭 = 사진 크게 보기", InfoText.HINT_SP, Dos.YELLOW, 1, 3f));
+        } else if (kind == KIND_VIDEO) {
+            out.add(new Ln("탭 = 이 자리에서 재생", InfoText.HINT_SP, Dos.YELLOW, 1, 3f));
         }
         out.add(new Ln(name, InfoText.NAME_SP, Dos.YELLOW, 3, 3f));              // 이름
         out.add(new Ln(path, InfoText.PATH_V_SP, Dos.PALE, 4, 5f));               // 경로
@@ -586,7 +640,8 @@ class FileInfoView extends View {
         pText.setTextAlign(Paint.Align.LEFT);
         List<Ln> lines = verticalLines();
 
-        boolean photo = vertical && kind == KIND_IMAGE && big != null && bigW > 0 && bigH > 0;
+        boolean photo = vertical && (kind == KIND_IMAGE || kind == KIND_VIDEO)
+                && big != null && bigW > 0 && bigH > 0;
         if (photo) {
             // ── 사진: 남는 세로 자리를 다 주고, 자르지 않고 가장 넓게
             float textH = blockHeight(lines, maxW);
@@ -605,6 +660,8 @@ class FileInfoView extends View {
             float cx = x + maxW / 2f;
             float cy = top + imgH / 2f;
             iconBox.set(x, top, x + maxW, top + imgH);
+            photoRect.set(cx - dw / 2f, cy - dh / 2f, cx + dw / 2f, cy + dh / 2f);
+            lastDeg = deg;
             // 테두리 — 사진이 놓이는 자리를 도스 상자로 보여 준다
             pLine.setColor(Dos.CYAN);
             c.drawRect(x, top, x + maxW, top + imgH, pLine);
@@ -615,8 +672,14 @@ class FileInfoView extends View {
             c.drawBitmap(big, null, new RectF(cx - rw / 2f, cy - rh / 2f,
                     cx + rw / 2f, cy + rh / 2f), null);
             c.restore();
-            zoomMark(c);
+            if (kind == KIND_VIDEO) playMark(c);          // 영상 — "여기서 재생" ▶ (v1.0.24b)
+            else zoomMark(c);
             top += imgH + Dos.dp(getContext(), 6);
+            // 자리가 바뀌었으면(창 폭 끌기·회전) 재생기를 다시 놓게 알린다 — 그리는 중은 피해 다음 차례에.
+            if (kind == KIND_VIDEO && previewMoved != null && !reportedRect.equals(photoRect)) {
+                reportedRect.set(photoRect);
+                post(previewMoved);
+            }
         } else {
             // ── 아이콘(도스 그림 또는 목록 썸네일) — 위쪽 정사각형
             float availH = bottom - top;
@@ -820,6 +883,27 @@ class FileInfoView extends View {
     }
 
     /**
+     * 영상 미리보기 오른쪽 아래의 재생 표시(▶) — 노란 상자 안에 검은 삼각형 (v1.0.24b).
+     * 탭하면 이 자리에서 재생된다는 것을 알린다.
+     */
+    private void playMark(Canvas c) {
+        if (iconBox.width() <= 0) return;
+        float s = Dos.dp(getContext(), 18);
+        float r = iconBox.right - Dos.dp(getContext(), 2);
+        float b = iconBox.bottom - Dos.dp(getContext(), 2);
+        pFill.setColor(Dos.YELLOW);
+        c.drawRect(r - s, b - s, r, b, pFill);
+        pFill.setColor(Dos.BG);
+        android.graphics.Path p = new android.graphics.Path();
+        float in = s * 0.28f;
+        p.moveTo(r - s + in, b - s + in);
+        p.lineTo(r - s + in, b - in);
+        p.lineTo(r - in * 0.6f, b - s / 2f);
+        p.close();
+        c.drawPath(p, pFill);
+    }
+
+    /**
      * 그림 파일 썸네일 오른쪽 아래의 확대 표시(⤢) — v1.0.7.
      * 탭하면 사진이 크게 뜬다는 것을 알려 준다(아이콘 그림을 가리지 않게 작게).
      */
@@ -847,6 +931,9 @@ class FileInfoView extends View {
             if (kind == KIND_IMAGE && imageTap != null && iconBox.width() > 0
                     && iconBox.contains(ev.getX(), ev.getY())) {
                 imageTap.onImageTap(path, name);
+            } else if (kind == KIND_VIDEO && videoTap != null && big != null
+                    && iconBox.width() > 0 && iconBox.contains(ev.getX(), ev.getY())) {
+                videoTap.onVideoTap(path, new RectF(iconBox));      // 이 자리에서 바로 재생 (v1.0.24b)
             }
         }
         return true;
