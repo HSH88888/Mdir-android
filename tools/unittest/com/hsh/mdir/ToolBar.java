@@ -38,6 +38,13 @@ package com.hsh.mdir;
  *   보기 줄: 자세히 간단 아이콘 가- 가+ 아- 아+
  *   [∨] 안: 미디어 8칸 + 1칸 상·하 좌·우 테마 키보드 노트북 버튼 설정
  *
+ * v1.0.19 툴바 — [∨] 안 배치·환경 줄 끝에 **[순서 변경]** 을 더했다([버튼 설정] 바로 뒤).
+ *   · 누르면 도스 창이 열려 [▲]·[▼] 로 단추 차례를 한 칸씩 바꾼다(`BarOrderDialog`).
+ *   · 바뀐 차례는 `bar_order` 에 저장되고(빠진 단추는 기본 차례대로 병합),
+ *     {@link #flowItems(boolean, java.util.Set, String[])} 가 그 차례대로 흐름을 만든다.
+ *     접었을 때는 [∨] 안 항목이 빠지므로 남은 항목끼리의 사용자 차례만 지킨다.
+ *   · [버튼 설정] 처럼 숨기기 대상에서 빠져 늘 접근할 수 있다.
+ *
  * [파일 정보] 를 켜면 폭이 좁을 때는 패널 아래·키보드 위에 한 줄 상자로,
  * 폭이 충분할 때(v1.0.6)는 목록 오른쪽 세로 패널로 커서 항목의 아이콘·이름·경로·크기·날짜·권한을 보여 준다.
  *
@@ -52,6 +59,12 @@ final class ToolBar {
     /** [버튼 설정] — 자신은 숨길 수 없다(끄면 다시 켤 길이 없어지므로). MORE 초기화보다 먼저 선언한다. */
     static final String SETUP = "버튼 설정";
 
+    /**
+     * [순서 변경] (v1.0.19) — 툴바 단추의 차례를 [▲]·[▼] 로 바꾸는 도스 창을 연다.
+     * [버튼 설정] 바로 옆에 두고, 그와 마찬가지로 숨기기 대상에서 빠져 늘 접근할 수 있다.
+     */
+    static final String ORDER = "순서 변경";
+
     /** 1줄 — 저장소·폴더 이동 + 사진 바로 가기 + [연결] + [파일 정보] 토글 (늘 보임).
      *  v1.0.18 — [연결] 을 보기 줄에서 여기, `최근 파일` 바로 뒤로 올렸다. */
     static final String[] TOP = {"내장", "외장", "다운로드", "사진", "문서", "최근 파일", "연결", "파일 정보"};
@@ -59,10 +72,10 @@ final class ToolBar {
     /** [∨] 안 1줄 — 미디어 바로 가기와 파일·폴더 목록 (v1.0.12). */
     static final String[] MEDIA = {"사진파일", "사진폴더", "음악", "음악파일", "음악폴더", "영상", "영상파일", "영상폴더"};
 
-    /** [∨] 내림 버튼으로 넣고 빼는 줄들 — 미디어, 그리고 배치·환경 + [버튼 설정]. */
+    /** [∨] 내림 버튼으로 넣고 빼는 줄들 — 미디어, 그리고 배치·환경 + [버튼 설정] + [순서 변경]. */
     static final String[][] MORE = {
             MEDIA,
-            {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북", SETUP},
+            {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북", SETUP, ORDER},
     };
 
     /** 항목마다의 최소 폭 (dp) — 한글 두 자짜리 단추도 눌리게 34dp.
@@ -141,8 +154,58 @@ final class ToolBar {
 
     /** 이 항목을 [버튼 설정] 에서 껐는가 ([버튼 설정] 자신은 늘 켜짐). */
     static boolean isHidden(java.util.Set<String> hidden, String item) {
-        if (hidden == null || SETUP.equals(item)) return false;
+        if (hidden == null || SETUP.equals(item) || ORDER.equals(item)) return false;
         return hidden.contains(item);
+    }
+
+    /**
+     * 기본 순서 — 모든 단추를 한 줄기로 늘어놓은 차례 (v1.0.19).
+     * 1줄 → (∨ 안) 미디어 · 배치·환경 · [버튼 설정] · [순서 변경] → 보기 줄.
+     * [순서 변경] 창이 이 차례에서 출발하고, {@link BarPrefs#normalizeOrder} 가 빠진 단추를
+     * 이 차례대로 채워 넣는다.
+     */
+    static String[] defaultOrder() {
+        int more = 0;
+        for (String[] row : MORE) more += row.length;
+        String[] all = new String[TOP.length + more + BOTTOM.length];
+        int n = 0;
+        for (String s : TOP) all[n++] = s;
+        for (String[] row : MORE) {
+            for (String s : row) all[n++] = s;
+        }
+        for (String s : BOTTOM) all[n++] = s;
+        return all;
+    }
+
+    /**
+     * 사용자가 정한 차례대로 흐름을 만든다 (v1.0.19).
+     *
+     * 접었을 때는 [∨] 안 항목이 빠지므로, 남은 항목끼리의 사용자 차례만 유지한다.
+     * `customOrder` 가 null/빈 값이면 기본 차례 그대로.
+     */
+    static String[] flowItems(boolean open, java.util.Set<String> hidden, String[] customOrder) {
+        String[] all = flowItems(open, hidden);
+        if (customOrder == null || customOrder.length == 0) return all;
+        final String[] order = customOrder;
+        String[] out = all.clone();
+        // 안정 정렬 — 사용자 차례에 없는 항목은 뒤에 기본 차례대로 남는다.
+        java.util.Arrays.sort(out, new java.util.Comparator<String>() {
+            public int compare(String a, String b) {
+                int ia = indexIn(order, a);
+                int ib = indexIn(order, b);
+                return ia - ib;
+            }
+        });
+        return out;
+    }
+
+    /** 이 항목이 사용자 차례에서 몇 번째인가 — 없으면 아주 큰 값(맨 뒤). */
+    static int indexIn(String[] order, String item) {
+        if (order == null) return Integer.MAX_VALUE;
+        for (int i = 0; i < order.length; i++) {
+            if (order[i].equals(item)) return i;
+        }
+        return Integer.MAX_VALUE;
     }
 
     /** 늘 보이는 흐름(접힘)에 이 항목이 있는가. */

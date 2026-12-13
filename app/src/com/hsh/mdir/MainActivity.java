@@ -144,8 +144,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 글자 크기 기본값 (sp). */
     static final float FONT_SP_DEFAULT = 13.5f;
 
-    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.18) */
-    static final String VERSION_NAME = "v1.0.18";
+    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
+    static final String VERSION_NAME = "v1.0.19";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -185,6 +185,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private java.util.LinkedHashSet<String> barHidden = new java.util.LinkedHashSet<>();
     /** v1.0.12 — [버튼 설정] 창 (떠 있지 않으면 null). */
     private BarSetupDialog barSetup;
+    /** v1.0.19 — 사용자가 [순서 변경] 으로 정한 툴바 차례 (`bar_order`). */
+    private String[] barOrder = ToolBar.defaultOrder();
+    /** v1.0.19 — [순서 변경] 창 (떠 있지 않으면 null). */
+    private BarOrderDialog barOrderDialog;
+    /** v1.0.19 — 지금 그려진 툴바 상자 (순서 변경 때 이 상자만 다시 그린다). */
+    private View toolBarBox;
     /** 오른쪽 세로 [파일 정보] 패널을 펼쳐 두었는가 — 접으면 폭 26dp 손잡이만 남는다(v1.0.6). */
     private boolean infoSideOpen = true;
     /** v1.0.5 — '출처를 알 수 없는 앱 설치' 설정에서 돌아오면 이어서 설치할 .apk 경로. */
@@ -331,6 +337,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         showInfo = p.getBoolean("info", false);
         infoSideOpen = p.getBoolean("infoside", true);
         barHidden = BarPrefs.decode(p.getString("barhidden", ""));
+        barOrder = BarPrefs.decodeOrder(p.getString(BarPrefs.ORDER_KEY, ""));
     }
 
     private void savePrefs() {
@@ -352,6 +359,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("info", showInfo)
                 .putBoolean("infoside", infoSideOpen)
                 .putString("barhidden", BarPrefs.encode(barHidden))
+                .putString(BarPrefs.ORDER_KEY, BarPrefs.encodeOrder(barOrder))
                 .apply();
     }
 
@@ -470,6 +478,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             barSetup.dismiss();
             barSetup = null;
         }
+        if (barOrderDialog != null) {
+            barOrderDialog.dismiss();
+            barOrderDialog = null;
+        }
         Dos.applyTheme(blackTheme);
         Window win = getWindow();
         win.setStatusBarColor(Dos.BG);
@@ -493,7 +505,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
         col.addView(buildTitleBar(), lp(-1, -2, 0));
 
-        col.addView(buildToolBar(), lp(-1, -2, 0));
+        toolBarBox = buildToolBar();
+        col.addView(toolBarBox, lp(-1, -2, 0));
         lastPermState = hasAllFiles() ? 1 : 0;
 
         stage = new FrameLayout(this);
@@ -579,16 +592,24 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             hs.setFillViewport(true);
             hs.addView(dock);
             col.addView(hs, lp(-1, -2, 0));
-            // 접은 화면에서 키가 다 안 들어가면 오른쪽 끝(엄지 구역: .. Space Enter ▲ /
-            // ◀ ▼ ▶)에서 보이게 시작한다. 왼쪽으로 밀면 첫 칸의 PgUp·PgDn 과 F2~F9 가 나온다.
+            // v1.0.19 — 아홉 칸이 이 폭에 다 들어가도록 키보드에 실제 가로 폭을 알려 준다
+            // (부모가 다르게 잡았을 때를 위한 안전장치 — 보통은 onMeasure 가 부모 폭을 직접 본다).
+            // 하한으로도 안 들어가는 아주 좁은 화면에서만 오른쪽 끝(엄지 구역)에서 시작하고,
+            // 왼쪽으로 밀면 첫 칸의 PgUp·F2~F9 가 나온다.
             hs.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
                 @Override
                 public void onLayoutChange(View v, int l, int t, int r, int b,
                                            int ol, int ot, int or, int ob) {
-                    if (r - l > 0) {
-                        v.removeOnLayoutChangeListener(this);
-                        hs.fullScroll(View.FOCUS_RIGHT);
+                    if (r - l <= 0) return;
+                    if (dock.setAvailable(r - l)) {           // 다시 맞춘 뒤 한 번 더 온다
+                        v.post(new Runnable() {
+                            public void run() {
+                                if (dock.scrolls()) hs.fullScroll(View.FOCUS_RIGHT);
+                            }
+                        });
+                        return;
                     }
+                    if (dock.scrolls()) hs.fullScroll(View.FOCUS_RIGHT);
                 }
             });
         } else {
@@ -721,7 +742,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         BarFlow flow = new BarFlow(this);
         flow.setRowHeightDp(BAR_ROW_DP);
         flow.setPadding(0, Dos.dp(this, BAR_ROW_PAD), 0, Dos.dp(this, BAR_ROW_PAD));
-        for (String item : ToolBar.flowItems(barOpen, barHidden)) {
+        for (String item : ToolBar.flowItems(barOpen, barHidden, barOrder)) {
             View v = barItem(item);
             if (v != null) flow.addItem(v);
         }
@@ -935,6 +956,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return Dos.barKey(this, ToolBar.SETUP, new Runnable() {
                 public void run() {
                     setupButtons();
+                }
+            });
+        }
+        if (ToolBar.ORDER.equals(item)) {
+            return Dos.barKey(this, ToolBar.ORDER, new Runnable() {
+                public void run() {
+                    orderButtons();
                 }
             });
         }
@@ -3139,6 +3167,41 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 setMsg(BarPrefs.summary(barHidden));
             }
         });
+    }
+
+    // ────────────────────────────────────────────── [순서 변경] (v1.0.19)
+
+    /**
+     * [순서 변경] — 툴바 단추 차례를 [▲]·[▼] 로 한 칸씩 바꾸는 도스 창을 연다.
+     * 누를 때마다 `bar_order` 에 저장하고 툴바를 바로 다시 그린다(다시 켜도 유지).
+     */
+    private void orderButtons() {
+        if (barOrderDialog != null) barOrderDialog.dismiss();
+        barOrderDialog = BarOrderDialog.show(this, stage, barOrder, new BarOrderDialog.OnOrder() {
+            public void onOrder(String[] order) {
+                barOrder = order;
+                savePrefs();
+                rebuildToolBar();
+                setMsg(BarPrefs.orderSummary(barOrder));
+            }
+        });
+    }
+
+    /**
+     * 툴바 상자만 제자리에 다시 그린다 — 화면 전체(buildUi)를 새로 그리면
+     * 떠 있는 [순서 변경] 창까지 지워지므로, 같은 부모·같은 자리에 새 상자로 깔아 준다.
+     */
+    private void rebuildToolBar() {
+        if (toolBarBox == null || !(toolBarBox.getParent() instanceof ViewGroup)) {
+            buildUi();
+            return;
+        }
+        ViewGroup parent = (ViewGroup) toolBarBox.getParent();
+        int idx = parent.indexOfChild(toolBarBox);
+        if (idx < 0) return;
+        parent.removeViewAt(idx);
+        toolBarBox = buildToolBar();
+        parent.addView(toolBarBox, idx, lp(-1, -2, 0));
     }
 
     // ────────────────────────────────────────────── 베이지 키보드 입력

@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 
 /**
  * 2줄 도킹 베이지 기계식 키캡 바 — 배치는 {@link KeyLayout} 에 있다 (v1.0.9).
@@ -16,8 +17,13 @@ import android.view.View;
  * 1행 2칸은 v1.0.9 의 [F1 도움말] 자리에서 v1.0.18 부터 [음성 명령] 이다(상단 툴바 [🎤] 를 옮김).
  * 오른쪽 네 칸에는 ▲·Enter·◀▼▶ 와 Space·Tab·ZIP 을 모아 오른손 엄지로 바로 짚을 수 있게 했다.
  * 키캡은 위에서 빛을 받은 베이지 3D 입체로 그리고, 누르면 2dp 내려앉으며
- * 짧은 햅틱 진동이 온다. 좁은(접은) 화면에서는 부모 HorizontalScrollView 가
- * 가로로 밀어 주며, 처음에는 오른쪽 끝(엄지 구역)에서 시작한다 — 키를 줄이거나 빼지 않는다.
+ * 짧은 햅틱 진동이 온다.
+ *
+ * v1.0.19 — 아홉 칸이 **한 화면에 쏙 들어간다**. 부모가 내준 가로 폭(`setAvailable`, 또는
+ * onMeasure 가 받은 폭)을 {@link KeyLayout#fit} 에 넘겨 칸 폭과 글자 크기를 받아 쓰고,
+ * onMeasure·onSizeChanged·onDraw·hit 이 모두 그 같은 값(`fit`)만 본다.
+ * 하한(8.8sp·4dp·26dp)으로도 안 들어가는 아주 좁은 화면에서만 부모 HorizontalScrollView 가
+ * 가로로 밀어 주며, 그때는 오른쪽 끝(엄지 구역)에서 시작한다.
  */
 class KeyDock extends View {
 
@@ -31,10 +37,15 @@ class KeyDock extends View {
 
     private final Caps caps;
     private final int cols = KeyLayout.cols();
+    private final float density;
     private final float[] colW;
-    private final float[] minColW;
+    /** 기본 글자 크기(11sp)로 잰, 칸마다 가장 긴 글자의 폭 (px). */
+    private final float[] baseTextW;
     private final int keyH;
     private final int gap;
+    /** 부모가 내준 가로 폭 (px) — 0 이면 아직 모른다. */
+    private int avail;
+    private KeyLayout.Fit fit;
     private int desiredW;
     private int pressedRow = -1;
     private int pressedCol = -1;
@@ -44,35 +55,76 @@ class KeyDock extends View {
         super(c);
         setClickable(true);
         setFocusable(false);
-        caps = new Caps(c, 11f);
+        density = c.getResources().getDisplayMetrics().density;
+        caps = new Caps(c, KeyLayout.FONT_SP);
         gap = Dos.dp(c, 3);
         keyH = Dos.dp(c, 38);
         colW = new float[cols];
-        minColW = new float[cols];
-        measureCols();
+        baseTextW = new float[cols];
+        for (int i = 0; i < cols; i++) {
+            float w = 0f;
+            for (int r = 0; r < TOKENS.length; r++) {
+                w = Math.max(w, caps.measure(LABELS[r][i]));
+            }
+            baseTextW[i] = w;
+        }
+        refit(getResources().getDisplayMetrics().widthPixels);
     }
 
     void setListener(Listener l) {
         this.listener = l;
     }
 
-    private void measureCols() {
-        float total = gap * (cols + 1);
-        for (int i = 0; i < cols; i++) {
-            float w = 0;
-            for (int r = 0; r < TOKENS.length; r++) {
-                w = Math.max(w, caps.measure(LABELS[r][i]));
-            }
-            minColW[i] = Math.max(Dos.dp(getContext(), 38), w + Dos.dp(getContext(), 9));
-            colW[i] = minColW[i];
-            total += minColW[i];
+    /**
+     * 부모(HorizontalScrollView)가 내준 가로 폭을 알려 준다 (v1.0.19).
+     * 값이 달라졌으면 다시 맞추고 true — 부르는 쪽이 requestLayout 을 기다리면 된다.
+     */
+    boolean setAvailable(int px) {
+        if (px <= 0 || px == avail) return false;
+        refit(px);
+        requestLayout();
+        return true;
+    }
+
+    /** 지금 가로로 밀어야 하는가 — 하한으로도 다 안 들어갈 때만. */
+    boolean scrolls() {
+        return fit != null && fit.scroll;
+    }
+
+    private void refit(int availPx) {
+        if (availPx > 0) avail = availPx;
+        fit = KeyLayout.fit(avail, gap, density, baseTextW);
+        caps.setTextSp(fit.fontSp);
+        for (int i = 0; i < cols; i++) colW[i] = fit.colW[i];
+        desiredW = fit.totalW;
+    }
+
+    /** onMeasure 가 받은 widthSpec(또는 부모 폭)에서 가용 폭을 고른다 — 부모 폭이 먼저. */
+    private int availWidth(int widthSpec) {
+        int pw = parentWidth();
+        if (pw > 0) return pw;
+        int mode = MeasureSpec.getMode(widthSpec);
+        if (mode != MeasureSpec.UNSPECIFIED) return MeasureSpec.getSize(widthSpec);
+        return getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private int parentWidth() {
+        ViewParent p = getParent();
+        if (p instanceof View) {
+            // 부모(HorizontalScrollView)는 자식을 재기 전에 자기 재어둔 폭이 이미 있다.
+            int mw = ((View) p).getMeasuredWidth();
+            if (mw > 0) return mw;
+            int w = ((View) p).getWidth();
+            if (w > 0) return w;
         }
-        desiredW = (int) Math.ceil(total);
+        return 0;
     }
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        int w = desiredW;
+        int availNow = availWidth(widthSpec);
+        if (availNow > 0 && availNow != avail) refit(availNow);
+        int w = fit.scroll ? fit.totalW : Math.max(fit.totalW, avail);
         if (MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY) {
             w = Math.max(w, MeasureSpec.getSize(widthSpec));
         }
@@ -82,14 +134,9 @@ class KeyDock extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        float avail = w - gap * (cols + 1);
-        float minSum = 0;
-        for (int i = 0; i < cols; i++) minSum += minColW[i];
-        if (avail > minSum && minSum > 0) {
-            float k = avail / minSum;
-            for (int i = 0; i < cols; i++) colW[i] = minColW[i] * k;
-        } else {
-            for (int i = 0; i < cols; i++) colW[i] = minColW[i];
+        // 실제 폭이 가용 폭과 다르면(부모가 다르게 잡았으면) 그 폭으로 다시 맞춘다.
+        if (w > 0 && !fit.scroll && w != avail) {
+            refit(w);
         }
     }
 

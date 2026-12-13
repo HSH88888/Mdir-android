@@ -15,6 +15,10 @@ import java.util.Set;
  *
  * v1.0.18 — [글자] 와 [🎤] 음성은 툴바에서 빠졌고(음성은 아래 도킹 키보드 [음성 명령] 키로),
  * [연결] 은 저장소 묶음(1줄)으로 올라가 여기서도 그 묶음에 둔다.
+ *
+ * v1.0.19 — [순서 변경] 창이 쓰는 **사용자 지정 툴바 순서**를 함께 다룬다(`bar_order`).
+ * 단추 이름을 `>` 로 이어 저장하고, 읽울 때는 빠진 단추(나중에 새로 생긴 단추 포함)를
+ * 기본 차례대로 뒤에 붙여 **유실되지 않게 병합**한다.
  */
 final class BarPrefs {
 
@@ -29,7 +33,92 @@ final class BarPrefs {
             {"보기", "자세히", "간단", "아이콘", "가-", "가+", "아-", "아+"},
     };
 
+    /** 사용자 지정 툴바 순서를 저장하는 열쇠 이름 — 순서는 `>` 로 잇는다. */
+    static final String ORDER_KEY = "bar_order";
+    static final char ORDER_SEP = '>';
+
     private BarPrefs() {
+    }
+
+    // ──────────────────────────────────── 사용자 지정 툴바 순서 (v1.0.19)
+
+    /** 툴바 단추 이름인가 ([버튼 설정]·[순서 변경] 포함). */
+    static boolean isBarItem(String item) {
+        if (item == null) return false;
+        for (String s : ToolBar.defaultOrder()) {
+            if (s.equals(item)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 순서를 바로잡는다 — 모르는 이름과 중복은 버리고, 빠진 단추는 기본 차례대로 뒤에 붙인다.
+     * 그래서 나중에 단추가 새로 생겨도 저장해 둔 순서에서 잃지 않는다.
+     */
+    static String[] normalizeOrder(String[] in) {
+        String[] def = ToolBar.defaultOrder();
+        LinkedHashSet<String> keep = new LinkedHashSet<>();
+        if (in != null) {
+            for (String s : in) {
+                if (s == null) continue;
+                String name = s.trim();
+                if (isBarItem(name)) keep.add(name);
+            }
+        }
+        for (String s : def) keep.add(s);
+        return keep.toArray(new String[0]);
+    }
+
+    /** 사용자 순서를 저장 문자열로 — 바로잡은 뒤 `>` 로 잇는다. */
+    static String encodeOrder(String[] order) {
+        StringBuilder b = new StringBuilder();
+        for (String s : normalizeOrder(order)) {
+            if (b.length() > 0) b.append(ORDER_SEP);
+            b.append(s);
+        }
+        return b.toString();
+    }
+
+    /** 저장 문자열을 사용자 순서로 — 비었으면 기본 순서, 빠진 단추는 병합. */
+    static String[] decodeOrder(String s) {
+        if (s == null || s.trim().isEmpty()) return ToolBar.defaultOrder();
+        return normalizeOrder(s.split(String.valueOf(ORDER_SEP)));
+    }
+
+    /** 기본 순서로 되돌리기 — [기본 순서로] 단추가 쓴다. */
+    static String[] resetOrder() {
+        return ToolBar.defaultOrder();
+    }
+
+    /** 사용자 순서가 기본 순서와 같은가 — [기본 순서로] 를 흐리게 보일 때 쓴다. */
+    static boolean isDefaultOrder(String[] order) {
+        String[] a = normalizeOrder(order);
+        String[] b = ToolBar.defaultOrder();
+        if (a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++) {
+            if (!a[i].equals(b[i])) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 한 단추를 위(-1)·아래(+1)로 한 칸 옮긴 새 순서 — 끝이면 그대로.
+     * 창의 [▲]·[▼] 와 단위 시험이 같은 함수를 쓴다.
+     */
+    static String[] move(String[] order, int index, int delta) {
+        String[] a = normalizeOrder(order);
+        int to = index + delta;
+        if (index < 0 || index >= a.length || to < 0 || to >= a.length) return a;
+        String t = a[index];
+        a[index] = a[to];
+        a[to] = t;
+        return a;
+    }
+
+    /** 순서 상태줄 말. */
+    static String orderSummary(String[] order) {
+        if (isDefaultOrder(order)) return "툴바 순서 — 기본 순서입니다";
+        return "툴바 순서 — 사용자 지정 순서로 저장했습니다";
     }
 
     /** 숨길 수 있는 항목 이름 모두 — {@link ToolBar} 의 [버튼 설정] 을 뺀 전부. */

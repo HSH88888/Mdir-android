@@ -8,6 +8,10 @@ package com.hsh.mdir;
  *   · v1.0.18 — [글자]·[음성]을 뺐고 [연결] 은 저장소 묶음으로 올렸다.
  *   · [버튼 설정] 자신은 숨길 수 없다(끄면 다시 켤 길이 없어지므로).
  *   · 끈 이름만 쉼표로 이어 저장하고, 앱을 다시 켜도 그대로 돌아온다.
+ *
+ * v1.0.19 — [순서 변경] 창이 쓰는 `bar_order` (사용자 지정 툴바 순서) encode/decode/초기화.
+ *   [순서 변경] 도 [버튼 설정] 처럼 숨기기 대상이 아니다. 단추가 새로 생겨도
+ *   저장해 둔 순서에서 잃지 않도록 빠진 이름은 기본 차례대로 병합한다.
  */
 public class BarPrefsTest {
     static int pass = 0, fail = 0;
@@ -42,8 +46,8 @@ public class BarPrefsTest {
         String[] hideable = BarPrefs.hideable();
         int barItems = ToolBar.TOP.length + ToolBar.BOTTOM.length;
         for (String[] row : ToolBar.MORE) barItems += row.length;
-        check("숨길 수 있는 수 = 툴바 항목 - [버튼 설정] 1칸", hideable.length == barItems - 1,
-                hideable.length + " vs " + (barItems - 1));
+        check("숨길 수 있는 수 = 툴바 항목 - [버튼 설정]·[순서 변경] 2칸", hideable.length == barItems - 2,
+                hideable.length + " vs " + (barItems - 2));
         for (String s : ToolBar.TOP) {
             check("1줄 — " + s, BarPrefs.isHideable(s), s);
         }
@@ -52,11 +56,13 @@ public class BarPrefsTest {
         }
         for (String[] row : ToolBar.MORE) {
             for (String s : row) {
-                if (ToolBar.SETUP.equals(s)) continue;
+                if (ToolBar.SETUP.equals(s) || ToolBar.ORDER.equals(s)) continue;
                 check("내림 — " + s, BarPrefs.isHideable(s), s);
             }
         }
         check("[버튼 설정] 은 숨길 수 없다", !BarPrefs.isHideable(ToolBar.SETUP), "");
+        check("[순서 변경] 도 숨길 수 없다", !BarPrefs.isHideable(ToolBar.ORDER), "");
+        check("[순서 변경] 은 툴바 단추다", BarPrefs.isBarItem(ToolBar.ORDER), "");
         check("없는 이름", !BarPrefs.isHideable("없는버튼"), "");
         check("null", !BarPrefs.isHideable(null), "");
         check("미디어 6가지가 다 있다", has(hideable, "사진파일") && has(hideable, "사진폴더")
@@ -112,8 +118,9 @@ public class BarPrefsTest {
                         == ToolBar.flowItems(true).length - 1, "");
         check("끈 항목은 흐름에 없다", !has(ToolBar.flowItems(true, BarPrefs.decode("사진파일")), "사진파일"), "");
         check("펼치면 [버튼 설정] 은 남는다", has(ToolBar.flowItems(true, BarPrefs.hideAll()), ToolBar.SETUP), "");
-        check("모두 끄고 펼치면 [버튼 설정] 하나",
-                ToolBar.flowItems(true, BarPrefs.hideAll()).length == 1,
+        check("[버튼 설정]·[순서 변경] 은 늘 남는다 — 모두 끄고 펼치면 둘",
+                ToolBar.flowItems(true, BarPrefs.hideAll()).length == 2
+                        && has(ToolBar.flowItems(true, BarPrefs.hideAll()), ToolBar.ORDER),
                 "" + ToolBar.flowItems(true, BarPrefs.hideAll()).length);
         check("펼친 흐름도 끈 만큼 줄어든다",
                 ToolBar.flowItems(true, BarPrefs.decode("사진,음악,영상")).length
@@ -122,8 +129,70 @@ public class BarPrefsTest {
         check("isHidden — [버튼 설정] 은 늘 false", !ToolBar.isHidden(BarPrefs.hideAll(), ToolBar.SETUP), "");
         check("isHidden — 사진", ToolBar.isHidden(BarPrefs.decode("사진"), "사진"), "");
 
+        System.out.println("[사용자 지정 순서 — bar_order (v1.0.19)]");
+        String[] def = ToolBar.defaultOrder();
+        check("기본 순서 31칸", def.length == 31, "" + def.length);
+        check("빈 저장값 → 기본 순서", sameSeq(BarPrefs.decodeOrder(""), def), "");
+        check("null 저장값 → 기본 순서", sameSeq(BarPrefs.decodeOrder(null), def), "");
+        check("공백 저장값 → 기본 순서", sameSeq(BarPrefs.decodeOrder("   "), def), "");
+        check("기본 순서는 기본값이다", BarPrefs.isDefaultOrder(def), "");
+        check("기본 순서 encode → decode 그대로", sameSeq(BarPrefs.decodeOrder(BarPrefs.encodeOrder(def)), def), "");
+        check("encode 형식 — `>` 로 잇고 첫 칸은 내장", BarPrefs.encodeOrder(def).startsWith("내장>외장>")
+                && BarPrefs.encodeOrder(def).split(">").length == 31, BarPrefs.encodeOrder(def));
+
+        String[] swapped = BarPrefs.move(def, 1, -1);
+        check("move 위로 — 내장·외장이 바뀐다", "외장".equals(swapped[0]) && "내장".equals(swapped[1]),
+                swapped[0] + "/" + swapped[1]);
+        check("move 아래로 — 되돌아온다", sameSeq(BarPrefs.move(swapped, 0, +1), def), "");
+        check("move 첫 칸 위로는 그대로", sameSeq(BarPrefs.move(def, 0, -1), def), "");
+        check("move 끝 칸 아래로는 그대로", sameSeq(BarPrefs.move(def, def.length - 1, +1), def), "");
+        check("move 범위 밖은 그대로", sameSeq(BarPrefs.move(def, 99, -1), def), "");
+        check("바뀐 순서는 기본값이 아니다", !BarPrefs.isDefaultOrder(swapped), "");
+        check("저장 → 되읽기 그대로 (바뀐 순서)", sameSeq(BarPrefs.decodeOrder(BarPrefs.encodeOrder(swapped)), swapped), "");
+        check("저장값 앞머리에 바뀐 차례", BarPrefs.encodeOrder(swapped).startsWith("외장>내장>"),
+                BarPrefs.encodeOrder(swapped));
+
+        check("[기본 순서로] 는 기본 차례", sameSeq(BarPrefs.resetOrder(), def), "");
+        check("초기화 뒤는 기본값", BarPrefs.isDefaultOrder(BarPrefs.resetOrder()), "");
+
+        check("모르는 이름은 버린다", BarPrefs.normalizeOrder(new String[]{"없는버튼", "사진"}).length == 31,
+                "" + BarPrefs.normalizeOrder(new String[]{"없는버튼", "사진"}).length);
+        check("모르는 이름만 있으면 기본 순서", sameSeq(BarPrefs.normalizeOrder(new String[]{"없는버튼"}), def), "");
+        check("중복은 하나로", firstTwice(new String[]{"사진", "사진"}).isEmpty(), firstTwice(new String[]{"사진", "사진"}));
+        check("빠진 단추는 뒤에 병합", BarPrefs.normalizeOrder(new String[]{"사진"})[0].equals("사진")
+                && BarPrefs.normalizeOrder(new String[]{"사진"})[1].equals("내장"),
+                java.util.Arrays.toString(BarPrefs.normalizeOrder(new String[]{"사진"})));
+        check("null 은 기본 순서", sameSeq(BarPrefs.normalizeOrder(null), def), "");
+        check("null 이름은 버린다", sameSeq(BarPrefs.normalizeOrder(new String[]{null, "사진"}),
+                BarPrefs.normalizeOrder(new String[]{"사진"})), "");
+        check("encode 도 바로잡는다 (중복·모르는 이름)",
+                BarPrefs.encodeOrder(new String[]{"사진", "사진", "없는버튼"}).startsWith("사진>내장>"),
+                BarPrefs.encodeOrder(new String[]{"사진", "사진", "없는버튼"}));
+
+        check("순서 상태줄 — 기본", BarPrefs.orderSummary(def).contains("기본"), BarPrefs.orderSummary(def));
+        check("순서 상태줄 — 지정", BarPrefs.orderSummary(swapped).contains("사용자 지정"),
+                BarPrefs.orderSummary(swapped));
+
         System.out.println();
         System.out.println("BarPrefs: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);
+    }
+
+    /** 같은 이름이 두 번 들어가도 한 번만 남는가. */
+    static String firstTwice(String[] in) {
+        String[] out = BarPrefs.normalizeOrder(in);
+        int n = 0;
+        for (String s : out) {
+            if ("사진".equals(s)) n++;
+        }
+        return n == 1 && out.length == 31 ? "" : ("사진 " + n + "번, 길이 " + out.length);
+    }
+
+    static boolean sameSeq(String[] a, String[] b) {
+        if (a == null || b == null || a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++) {
+            if (!a[i].equals(b[i])) return false;
+        }
+        return true;
     }
 }
