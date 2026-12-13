@@ -67,7 +67,7 @@ if ! "$JDK/bin/javac" -nowarn -source 8 -target 8 \
     -d "$BUILD/classes" @"$BUILD/sources.txt" > "$BUILD/javac.log" 2>&1; then
     echo "!! Java 컴파일 실패:"; grep -v "^Note:" "$BUILD/javac.log" | head -30; exit 1
 fi
-for f in MainActivity ViewerActivity DirPanelView MdirCore Panel Dos DosDialog Caps KeyDock KeyLayout FullKeyboard Hangul MdirProvider FileOpen OpenRule FileInfoView ToolBar BarFlow ExtRule ExtStorage ImagePopup ListScroll GalleryNav Slideshow MediaRule MediaScan MediaStoreQuery PhotoFit PhotoBars PlayerState VideoFit ExtLink IconGrid InfoText ThumbCache VideoPlayer BarPrefs BarOrderGeom BarSetupDialog BarOrderDialog BrainPlan ExifFix PhotoPreview SplitGeom SplitHandle; do
+for f in MainActivity ViewerActivity DirPanelView MdirCore Panel Dos DosDialog Caps KeyDock KeyLayout FullKeyboard Hangul MdirProvider FileOpen OpenRule FileInfoView ToolBar BarFlow ExtRule ExtStorage ImagePopup ListScroll GalleryNav Slideshow MediaRule MediaScan MediaStoreQuery PhotoFit PhotoBars PlayerState VideoFit ExtLink IconGrid InfoText ThumbCache VideoPlayer BarPrefs BarOrderGeom BarSetupDialog BarOrderDialog BrainPlan ExifFix PhotoPreview InfoVideo SplitGeom SplitHandle; do
     [ -f "$BUILD/classes/com/hsh/mdir/$f.class" ] || { echo "!! $f.class 가 없습니다"; exit 1; }
 done
 
