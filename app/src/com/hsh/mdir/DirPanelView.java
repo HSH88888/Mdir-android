@@ -65,7 +65,17 @@ class DirPanelView extends View {
     private int iconCols = IconGrid.AUTO;
     private float tileW = 1f;
     private float thumbH = 1f;
+    /** 이름 영역 높이 — 두 줄 + 줄 사이 여백 (v1.0.16). */
     private float labelH;
+    /** 이름 한 줄 높이 — 글자 크기와 줄 간격의 기준. */
+    private float nameLineH;
+    /** 이름 폭 재기 — pText 의 글자 폭으로 두 줄로 나눈다. */
+    private final IconGrid.Width nameWidth = new IconGrid.Width() {
+        @Override
+        public float of(String s) {
+            return pText.measureText(s);
+        }
+    };
     private float tileRowH = 1f;
     private float tileGap;
     /** 보이는 타일의 작은 그림 — 두 패널이 함께 쓴다. */
@@ -298,7 +308,8 @@ class DirPanelView extends View {
         int body = Math.max(0, h - headerH - Dos.dp(getContext(), 2));
         if (icons) {
             tileGap = Dos.dp(getContext(), 2);
-            labelH = Dos.dp(getContext(), IconGrid.LABEL_DP);
+            nameLineH = Dos.dp(getContext(), IconGrid.LABEL_DP);
+            labelH = IconGrid.labelH(nameLineH);
             tileW = IconGrid.tileW(getWidth(), pad, tileGap, Math.max(1, cols));
             thumbH = IconGrid.thumbH(tileW);
             tileRowH = IconGrid.rowH(tileW, labelH, tileGap);
@@ -601,8 +612,9 @@ class DirPanelView extends View {
         int off = Math.round(scroll.off);
         int first = scroll.top;
         float bodyTop = headerH + 2;
-        float nameSize = Math.min(textSize, Math.max(Dos.sp(getContext(), 8f), labelH * 0.82f));
+        float nameSize = Math.min(textSize, Math.max(Dos.sp(getContext(), 8f), nameLineH * 0.82f));
         pText.setTextSize(nameSize);
+        Paint.FontMetrics nfm = pText.getFontMetrics();
         for (int ri = 0; ri <= rowsVisible; ri++) {
             int row = first + ri;
             if (row < 0) continue;
@@ -615,7 +627,7 @@ class DirPanelView extends View {
                 if (idx < 0) continue;
                 Panel.Row row2 = panel.rows.get(idx);
                 float x0 = pad + ci * (tileW + tileGap);
-                drawTile(c, row2, idx == panel.cursor, panel.isMarked(row2), x0, y0, fm);
+                drawTile(c, row2, idx == panel.cursor, panel.isMarked(row2), x0, y0, nfm);
             }
         }
         pText.setTextSize(textSize);
@@ -658,14 +670,21 @@ class DirPanelView extends View {
             drawDosIcon(c, r, art);
         }
 
-        // 아래 파일 이름 — 한 줄, 가운데, 넘으면 …
+        // 아래 파일 이름 — 두 줄까지, 가운데, 둘째 줄도 넘치면 … (v1.0.16)
         String name = displayName(r);
         if (name != null && name.endsWith("\\")) name = name.substring(0, name.length() - 1);
+        float nameMaxW = Math.max(1f, tile.width() - Dos.dp(getContext(), 4));
+        String[] lines = IconGrid.wrapName(name == null ? "" : name, nameMaxW, nameWidth);
         pText.setTextAlign(Paint.Align.CENTER);
         pText.setColor(cur ? Dos.BLACK : (marked ? Dos.YELLOW : (r.isDir ? Dos.PALE : Dos.WHITE)));
-        float nameY = tile.bottom - Math.max(1f, (labelH - (fm.descent - fm.ascent)) / 2f);
-        c.drawText(fit(name == null ? "" : name, tile.width() - Dos.dp(getContext(), 4)),
-                tile.centerX(), nameY, pText);
+        float nameTop = tile.top + Math.max(1f, thumbH);
+        float metricsH = fm.descent - fm.ascent;
+        for (int k = 0; k < lines.length; k++) {
+            if (lines[k] == null || lines[k].length() == 0) continue;
+            float baseline = nameTop + IconGrid.lineTop(nameLineH, k)
+                    + (nameLineH - metricsH) / 2f - fm.ascent;
+            c.drawText(lines[k], tile.centerX(), baseline, pText);
+        }
         pText.setTextAlign(Paint.Align.LEFT);
     }
 

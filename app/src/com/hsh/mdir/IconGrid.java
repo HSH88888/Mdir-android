@@ -9,7 +9,7 @@ package com.hsh.mdir;
  *   · **처음(자동)**: 사용자가 아직 열 수를 정하지 않았으면 화면 폭으로 계산한다 —
  *     보통 스마트폰 홈 화면 앱 아이콘 타일(약 {@link #TILE_DP}dp) 크기를 기준으로
  *     S25 세로(411dp) 4열 · 2칸 분할(200dp) 2열 · 가로 넓은 화면 6~8열.
- *   · 타일은 정사각에 가깝게 — 그림 상자(타일 폭) 위에 파일 이름 한 줄이 붙는다.
+ *   · 타일은 정사각에 가깝게 — 그림 상자(타일 폭) 아래에 파일 이름이 두 줄까지 붙는다 (v1.0.16).
  *   · 핀치: 두 손가락을 벌리면 타일이 커지고(열 줄임), 오므리면 작아진다(열 늘림).
  *   · 스크롤은 **타일 한 줄** 단위 — 항목 번호 = 줄 × 열 + 칸.
  *
@@ -25,6 +25,18 @@ class IconGrid {
     static final float TILE_DP = 95f;
     /** 이름 한 줄 높이 (dp) — 타일 아래. */
     static final float LABEL_DP = 14f;
+    /**
+     * 타일 아래 이름 줄 수 (v1.0.16) — 긴 이름이 `Download/A/Walkie...` 처럼 한 줄에서
+     * 잘리지 않도록 두 줄까지 보여 준다.
+     */
+    static final int LABEL_LINES = 2;
+    /** 낱말이 어색하게 끊기지 않도록 여기서 먼저 나눠 본다 — 경로·확장자·공백. */
+    private static final String BREAK_CHARS = " /\\-_.()·,";
+
+    /** 글자 폭을 재는 함수 — 안드로이드는 Paint, JVM 시험은 글자당 고정 폭. */
+    interface Width {
+        float of(String s);
+    }
 
     private IconGrid() {
     }
@@ -141,9 +153,103 @@ class IconGrid {
         return Math.max(1f, tileW);
     }
 
-    /** 타일 한 줄 높이 (px) — 그림 상자 + 이름 한 줄 + 아래 여백. */
+    /**
+     * 타일 한 줄 높이 (px) — 그림 상자 + 이름 영역(두 줄) + 아래 여백.
+     * `labelH` 는 {@link #labelH(float)} 로 잰 이름 영역 높이다 (v1.0.16).
+     */
     static float rowH(float tileW, float labelH, float gap) {
         return thumbH(tileW) + labelH + gap;
+    }
+
+    /** 이름 영역 높이 (px) — 두 줄 높이 + 두 줄 사이 여백 (v1.0.16). */
+    static float labelH(float lineH) {
+        float l = Math.max(1f, lineH);
+        return l * LABEL_LINES + labelGap(lineH);
+    }
+
+    /** 두 줄 사이 여백 (px) — 한 줄 높이의 15%, 최소 1px. */
+    static float labelGap(float lineH) {
+        return Math.max(1f, Math.max(1f, lineH) * 0.15f);
+    }
+
+    /** k 줄째의 윗변 y (이름 영역 꼭대기에서 잰 값) — 1줄 이름도 늘 같은 자리에 붙는다. */
+    static float lineTop(float lineH, int k) {
+        float l = Math.max(1f, lineH);
+        return Math.max(0, k) * (l + labelGap(lineH));
+    }
+
+    /**
+     * 타일 아래 이름을 최대 두 줄로 나눈다 (v1.0.16).
+     *
+     * 반환은 늘 두 칸이다 — `[0]` 첫 줄, `[1]` 둘째 줄 (한 줄에 들어가면 `[1]` 은 빈 글자).
+     *   · 폭 안에 들어가면 그대로 한 줄.
+     *   · 넘치면 경로·확장자·공백 경계에서 먼저 나누고, 경계가 없으면 글자 사이에서 나눈다.
+     *   · 둘째 줄도 넘칠 때만 끝을 `…` 로 줄인다.
+     */
+    static String[] wrapName(String name, float maxW, Width w) {
+        String[] out = {"", ""};
+        if (name == null || name.length() == 0) return out;
+        if (maxW <= 0f || w == null) {
+            out[0] = name;
+            return out;
+        }
+        if (w.of(name) <= maxW) {
+            out[0] = name;
+            return out;
+        }
+        int cut = breakIndex(name, maxW, w);
+        if (cut <= 0) {
+            out[0] = ellipsize(name, maxW, w);
+            return out;
+        }
+        out[0] = trimRight(name.substring(0, cut));
+        out[1] = ellipsize(trimLeft(name.substring(cut)), maxW, w);
+        return out;
+    }
+
+    /** 첫 줄에서 자를 자리 — 폭에 들어가는 가장 긴 앞부분, 가까운 경계가 있으면 그곳. */
+    static int breakIndex(String s, float maxW, Width w) {
+        if (s == null || s.length() == 0) return 0;
+        int fit = 0;
+        for (int i = 1; i <= s.length(); i++) {
+            if (w.of(s.substring(0, i)) <= maxW) fit = i;
+            else break;
+        }
+        if (fit <= 0) return 0;
+        if (fit >= s.length()) return s.length();
+        // 경계(공백·/·.·-·_)가 가까이 있으면 거기서 나눈다 — 낱말 중간에서 끊기지 않게.
+        for (int j = fit; j > Math.max(1, fit - 6); j--) {
+            if (BREAK_CHARS.indexOf(s.charAt(j - 1)) >= 0
+                    && trimRight(s.substring(0, j)).length() > 0) {
+                return j;
+            }
+        }
+        return fit;
+    }
+
+    /** 폭에 맞게 끝을 `…` 로 줄인다 — 폭이 아주 좁으면 `…` 하나. */
+    static String ellipsize(String s, float maxW, Width w) {
+        if (s == null) return "";
+        if (w == null || maxW <= 0f) return s;
+        if (w.of(s) <= maxW) return s;
+        for (int n = s.length() - 1; n > 0; n--) {
+            String t = trimRight(s.substring(0, n)) + "\u2026";
+            if (t.length() > 1 && w.of(t) <= maxW) return t;
+        }
+        return "\u2026";
+    }
+
+    static String trimRight(String s) {
+        int n = s == null ? 0 : s.length();
+        while (n > 0 && s.charAt(n - 1) == ' ') n--;
+        return n <= 0 ? "" : s.substring(0, n);
+    }
+
+    static String trimLeft(String s) {
+        int i = 0;
+        int n = s == null ? 0 : s.length();
+        while (i < n && s.charAt(i) == ' ') i++;
+        return i >= n ? "" : s.substring(i);
     }
 
     /** 화면에 보이는 타일 줄 수 — 최소 1. */

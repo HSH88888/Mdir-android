@@ -1,7 +1,7 @@
 #!/bin/sh
-# MDIR v1.0.15 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
+# MDIR v1.0.16 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
 #
-#   sh build.sh            # 전체 빌드 → dist/mdir-1.0.15.apk
+#   sh build.sh            # 전체 빌드 → dist/mdir-1.0.16.apk
 #   sh build.sh --no-rust  # Rust 는 그대로 두고 앱만 다시 빌드
 #
 # Gradle 없이 aapt2 → javac → d8 → zipalign → apksigner 순서로 만든다.
@@ -18,8 +18,8 @@ CARGO_BIN=${CARGO_HOME:-/workspace/.cargo}/bin
 NDK_CLANG="$SDK/ndk/aarch64-linux-android26-clang.sh"
 HOST_LINKER=/workspace/toolchain/cc-gnu.sh
 
-VERSION=1.0.15
-VCODE=16
+VERSION=1.0.16
+VCODE=17
 KS=app/mdir.keystore
 KS_PASS=mdir2026
 KS_ALIAS=mdir

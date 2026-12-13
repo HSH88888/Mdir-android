@@ -118,6 +118,65 @@ public class IconGridTest {
         check("머리줄 글자", "1,2".equals("1,2") && IconGrid.headLabel(1204, 4).equals("1204개 4열"),
                 IconGrid.headLabel(1204, 4));
 
+        System.out.println("[이름 두 줄 (v1.0.16)]");
+        check("이름 줄 수 = 2", IconGrid.LABEL_LINES == 2, "" + IconGrid.LABEL_LINES);
+        check("이름 영역 = 두 줄 + 여백", near(IconGrid.labelH(14f), 30.1f), "" + IconGrid.labelH(14f));
+        check("둘째 줄은 한 줄 + 여백만큼 내려간다", near(IconGrid.lineTop(14f, 1), 16.1f), "" + IconGrid.lineTop(14f, 1));
+        check("첫 줄은 꼭대기", near(IconGrid.lineTop(14f, 0), 0f), "" + IconGrid.lineTop(14f, 0));
+        check("둘째 줄 바닥 = 이름 영역 바닥",
+                near(IconGrid.lineTop(14f, 1) + 14f, IconGrid.labelH(14f)),
+                "" + (IconGrid.lineTop(14f, 1) + 14f));
+        check("두 줄 줄 높이 = 그림 + 이름 영역 + 간격",
+                near(IconGrid.rowH(120f, IconGrid.labelH(14f), 6f), 156.1f),
+                "" + IconGrid.rowH(120f, IconGrid.labelH(14f), 6f));
+        check("600px 에 두 줄 줄 높이 156.1px → 3줄 (한 줄 140px 때는 4줄)",
+                IconGrid.rowsVisible(600, IconGrid.rowH(120f, IconGrid.labelH(14f), 6f)) == 3
+                        && IconGrid.rowsVisible(600, IconGrid.rowH(120f, 14f, 6f)) == 4,
+                "" + IconGrid.rowsVisible(600, IconGrid.rowH(120f, IconGrid.labelH(14f), 6f)));
+
+        System.out.println("[이름 줄바꿈 — 글자당 10px · 폭 100px = 10자]");
+        IconGrid.Width w10 = new IconGrid.Width() {
+            @Override
+            public float of(String s) {
+                return s.length() * 10f;
+            }
+        };
+        String[] r0 = IconGrid.wrapName(null, 100f, w10);
+        check("null 은 빈 두 줄", r0.length == 2 && r0[0].isEmpty() && r0[1].isEmpty(), "");
+        String[] r1 = IconGrid.wrapName("a.txt", 100f, w10);
+        check("짧은 이름은 한 줄", "a.txt".equals(r1[0]) && r1[1].isEmpty(), r1[0] + " / " + r1[1]);
+        String[] r2 = IconGrid.wrapName("0123456789", 100f, w10);
+        check("꽉 차는 10자도 한 줄", "0123456789".equals(r2[0]) && r2[1].isEmpty(), r2[0] + " / " + r2[1]);
+        String[] r3 = IconGrid.wrapName("0123456789a", 100f, w10);
+        check("11자는 두 줄 (둘째 줄 … 없음)", "0123456789".equals(r3[0]) && "a".equals(r3[1]),
+                r3[0] + " / " + r3[1]);
+        String[] r4 = IconGrid.wrapName("Download/A/WalkieTalkie.apk", 100f, w10);
+        check("경로는 / 에서 나누고 둘째 줄만 …", "Download/".equals(r4[0]) && "A/WalkieT\u2026".equals(r4[1]),
+                r4[0] + " / " + r4[1]);
+        String[] r5 = IconGrid.wrapName("Annual Report 2026 Final.pdf", 100f, w10);
+        check("공백에서 나누고 둘째 줄은 …", "Annual".equals(r5[0]) && "Report 20\u2026".equals(r5[1]),
+                r5[0] + " / " + r5[1]);
+        String[] r6 = IconGrid.wrapName("MyDocumentsReport2026.pdf", 100f, w10);
+        check("경계가 없으면 글자 사이에서 나눔", "MyDocument".equals(r6[0]) && "sReport20\u2026".equals(r6[1]),
+                r6[0] + " / " + r6[1]);
+        String[] r7 = IconGrid.wrapName("사진모음보관함", 100f, w10);
+        check("한글도 10자씩", "사진모음보관함".equals(r7[0]) && r7[1].isEmpty(), r7[0] + " / " + r7[1]);
+        String[] r8 = IconGrid.wrapName("0123456789", 10f, w10);
+        check("한 글자 폭이면 … 하나", "0".equals(r8[0]) && "\u2026".equals(r8[1]), r8[0] + " / " + r8[1]);
+        String[] r9 = IconGrid.wrapName("a b", 20f, w10);
+        check("경계에서 잘라도 첫 줄은 빈 글자가 아니다", !r9[0].isEmpty(), r9[0] + " / " + r9[1]);
+        String[] all = {"Download/A/WalkieTalkie.apk", "Annual Report 2026 Final.pdf",
+                "MyDocumentsReport2026.pdf", "0123456789abcdefghij", "a", "사진모음보관함2026년"};
+        boolean fits = true;
+        boolean twoMax = true;
+        for (String nm : all) {
+            String[] ls = IconGrid.wrapName(nm, 100f, w10);
+            if (ls.length != 2) twoMax = false;
+            for (String ln : ls) if (ln.length() * 10f > 100f) fits = false;
+        }
+        check("어떤 이름도 두 줄을 넘지 않는다", twoMax, "");
+        check("어떤 줄도 타일 폭을 넘지 않는다", fits, "");
+
         System.out.println();
         System.out.println("IconGrid: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);
