@@ -926,7 +926,7 @@ mdir-android/
 │       └── ViewerActivity      F3 보기
 ├── tools/                  아이콘·미리보기·APK 묶기·JNI/단위 시험
 ├── build.sh                aapt2 → javac → d8 → zipalign → apksigner
-└── dist/mdir-1.0.10.apk
+└── dist/mdir-1.0.23.apk
 ```
 
 ### 엔진 API (JNI 로 노출되는 것)
@@ -942,7 +942,7 @@ mdir-android/
 필요한 것: Rust(arm64 target), Android SDK build-tools 34, platform android-34, NDK clang 래퍼, JDK 17.
 
 ```sh
-sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.11.apk
+sh build.sh              # Rust + 앱 전체 → dist/mdir-1.0.23.apk
 sh build.sh --no-rust    # 앱만 다시 빌드
 ```
 
