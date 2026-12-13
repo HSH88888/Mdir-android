@@ -98,16 +98,16 @@ public class MediaScanTest {
         System.out.println("[목록 이름·안내말]");
         check("사진파일 제목", "[사진파일] 최신순".equals(MediaScan.title(MediaScan.PHOTO, false)),
                 MediaScan.title(MediaScan.PHOTO, false));
-        check("사진폴더 제목", "[사진폴더] 최근 사진이 든 폴더".equals(MediaScan.title(MediaScan.PHOTO, true)),
+        check("사진폴더 제목", "[사진폴더] 최근 사진이 든 순".equals(MediaScan.title(MediaScan.PHOTO, true)),
                 MediaScan.title(MediaScan.PHOTO, true));
         check("음악파일 제목", "[음악파일] 최신순".equals(MediaScan.title(MediaScan.AUDIO, false)),
                 MediaScan.title(MediaScan.AUDIO, false));
-        check("영상폴더 제목", "[영상폴더] 최근 영상이 든 폴더".equals(MediaScan.title(MediaScan.VIDEO, true)),
+        check("영상폴더 제목", "[영상폴더] 최근 영상이 든 순".equals(MediaScan.title(MediaScan.VIDEO, true)),
                 MediaScan.title(MediaScan.VIDEO, true));
         check("끝난 말 — 파일", MediaScan.doneMessage(MediaScan.PHOTO, false, 12, false)
                 .startsWith("[사진파일] 최신순 12개"), MediaScan.doneMessage(MediaScan.PHOTO, false, 12, false));
         check("끝난 말 — 폴더", MediaScan.doneMessage(MediaScan.VIDEO, true, 3, false)
-                .startsWith("[영상폴더] 최근 영상이 든 폴더 폴더 3개"),
+                .startsWith("[영상폴더] 최근 영상이 든 순 3개"),
                 MediaScan.doneMessage(MediaScan.VIDEO, true, 3, false));
         check("멈춤 표시", MediaScan.doneMessage(MediaScan.AUDIO, false, 500, true).contains("멈춤"), "");
         check("빈 목록 — 파일", "음악 파일이 없습니다".equals(MediaScan.emptyText(MediaScan.AUDIO, false)),

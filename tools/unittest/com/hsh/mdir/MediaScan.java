@@ -101,18 +101,16 @@ final class MediaScan {
         return false;
     }
 
-    /** 패널 머리줄·창 제목에 쓰는 목록 이름 — `[사진파일] 최신순`. */
+    /** 패널 머리줄·창 제목에 쓰는 목록 이름 — `[사진파일] 최신순` / `[사진폴더] 최근 사진이 든 순`. */
     static String title(int kind, boolean folders) {
         String l = label(kind);
         if (l.isEmpty()) return "";
-        return "[" + l + (folders ? "폴더]" : "파일]") + (folders ? " 최근 " + l + "이 든 폴더" : " 최신순");
+        return folders ? "[" + l + "폴더] 최근 " + l + "이 든 순" : "[" + l + "파일] 최신순";
     }
 
-    /** 스캔이 끝난 뒤 상태줄에 띄우는 말. */
+    /** 스캔이 끝난 뒤 상태줄에 띄우는 말 — `[사진파일] 최신순 12개 — 최근에 고친 순`. */
     static String doneMessage(int kind, boolean folders, int count, boolean truncated) {
-        String l = label(kind);
-        String what = folders ? "폴더 " + count + "개" : count + "개";
-        return title(kind, folders) + " " + what + (folders ? " — 최근 " + l + "이 든 순" : " — 최근에 고친 순")
+        return title(kind, folders) + " " + count + "개"
                 + (truncated ? " · 훑는 도중 멈춤" : "");
     }
 
