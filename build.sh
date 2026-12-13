@@ -5,6 +5,8 @@
 #   sh build.sh --no-rust  # Rust 는 그대로 두고 앱만 다시 빌드
 #
 # Gradle 없이 aapt2 → javac → d8 → zipalign → apksigner 순서로 만든다.
+# 버전은 app/AndroidManifest.xml 의 versionCode/versionName 이 실제로 쓰인다(aapt2 link 의
+# --version-code/--version-name 은 매니페스트에 값이 있으면 무시된다) — 둘을 함께 올린다.
 set -eu
 
 cd "$(dirname "$0")"
