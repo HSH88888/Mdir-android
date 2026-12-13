@@ -145,7 +145,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.21";
+    static final String VERSION_NAME = "v1.0.22";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -187,6 +187,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private BarSetupDialog barSetup;
     /** v1.0.19 — 사용자가 [순서 변경] 으로 정한 툴바 차례 (`bar_order`). */
     private String[] barOrder = ToolBar.defaultOrder();
+    /** v1.0.22 — 사용자가 정한 구역별 칸 수 `[1열, 접히는 부분, 보기 줄]` (`bar_zone_counts`). */
+    private int[] barZoneCounts = BarPrefs.defaultCounts();
     /** v1.0.19 — [순서 변경] 창 (떠 있지 않으면 null). */
     private BarOrderDialog barOrderDialog;
     /** v1.0.19 — 지금 그려진 툴바 상자 (순서 변경 때 이 상자만 다시 그린다). */
@@ -337,7 +339,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         showInfo = p.getBoolean("info", false);
         infoSideOpen = p.getBoolean("infoside", true);
         barHidden = BarPrefs.decode(p.getString("barhidden", ""));
-        barOrder = BarPrefs.decodeOrder(p.getString(BarPrefs.ORDER_KEY, ""));
+        // v1.0.22 — 차례와 구역 칸 수는 함께 읽는다. 칸 수가 없던 예전 저장값이면
+        // 기본 [8, 16, 7] 로 읽고 차례는 예전처럼 구역 차례로 다시 모은다.
+        String savedCounts = p.getString(BarPrefs.COUNTS_KEY, "");
+        barZoneCounts = BarPrefs.decodeCounts(savedCounts);
+        barOrder = BarPrefs.decodeOrder(p.getString(BarPrefs.ORDER_KEY, ""), savedCounts);
+        barZoneCounts = BarPrefs.sanitizeCounts(barZoneCounts, barOrder.length);
     }
 
     private void savePrefs() {
@@ -359,7 +366,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("info", showInfo)
                 .putBoolean("infoside", infoSideOpen)
                 .putString("barhidden", BarPrefs.encode(barHidden))
-                .putString(BarPrefs.ORDER_KEY, BarPrefs.encodeOrder(barOrder))
+                .putString(BarPrefs.ORDER_KEY, BarPrefs.encodeOrder(barOrder, barZoneCounts))
+                .putString(BarPrefs.COUNTS_KEY, BarPrefs.encodeCounts(barZoneCounts))
                 .apply();
     }
 
@@ -742,7 +750,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         BarFlow flow = new BarFlow(this);
         flow.setRowHeightDp(BAR_ROW_DP);
         flow.setPadding(0, Dos.dp(this, BAR_ROW_PAD), 0, Dos.dp(this, BAR_ROW_PAD));
-        for (String item : ToolBar.flowItems(barOpen, barHidden, barOrder)) {
+        for (String item : ToolBar.flowItems(barOpen, barHidden, barOrder, barZoneCounts)) {
             View v = barItem(item);
             if (v != null) flow.addItem(v);
         }
@@ -3175,24 +3183,27 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     // ────────────────────────────────────────────── [순서 변경] (v1.0.19)
 
     /**
-     * [순서 변경] — 툴바 단추 차례를 창에서 바꾼다.
-     * 누르거나 끌 때마다 `bar_order` 에 저장하고 툴바를 바로 다시 그린다(다시 켜도 유지).
+     * [순서 변경] — 툴바 단추 차례와 구역 칸 수를 창에서 바꾼다.
+     * 놓는 순간 `bar_order`·`bar_zone_counts` 에 저장하고 툴바를 바로 다시 그린다(다시 켜도 유지).
      *
      * v1.0.20 — 창을 stage 가 아니라 전체 화면 겹침 판(overlayHost)에 얹어 잘리거나
-     * [파일 정보]에 가리지 않게 한다. 구역(1열·접히는 부분·보기 줄) 안에서만 옮겨진다.
+     * [파일 정보]에 가리지 않게 한다.
      * v1.0.21 — 세로 목록·[▲][▼] 대신 4열 버튼 격자 + 손가락 드래그 앤 드롭. 끄는 동안에는
      * 격자만 다시 그리고, 손을 **떼는 순간 한 번** 저장·툴바 갱신하며 상태줄에 알린다.
+     * v1.0.22 — 구역(1열·접히는 부분·보기 줄) 사이를 자유롭게 넘나든다. 옮긴 칸 수를 함께 저장한다.
      */
     private void orderButtons() {
         if (barOrderDialog != null) barOrderDialog.dismiss();
-        barOrderDialog = BarOrderDialog.show(this, overlayHost(), barOrder, new BarOrderDialog.OnOrder() {
-            public void onOrder(String[] order) {
-                barOrder = order;
-                savePrefs();
-                rebuildToolBar();
-                setMsg(BarPrefs.orderSummary(barOrder));
-            }
-        });
+        barOrderDialog = BarOrderDialog.show(this, overlayHost(), barOrder, barZoneCounts,
+                new BarOrderDialog.OnOrder() {
+                    public void onOrder(String[] order, int[] counts) {
+                        barOrder = order;
+                        barZoneCounts = counts;
+                        savePrefs();
+                        rebuildToolBar();
+                        setMsg(BarPrefs.orderSummary(barOrder, barZoneCounts));
+                    }
+                });
     }
 
     /**

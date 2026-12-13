@@ -27,6 +27,14 @@ import java.util.Set;
  * v1.0.21 — 창이 4열 버튼 격자 + 손가락 드래그 앤 드롭이 되면서 {@link #moveTo} 가 생겼다.
  * 한 칸씩 맞바꾸는 {@link #move} 와 달리, 집은 단추를 **목표 자리에 끼워 넣고 사이를 민다**
  * (스마트폰 홈화면과 같은 삽입 이동). 구역을 넘는 이동은 여기서도 막는다.
+ *
+ * v1.0.22 — 구역 경계를 **사용자가 정한 칸 수**로 옮긴다(`bar_zone_counts`).
+ *   · 칸 수 `[topCount, moreCount, bottomCount]` 를 차례(`bar_order`)와 함께 저장·복원한다.
+ *     기본 `[8, 16, 7]`, 합은 늘 전체 단추 수(31)와 같다.
+ *   · 차례 배열은 한 줄기이고 앞 topCount 칸이 1열, 그다음 moreCount 칸이 [∨] 접히는 부분,
+ *     나머지가 보기 줄이다. 그래서 {@link #moveAcrossZones} 로 단추가 **구역을 넘나들 수 있다**.
+ *   · 예전 저장값(`bar_order` 만 있고 `bar_zone_counts` 가 없음)은 기본 칸 수 [8, 16, 7] 로 읽고,
+ *     구역 차례(1열 → 접히는 부분 → 보기 줄)로 다시 모은다(예전 동작 그대로).
  */
 final class BarPrefs {
 
@@ -44,6 +52,10 @@ final class BarPrefs {
     /** 사용자 지정 툴바 순서를 저장하는 열쇠 이름 — 순서는 `>` 로 잇는다. */
     static final String ORDER_KEY = "bar_order";
     static final char ORDER_SEP = '>';
+
+    /** 구역별 칸 수를 저장하는 열쇠 이름 — `8,16,7` 처럼 쉼표로 잇는다 (v1.0.22). */
+    static final String COUNTS_KEY = "bar_zone_counts";
+    static final char COUNTS_SEP = ',';
 
     private BarPrefs() {
     }
@@ -98,11 +110,117 @@ final class BarPrefs {
         return normalizeOrder(s.split(String.valueOf(ORDER_SEP)));
     }
 
+    /**
+     * 구역 칸 수와 함께 읽는 차례 (v1.0.22) — 칸 수가 저장돼 있으면 **한 줄기 그대로** 살린다.
+     * 단추가 구역을 넘나들 수 있으므로 구역 차례로 다시 모으면 사용자가 옮겨 둔 자리가
+     * 사라진다. `countsStr` 가 비었으면 예전 저장값이라 구역 차례로 다시 모은다.
+     */
+    static String[] decodeOrder(String s, String countsStr) {
+        if (s == null || s.trim().isEmpty()) return ToolBar.defaultOrder();
+        String[] raw = s.split(String.valueOf(ORDER_SEP));
+        if (countsStr == null || countsStr.trim().isEmpty()) return normalizeOrder(raw);
+        return normalizeOrder(raw, null);
+    }
+
+    /**
+     * 차례를 바로잡는다 — 모르는 이름·중복은 버리고, **주어진 한 줄기 차례를 그대로 살린다**.
+     * 빠진 단추만 기본 차례대로 뒤에 붙인다. 구역 경계는 칸 수가 정하므로 여기서 자리를 옮기지 않는다.
+     */
+    static String[] normalizeOrder(String[] in, int[] counts) {
+        LinkedHashSet<String> user = new LinkedHashSet<>();
+        if (in != null) {
+            for (String s : in) {
+                if (s == null) continue;
+                String name = s.trim();
+                if (isBarItem(name)) user.add(name);
+            }
+        }
+        java.util.ArrayList<String> out = new java.util.ArrayList<>(user);
+        for (String s : ToolBar.defaultOrder()) {
+            if (!user.contains(s)) out.add(s);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /** 차례를 칸 수와 함께 저장 문자열로 — 한 줄기 차례 그대로 `>` 로 잇는다. */
+    static String encodeOrder(String[] order, int[] counts) {
+        StringBuilder b = new StringBuilder();
+        for (String s : normalizeOrder(order, counts)) {
+            if (b.length() > 0) b.append(ORDER_SEP);
+            b.append(s);
+        }
+        return b.toString();
+    }
+
+    /** 차례와 칸 수가 모두 기본값인가. */
+    static boolean isDefault(String[] order, int[] counts) {
+        return isDefaultOrder(order) && isDefaultCounts(counts);
+    }
+
+    // ──────────────────────────────────── 구역별 칸 수 (v1.0.22)
+
+    /** 구역별 칸 수 기본값 — `[8, 16, 7]` (합 31). */
+    static int[] defaultCounts() {
+        return defaultCounts(ToolBar.defaultOrder().length);
+    }
+
+    /** 구역별 칸 수 기본값을 전체 칸 수에 맞춰 — 보통은 그대로 `[8, 16, 7]`. */
+    static int[] defaultCounts(int total) {
+        return ToolBar.zoneCounts(ToolBar.ZONE_COUNTS_DEFAULT, total);
+    }
+
+    /** 칸 수를 바로잡는다 — 음수 0, 합은 전체 칸 수와 꼭 같게. */
+    static int[] sanitizeCounts(int[] counts, int total) {
+        return ToolBar.zoneCounts(counts, total);
+    }
+
+    /** 칸 수를 저장 문자열로 — `8,16,7`. */
+    static String encodeCounts(int[] counts) {
+        int[] c = sanitizeCounts(counts, ToolBar.defaultOrder().length);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < c.length; i++) {
+            if (i > 0) b.append(COUNTS_SEP);
+            b.append(c[i]);
+        }
+        return b.toString();
+    }
+
+    /** 저장 문자열을 칸 수로 — 비었거나 모양이 틀리면 기본값. */
+    static int[] decodeCounts(String s) {
+        return decodeCounts(s, ToolBar.defaultOrder().length);
+    }
+
+    /** 저장 문자열을 칸 수로 — 비었거나 모양이 틀리면 기본값, 값은 바로잡는다. */
+    static int[] decodeCounts(String s, int total) {
+        if (s == null || s.trim().isEmpty()) return defaultCounts(total);
+        String[] parts = s.split(String.valueOf(COUNTS_SEP));
+        if (parts.length != ToolBar.zoneCount()) return defaultCounts(total);
+        int[] c = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                c[i] = Integer.parseInt(parts[i].trim());
+            } catch (NumberFormatException e) {
+                return defaultCounts(total);
+            }
+        }
+        return sanitizeCounts(c, total);
+    }
+
+    /** 칸 수가 기본값([8, 16, 7])인가 — [기본 순서로] 를 흐리게 보일 때 쓴다. */
+    static boolean isDefaultCounts(int[] counts) {
+        int[] a = sanitizeCounts(counts, ToolBar.defaultOrder().length);
+        int[] b = defaultCounts();
+        if (a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) return false;
+        }
+        return true;
+    }
+
     /** 기본 순서로 되돌리기 — [기본 순서로] 단추가 쓴다. */
     static String[] resetOrder() {
         return ToolBar.defaultOrder();
     }
-
     /** 사용자 순서가 기본 순서와 같은가 — [기본 순서로] 를 흐리게 보일 때 쓴다. */
     static boolean isDefaultOrder(String[] order) {
         String[] a = normalizeOrder(order);
@@ -156,6 +274,69 @@ final class BarPrefs {
         return true;
     }
 
+    /**
+     * 구역 간 자유 이동 (v1.0.22) — 드래그한 단추를 **다른 구역으로도** 끼워 넣는다.
+     *
+     * `order` 는 한 줄기 차례(길이 31, {@link #normalizeOrder(String[], int[])} 를 거친 배열),
+     * `counts` 는 구역별 칸 수다. `fromIdx` 의 단추를 빼서 `toZone` 의 `toLocalIdx` 자리에 끼운다.
+     *
+     *   · 같은 구역이면 칸 수는 그대로 두고 그 구역 안에서만 자리를 민다.
+     *   · 다른 구역이면 `fromZone` 칸 수를 1 줄이고 `toZone` 칸 수를 1 늘린 뒤, 빼낸 차례에서
+     *     `toZone` 의 새 시작 자리 + `toLocalIdx` 에 끼운다(사이 단추는 한 칸씩 밀린다).
+     *
+     * `toLocalIdx` 는 **그 구역 목록에서의 삽입 자리**(0 … 그 구역 마지막 칸)다. 같은 구역에서
+     * 뒤로 옮길 때는 집은 단추를 뺀 뒤의 자리로 세므로 내부에서 하나 당긴다.
+     * 배열 두 개를 **그 자리에서** 바꾸고, 새 자리(전체 차례의 인덱스)를 돌려준다.
+     * 바꿀 것이 없거나 자리가 범위 밖이면 -1 이고 배열은 건드리지 않는다.
+     */
+    static int moveAcrossZones(String[] order, int[] counts, int fromIdx, int toZone, int toLocalIdx) {
+        if (order == null || counts == null) return -1;
+        int n = order.length;
+        if (fromIdx < 0 || fromIdx >= n) return -1;
+        if (toZone < 0 || toZone >= ToolBar.zoneCount()) return -1;
+        int[] total = ToolBar.zoneCounts(counts, n);      // 합이 차례 길이와 맞는지 먼저 본다
+        if (counts.length == total.length) System.arraycopy(total, 0, counts, 0, total.length);
+        int fromZone = ToolBar.zoneOfIndex(total, fromIdx);
+        if (fromZone < 0) return -1;
+        int fromLocal = fromIdx - ToolBar.zoneStart(total, fromZone);
+        int toLocal = Math.max(0, toLocalIdx);
+        String moved = order[fromIdx];
+
+        if (fromZone == toZone) {
+            int targetLocal = toLocal > fromLocal ? toLocal - 1 : toLocal;
+            int last = total[fromZone] - 1;
+            if (targetLocal > last) targetLocal = last;
+            int target = ToolBar.zoneStart(total, fromZone) + targetLocal;
+            if (target == fromIdx) return fromIdx;        // 제자리 — 바뀌는 것 없음
+            if (fromIdx < target) {
+                System.arraycopy(order, fromIdx + 1, order, fromIdx, target - fromIdx);
+            } else {
+                System.arraycopy(order, target, order, target + 1, fromIdx - target);
+            }
+            order[target] = moved;
+            return target;
+        }
+
+        // 다른 구역 — 칸 수를 옮기고, 빼낸 자리에서 다시 끼운다
+        int[] next = total.clone();
+        next[fromZone]--;
+        next[toZone]++;
+        int start = ToolBar.zoneStart(next, toZone);
+        int maxLocal = next[toZone] - 1;
+        if (toLocal > maxLocal) toLocal = maxLocal;
+        int target = start + toLocal;
+        String[] rest = new String[n - 1];
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+            if (i != fromIdx) rest[k++] = order[i];
+        }
+        for (int i = 0; i < target; i++) order[i] = rest[i];
+        order[target] = moved;
+        for (int i = target; i < n - 1; i++) order[i + 1] = rest[i];
+        for (int i = 0; i < next.length; i++) counts[i] = next[i];
+        return target;
+    }
+
     /** 그 자리의 단추를 위(-1)·아래(+1)로 옮길 수 있는가 — 구역 경계를 넘지는 않는다. */
     static boolean canMove(String[] order, int index, int delta) {
         String[] a = normalizeOrder(order);
@@ -170,6 +351,17 @@ final class BarPrefs {
     static String orderSummary(String[] order) {
         if (isDefaultOrder(order)) return "툴바 순서 — 기본 순서입니다";
         return "툴바 순서 — 사용자 지정 순서로 저장했습니다 (1열·보기 줄·접히는 부분 각각)";
+    }
+
+    /**
+     * 순서·칸 수 상태줄 말 (v1.0.22) — 지금 구역별 칸 수를 함께 보여 준다.
+     * 어느 구역으로 옮겼는지 바로 알 수 있게 한다(접힌 툴바에서 단추가 사라져 보일 수 있다).
+     */
+    static String orderSummary(String[] order, int[] counts) {
+        int[] c = sanitizeCounts(counts, ToolBar.defaultOrder().length);
+        String zc = "1열 " + c[0] + "칸 · 접히는 부분 " + c[1] + "칸 · 보기 " + c[2] + "칸";
+        if (isDefault(order, counts)) return "툴바 순서 — 기본 순서입니다 (" + zc + ")";
+        return "툴바 순서 — 저장했습니다 (" + zc + ")";
     }
 
     /** 숨길 수 있는 항목 이름 모두 — {@link ToolBar} 의 [버튼 설정] 을 뺀 전부. */

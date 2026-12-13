@@ -48,9 +48,15 @@ package com.hsh.mdir;
  * v1.0.20 툴바 — [순서 변경] 을 **3구역**으로 나눴다({@link #zone(int)}).
  *   · 구역 1 {@link #ZONE_TOP} = 늘 보이는 1열(TOP), 구역 2 {@link #ZONE_MORE} = [∨] 접히는 부분,
  *     구역 3 {@link #ZONE_BOTTOM} = 늘 보이는 보기 줄(BOTTOM).
- *   · 차례는 **각 구역 안에서만** 바뀐다 — 구역 경계를 넘어 섞이지 않는다.
- *   · 단추 하나는 한 구역에만 있다. (`사진` 바로 가기는 1열에 있고, 접히는 부분에는 없다.)
- *   · 흐름 차례는 늘 1열 → (펼쳤을 때) 접히는 부분 → 보기 줄이다.
+ *   · 구역마다 단추가 정해져 있고, 흐름 차례는 늘 1열 → (펼쳤을 때) 접히는 부분 → 보기 줄이다.
+ *
+ * v1.0.22 툴바 — 구역 경계가 **사용자가 정한 칸 수**로 움직인다({@link #zoneCounts(int, int)}).
+ *   · 구역별 칸 수 `[topCount, moreCount, bottomCount]`(기본 `[8, 16, 7]`, 합 31)를 차례(`bar_order`)와
+ *     함께 저장한다(`bar_zone_counts`).
+ *   · 차례 배열은 **한 줄기**이고, 앞 topCount 칸이 1열, 그다음 moreCount 칸이 [∨] 접히는 부분,
+ *     나머지가 보기 줄이다 — 단추가 구역을 넘나들 수 있다({@link BarPrefs#moveAcrossZones}).
+ *   · 접었을 때는 칸 수 기준으로 **접히는 부분 구역 자리만** 빠지고, 1열·보기 줄 단추는 그대로 나온다.
+ *   · {@link #zone(int)}·{@link #zoneOf(String)} 은 **기본 배치**를 그대로 알려 준다(버튼 설정 목록·단위 시험).
  *
  * [파일 정보] 를 켜면 폭이 좁을 때는 패널 아래·키보드 위에 한 줄 상자로,
  * 폭이 충분할 때(v1.0.6)는 목록 오른쪽 세로 패널로 커서 항목의 아이콘·이름·경로·크기·날짜·권한을 보여 준다.
@@ -182,6 +188,90 @@ final class ToolBar {
         return zoneStart(zone) + zone(zone).length;
     }
 
+    // ────────────────────────────────────── 사용자가 정한 구역별 칸 수 (v1.0.22)
+
+    /** 구역별 칸 수 기본값 — 1열 8 · 접히는 부분 16 · 보기 줄 7 (합 31). */
+    static final int[] ZONE_COUNTS_DEFAULT = {8, 16, 7};
+
+    /**
+     * 구역별 칸 수를 바로잡는다 — 구역 수만큼 맞추고(모자라면 기본값), 음수는 0 으로,
+     * **합은 전체 칸 수와 꼭 같게** 한다. 모자라면 마지막 구역(보기 줄)이 늘고,
+     * 넘치면 뒤 구역부터 깎는다. `counts` 가 null 이면 기본값에서 출발한다.
+     *
+     * 차례 배열은 늘 31칸(모든 단추)이라 `total` 은 31 이지만, 단추가 늘어나도
+     * 같은 규칙으로 맞도록 전체 칸 수를 인자로 받는다.
+     */
+    static int[] zoneCounts(int[] counts, int total) {
+        int z = zoneCount();
+        int[] out = new int[z];
+        int sum = 0;
+        for (int i = 0; i < z; i++) {
+            int v = (counts != null && i < counts.length) ? counts[i] : ZONE_COUNTS_DEFAULT[i];
+            if (v < 0) v = 0;
+            out[i] = v;
+            sum += v;
+        }
+        if (total < 0) total = 0;
+        if (sum < total) {
+            out[z - 1] += total - sum;
+        } else if (sum > total) {
+            int over = sum - total;
+            for (int i = z - 1; i >= 0 && over > 0; i--) {
+                int d = Math.min(out[i], over);
+                out[i] -= d;
+                over -= d;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 이 칸 수에서 구역이 시작하는 자리 — `counts` 기준. `zone` 이 범위 밖이면 전체 칸 수.
+     */
+    static int zoneStart(int[] counts, int zone) {
+        int[] c = zoneCounts(counts, totalOf(counts));
+        if (zone <= 0) return 0;
+        int n = 0;
+        for (int z = 0; z < zone && z < c.length; z++) n += c[z];
+        return n;
+    }
+
+    /** 이 칸 수에서 구역이 끝나는 다음 자리. */
+    static int zoneEnd(int[] counts, int zone) {
+        int[] c = zoneCounts(counts, totalOf(counts));
+        if (zone < 0) return 0;
+        int n = 0;
+        for (int z = 0; z <= zone && z < c.length; z++) n += c[z];
+        return n;
+    }
+
+    /** 전체 차례에서 이 자리가 어느 구역인가 — 범위 밖이면 -1. */
+    static int zoneOfIndex(int[] counts, int index) {
+        int[] c = zoneCounts(counts, totalOf(counts));
+        if (index < 0) return -1;
+        int n = 0;
+        for (int z = 0; z < c.length; z++) {
+            n += c[z];
+            if (index < n) return z;
+        }
+        return -1;
+    }
+
+    /** 전체 차례에서 이 자리가 그 구역 안에서 몇 번째인가 — 범위 밖이면 -1. */
+    static int zoneLocal(int[] counts, int index) {
+        int zone = zoneOfIndex(counts, index);
+        if (zone < 0) return -1;
+        return index - zoneStart(counts, zone);
+    }
+
+    /** 칸 수 배열의 합 — null 이면 0. */
+    static int totalOf(int[] counts) {
+        if (counts == null) return 0;
+        int n = 0;
+        for (int v : counts) n += Math.max(0, v);
+        return n;
+    }
+
     /** 툴바 단추 이름인가 ([버튼 설정]·[순서 변경] 포함). */
     static boolean isBarItem(String item) {
         return zoneOf(item) >= 0;
@@ -278,6 +368,42 @@ final class ToolBar {
         java.util.ArrayList<String> flow = new java.util.ArrayList<>();
         for (String s : out) {
             if (!open && inDropdown(s)) continue;   // 접으면 [∨] 안 단추는 빠진다
+            if (isHidden(hidden, s)) continue;
+            flow.add(s);
+        }
+        return flow.toArray(new String[0]);
+    }
+
+    /**
+     * 사용자가 정한 차례·구역 칸 수 그대로 흐름을 만든다 (v1.0.22).
+     *
+     * 차례 배열을 **한 줄기 그대로** 놓고, 앞 `counts[0]` 칸이 1열 · 그다음 `counts[1]` 칸이
+     * [∨] 접히는 부분 · 나머지가 보기 줄이다. 접었으면(`open == false`) **접히는 부분 자리만** 빠진다.
+     * 그래서 단추를 접히는 부분으로 끌어다 놓으면 접힌 툴바에서는 사라지고, 1열로 끌어오면 다시 나온다.
+     *
+     * `customOrder` 가 null/빈 값이면 기본 차례({@link #flowItems(boolean, java.util.Set)}),
+     * `counts` 가 null 이면 기본 칸 수 [8, 16, 7] 이다. 빠진 단추는 기본 차례대로 뒤에 붙는다.
+     */
+    static String[] flowItems(boolean open, java.util.Set<String> hidden,
+                              String[] customOrder, int[] counts) {
+        if (customOrder == null || customOrder.length == 0) return flowItems(open, hidden);
+        java.util.LinkedHashSet<String> user = new java.util.LinkedHashSet<>();
+        for (String s : customOrder) {
+            if (s == null) continue;
+            String name = s.trim();
+            if (isBarItem(name)) user.add(name);
+        }
+        java.util.ArrayList<String> all = new java.util.ArrayList<>(user);
+        for (String s : defaultOrder()) {
+            if (!user.contains(s)) all.add(s);     // 빠진 단추는 뒤에 병합
+        }
+        int[] c = zoneCounts(counts, all.size());
+        int moreFrom = zoneStart(c, ZONE_MORE);
+        int moreTo = zoneEnd(c, ZONE_MORE);
+        java.util.ArrayList<String> flow = new java.util.ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            String s = all.get(i);
+            if (!open && i >= moreFrom && i < moreTo) continue;   // 접으면 접히는 부분 자리는 빠진다
             if (isHidden(hidden, s)) continue;
             flow.add(s);
         }

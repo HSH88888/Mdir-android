@@ -249,20 +249,169 @@ public class BarPrefsTest {
                 e[8] + "/" + e[22] + "/" + e[23]);
         check("moveTo — 차단된 뒤에도 길이 31", e.length == 31, "" + e.length);
 
-        // 4열 격자 줄 수 — 8열 2줄 · 16열 4줄 · 7열 2줄
+        // 4열 격자 줄 수 — 8열 2줄 · 16열 4줄 · 7열 2줄 · 0열 1줄(빈 슬롯)
         check("격자 줄 수 8/16/7열 → 2/4/2줄", rowsOf(ToolBar.zone(ToolBar.ZONE_TOP).length) == 2
                 && rowsOf(ToolBar.zone(ToolBar.ZONE_MORE).length) == 4
                 && rowsOf(ToolBar.zone(ToolBar.ZONE_BOTTOM).length) == 2,
                 rowsOf(ToolBar.zone(ToolBar.ZONE_MORE).length) + "");
+
+        System.out.println("[구역 칸 수 — bar_zone_counts (v1.0.22)]");
+        int[] dc = BarPrefs.defaultCounts();
+        check("기본 칸 수 8 · 16 · 7", dc.length == 3 && dc[0] == 8 && dc[1] == 16 && dc[2] == 7,
+                java.util.Arrays.toString(dc));
+        check("기본 칸 수 합 = 단추 31개", ToolBar.totalOf(dc) == def.length,
+                ToolBar.totalOf(dc) + " vs " + def.length);
+        check("칸 수 저장 — `8,16,7`", "8,16,7".equals(BarPrefs.encodeCounts(dc)), BarPrefs.encodeCounts(dc));
+        check("칸 수 되읽기", sameInts(BarPrefs.decodeCounts("8,16,7"), 8, 16, 7), "");
+        check("빈 저장값 → 기본 칸 수", sameInts(BarPrefs.decodeCounts(""), dc), "");
+        check("null 저장값 → 기본 칸 수", sameInts(BarPrefs.decodeCounts(null), dc), "");
+        check("공백 저장값 → 기본 칸 수", sameInts(BarPrefs.decodeCounts("   "), dc), "");
+        check("모양이 틀리면(2칸) 기본", sameInts(BarPrefs.decodeCounts("9,22"), dc), "");
+        check("모양이 틀리면(4칸) 기본", sameInts(BarPrefs.decodeCounts("8,16,7,0"), dc), "");
+        check("글자가 섞이면 기본", sameInts(BarPrefs.decodeCounts("8,x,7"), dc), "");
+        check("띄여 써도 읽는다", sameInts(BarPrefs.decodeCounts(" 8 , 16 , 7 "), 8, 16, 7), "");
+        check("0칸 구역도 그대로", sameInts(BarPrefs.decodeCounts("0,0,31"), 0, 0, 31), "");
+        check("음수는 0", sameInts(BarPrefs.decodeCounts("-1,16,16"), 0, 16, 15), "");
+        check("합이 모자라면 마지막 구역이 는다", sameInts(BarPrefs.decodeCounts("8,16,0"), 8, 16, 7), "");
+        check("합이 넘치면 뒤 구역부터 깎는다", sameInts(BarPrefs.decodeCounts("8,20,7"), 8, 20, 3), "");
+        check("칸 수 바로잘기 — 합이 늘 31", ToolBar.totalOf(BarPrefs.sanitizeCounts(new int[]{1, 2, 3}, 31)) == 31,
+                java.util.Arrays.toString(BarPrefs.sanitizeCounts(new int[]{1, 2, 3}, 31)));
+        check("기본 칸 수는 기본값이다", BarPrefs.isDefaultCounts(dc), "");
+        check("8·15·8 은 기본값이 아니다", !BarPrefs.isDefaultCounts(new int[]{8, 15, 8}), "");
+        check("기본 차례 + 기본 칸 수 = 기본", BarPrefs.isDefault(def, dc), "");
+        check("차례는 기본이라도 칸 수가 다르면 기본이 아니다",
+                !BarPrefs.isDefault(def, new int[]{7, 17, 7}), "");
+
+        System.out.println("[구역을 넘는 이동 — moveAcrossZones (v1.0.22)]");
+        String[] o1 = def.clone();
+        int[] c1 = dc.clone();
+        int i1 = BarPrefs.moveAcrossZones(o1, c1, 0, ToolBar.ZONE_MORE, 0);
+        check("1열→접히는 부분 — 새 자리 7", i1 == 7, "" + i1);
+        check("1열→접히는 부분 — 칸 수 7 · 17 · 7", sameInts(c1, 7, 17, 7), java.util.Arrays.toString(c1));
+        check("1열→접히는 부분 — 접히는 부분 첫 칸이 내장", o1[7].equals("내장"), o1[7]);
+        check("1열→접히는 부분 — 1열 끝은 파일 정보", o1[6].equals("파일 정보"), o1[6]);
+        check("1열→접히는 부분 — 그 뒤가 사진파일", o1[8].equals("사진파일"), o1[8]);
+        check("1열→접히는 부분 — 단추 31개 그대로", o1.length == 31 && noDupes(o1), "" + o1.length);
+
+        String[] o2 = def.clone();
+        int[] c2 = dc.clone();
+        int i2 = BarPrefs.moveAcrossZones(o2, c2, 8, ToolBar.ZONE_TOP, 8);
+        check("접히는 부분→1열 끝 — 새 자리 8", i2 == 8, "" + i2);
+        check("접히는 부분→1열 끝 — 칸 수 9 · 15 · 7", sameInts(c2, 9, 15, 7), java.util.Arrays.toString(c2));
+        check("접히는 부분→1열 끝 — 파일 정보 뒤가 사진파일", o2[8].equals("사진파일") && o2[7].equals("파일 정보"),
+                o2[7] + "/" + o2[8]);
+
+        String[] o3 = def.clone();
+        int[] c3 = dc.clone();
+        int i3 = BarPrefs.moveAcrossZones(o3, c3, 24, ToolBar.ZONE_TOP, 0);
+        check("보기 줄→1열 맨 앞 — 새 자리 0", i3 == 0, "" + i3);
+        check("보기 줄→1열 맨 앞 — 칸 수 9 · 16 · 6", sameInts(c3, 9, 16, 6), java.util.Arrays.toString(c3));
+        check("보기 줄→1열 맨 앞 — 맨 앞이 자세하기", o3[0].equals("자세히") && o3[1].equals("내장"),
+                o3[0] + "/" + o3[1]);
+
+        String[] o4 = def.clone();
+        int[] c4 = dc.clone();
+        int i4 = BarPrefs.moveAcrossZones(o4, c4, 2, ToolBar.ZONE_BOTTOM, 3);
+        check("1열→보기 줄 가운데 — 새 자리 26", i4 == 26, "" + i4);
+        check("1열→보기 줄 가운데 — 칸 수 7 · 16 · 8", sameInts(c4, 7, 16, 8), java.util.Arrays.toString(c4));
+        check("1열→보기 줄 가운데 — 보기의 네 번째 칸", o4[26].equals("다운로드") && o4[25].equals("아이콘")
+                && o4[27].equals("가-"), o4[25] + "/" + o4[26] + "/" + o4[27]);
+
+        // 같은 구역 안에서는 칸 수가 그대로다
+        String[] s1 = def.clone();
+        int[] sc1 = dc.clone();
+        int si1 = BarPrefs.moveAcrossZones(s1, sc1, 0, ToolBar.ZONE_TOP, 3);
+        check("같은 구역 삽입 — 새 자리 2 (칸을 뺀 뒤 자리)", si1 == 2, "" + si1);
+        check("같은 구역 삽입 — 외장·다운로드가 당겨지고 내장이 셋째", s1[0].equals("외장")
+                && s1[1].equals("다운로드") && s1[2].equals("내장") && s1[3].equals("사진"),
+                s1[0] + "," + s1[1] + "," + s1[2] + "," + s1[3]);
+        check("같은 구역 삽입 — 칸 수 그대로", sameInts(sc1, 8, 16, 7), java.util.Arrays.toString(sc1));
+
+        String[] s2 = def.clone();
+        check("같은 구역 제자리 — 바뀌는 것 없음", BarPrefs.moveAcrossZones(s2, dc.clone(), 3, ToolBar.ZONE_TOP, 3) == 3
+                && sameSeq(s2, def), "");
+        String[] s3 = def.clone();
+        int[] sc3 = dc.clone();
+        int si3 = BarPrefs.moveAcrossZones(s3, sc3, 1, ToolBar.ZONE_TOP, 8);
+        check("같은 구역 맨 뒤로 — 1열 끝", si3 == 7 && s3[7].equals("외장"), si3 + "/" + s3[7]);
+
+        // 0칸이 된 구역 — 다시 채울 수 있다
+        String[] z1 = def.clone();
+        int[] zc = new int[]{8, 0, 23};
+        int zi = BarPrefs.moveAcrossZones(z1, zc, 0, ToolBar.ZONE_MORE, 0);
+        check("0칸 구역으로 — 새 자리 7 (1열 끝 다음)", zi == 7, "" + zi);
+        check("0칸 구역으로 — 칸 수 7 · 1 · 23", sameInts(zc, 7, 1, 23), java.util.Arrays.toString(zc));
+        check("0칸 구역으로 — 그 구역이 내장 하나", z1[7].equals("내장"), z1[7]);
+        int zj = BarPrefs.moveAcrossZones(z1, zc, 7, ToolBar.ZONE_TOP, 7);
+        check("다시 0칸 — 새 자리 7", zj == 7, "" + zj);
+        check("다시 0칸 — 칸 수 8 · 0 · 23", sameInts(zc, 8, 0, 23), java.util.Arrays.toString(zc));
+        check("다시 0칸 — 단추는 하나도 잃지 않았다", z1.length == 31 && noDupes(z1), "");
+
+        // 범위 밖·음수
+        String[] b1 = def.clone();
+        int[] bc = dc.clone();
+        check("없는 구역(-1·3)은 -1", BarPrefs.moveAcrossZones(b1, bc, 0, -1, 0) == -1
+                && BarPrefs.moveAcrossZones(b1, bc, 0, 3, 0) == -1 && sameSeq(b1, def), "");
+        check("잘못된 자리(-1·31)는 -1", BarPrefs.moveAcrossZones(b1, bc, -1, 0, 0) == -1
+                && BarPrefs.moveAcrossZones(b1, bc, 31, 0, 0) == -1 && sameSeq(b1, def), "");
+        String[] b2 = def.clone();
+        int[] bc2 = dc.clone();
+        check("음수 자리는 맨 앞으로", BarPrefs.moveAcrossZones(b2, bc2, 5, ToolBar.ZONE_TOP, -3) == 0
+                && b2[0].equals("최근 파일"), b2[0]);
+        check("차례·칸 수가 null 이면 -1", BarPrefs.moveAcrossZones(null, dc, 0, 0, 0) == -1
+                && BarPrefs.moveAcrossZones(def.clone(), null, 0, 0, 0) == -1, "");
+
+        // 저장·복원 — 차례와 칸 수를 함께
+        String encOrder = BarPrefs.encodeOrder(o1, c1);
+        String encCounts = BarPrefs.encodeCounts(c1);
+        check("칸 수 저장값 — 7,17,7", "7,17,7".equals(encCounts), encCounts);
+        check("차례 저장값은 한 줄기 그대로 (접히는 부분에 내장이 일곱째)",
+                BarPrefs.decodeOrder(encOrder, encCounts)[7].equals("내장"),
+                BarPrefs.decodeOrder(encOrder, encCounts)[7]);
+        check("차례·칸 수 되읽기 그대로", sameSeq(BarPrefs.decodeOrder(encOrder, encCounts), o1)
+                && sameInts(BarPrefs.decodeCounts(encCounts), c1), "");
+        check("칸 수가 없는 예전 저장값은 구역 차례로 다시 모은다",
+                BarPrefs.decodeOrder("아+>노트북>내장", "")[0].equals("내장"),
+                BarPrefs.decodeOrder("아+>노트북>내장", "")[0]);
+        check("칸 수가 있으면 옮긴 자리를 살린다",
+                BarPrefs.decodeOrder("아+>노트북>내장", "8,16,7")[0].equals("아+"),
+                BarPrefs.decodeOrder("아+>노트북>내장", "8,16,7")[0]);
+        check("한 줄기 정규화 — 빠진 단추는 뒤에 병합",
+                BarPrefs.normalizeOrder(new String[]{"아+", "노트북", "내장"}, dc).length == 31,
+                "" + BarPrefs.normalizeOrder(new String[]{"아+", "노트북", "내장"}, dc).length);
+
+        // 상태줄
+        check("상태줄 — 기본이면 기본이라고", BarPrefs.orderSummary(def, dc).contains("기본"),
+                BarPrefs.orderSummary(def, dc));
+        check("상태줄 — 지금 칸 수를 함께", BarPrefs.orderSummary(o1, c1).contains("접히는 부분 17칸"),
+                BarPrefs.orderSummary(o1, c1));
+
 
         System.out.println();
         System.out.println("BarPrefs: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);
     }
 
-    /** 4열 격자 줄 수 — 창(BarOrderDialog)과 같은 식을 시험에서 쓴다. */
+    /** 4열 격자 줄 수 — 창(BarOrderDialog)과 같은 식을 시험에서 쓴다. 0칸도 1줄(빈 슬롯). */
     static int rowsOf(int cells) {
-        return (cells + 3) / 4;
+        return (Math.max(1, cells) + 3) / 4;
+    }
+
+    /** 칸 수 배열이 기대값과 같은가. */
+    static boolean sameInts(int[] a, int... want) {
+        if (a == null || a.length != want.length) return false;
+        for (int i = 0; i < want.length; i++) {
+            if (a[i] != want[i]) return false;
+        }
+        return true;
+    }
+
+    /** 단추가 하나도 빠지거나 겹치지 않았는가. */
+    static boolean noDupes(String[] order) {
+        java.util.LinkedHashSet<String> s = new java.util.LinkedHashSet<>();
+        for (String x : order) s.add(x);
+        return s.size() == order.length && order.length == ToolBar.defaultOrder().length
+                && s.containsAll(java.util.Arrays.asList(ToolBar.defaultOrder()));
     }
 
     /** 같은 이름이 두 번 들어가도 한 번만 남는가. */
