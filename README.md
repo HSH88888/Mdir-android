@@ -969,12 +969,12 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 
 ```sh
 cd rust && cargo test                  # 엔진 89개 (gallery·photo·brain 포함)
-sh tools/unittest/run.sh              # JVM 1187개 — 패널 51 · 한글 24 · 열기 규칙 109 · 툴바 130 ·
-                                      #   외장 37 · ListScroll 40 · KeyLayout 39 · GalleryNav 36 · Slideshow 27
-                                      #   MediaRule 43 · PhotoFit 57 · PhotoBars 23 · PlayerBars 27 ·
-                                      #   PlayerState 70 · VideoFit 25(회전 시 영상 자리) · ExtLink 42 ·
-                                      #   IconGrid 93(타일 이름 글자 크기 v1.0.17) · InfoText 29 · SimpleColumns 25 ·
-                                      #   MediaScan 106 · MediaStoreQuery 36 · BarPrefs 62 · BrainPlan 56
+sh tools/unittest/run.sh              # JVM 1,465개 (24종) — 툴바 219 · BarPrefs 180 · 열기 규칙 109 ·
+                                      #   MediaScan 106 · IconGrid 93 · PlayerState 70 · KeyLayout 68 ·
+                                      #   PhotoFit 57 · BrainPlan 56 · 패널 51 · MediaRule 43 ·
+                                      #   BarOrderGeom 42 · ExtLink 42 · ListScroll 40 · ExtRule 37 ·
+                                      #   GalleryNav 36 · MediaStoreQuery 36 · InfoText 29 · Slideshow 27 ·
+                                      #   PlayerBars 27 · VideoFit 25 · SimpleColumns 25 · 한글 24 · PhotoBars 23
 sh tools/jnitest/run.sh              # JNI 경계 105개 (JVM + libmdir.so, gallery·photo·brain 포함)
 ```
 
