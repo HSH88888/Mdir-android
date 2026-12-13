@@ -15,6 +15,11 @@ public final class MdirCore {
     public static final int SORT_TIME = 2;
     public static final int SORT_EXT = 3;
 
+    // ── v1.0.12 미디어 종류 (`mdir-core::media::MediaKind` 와 값이 같아야 한다)
+    public static final int KIND_PHOTO = 0;
+    public static final int KIND_AUDIO = 1;
+    public static final int KIND_VIDEO = 2;
+
     private MdirCore() {
     }
 
@@ -52,6 +57,18 @@ public final class MdirCore {
 
     /** [최근 파일] — root 의 사용자 폴더를 훑어 최근에 고친 파일 최대 max 개. */
     public static native String recentFiles(String root, int max);
+
+    /**
+     * `[사진파일]`·`[음악파일]`·`[영상파일]` (v1.0.12) — root 를 훑어 고른 종류 파일만
+     * 수정 시각 최신순으로. `{"ok":true,"kind":"photo","folders":false,"items":[…],"count":n}`
+     */
+    public static native String mediaFiles(String root, int kind, int max, boolean showHidden);
+
+    /**
+     * `[사진폴더]`·`[음악폴더]`·`[영상폴더]` (v1.0.12) — 그 종류 파일이 1개 이상 든 폴더만,
+     * 폴더 안 가장 최신 파일 순으로. 항목은 `{"p":경로,"n":이름,"d":true,"t":시각,"c":파일수}`.
+     */
+    public static native String mediaFolders(String root, int kind, int max, boolean showHidden);
 
     public static native String zipCreate(String[] srcs, String base, String out, int tzMinutes);
 

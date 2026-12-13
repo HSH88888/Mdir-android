@@ -2,7 +2,6 @@ package com.hsh.mdir;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -10,9 +9,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import java.io.File;
-import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * [파일 정보] 창 — 좁은 화면에서는 패널 아래·키보드 위에 붙는 한 줄 상자(v1.0.4),
@@ -30,7 +27,8 @@ import java.util.Map;
  *                                          └────────────┘
  *
  * 아이콘은 폴더·APK·ZIP·PDF·문서·음악·영상·그림을 도스 느낌의 선으로 직접 그린다.
- * 그림 파일은 실제 썸네일을 줄여서 보여 주고(실패하면 그림 아이콘), 결과는 경로별로 기억한다.
+ * v1.0.12 — 사진·동영상뿐 아니라 APK 실제 아이콘·PDF 첫 장·음악 앨범 아트도
+ * {@link ThumbCache} 가 뒤에서 읽어 아이콘 칸에 그린다(다 읽으면 invalidate 로 다시 그린다).
  *
  * v1.0.7 — 그림 파일의 썸네일(아이콘)을 탭하면 {@link ImagePopup} 이 그 사진을 크게 띄운다.
  * 썸네일 오른쪽 아래에 확대 표시(⤢)를 그려 눌러도 된다는 것을 알 수 있게 했다.
@@ -44,10 +42,8 @@ class FileInfoView extends View {
 
     /** 썸네일을 만들 파일 크기 한계 — 이보다 크면 아이콘만 그린다. */
     private static final long THUMB_MAX_BYTES = 32L * 1024 * 1024;
-    /** 썸네일 긴 변 (px). */
-    private static final int THUMB_PX = 160;
-    /** 경로별 썸네일 기억 (실패는 null 로 기억해 다시 풀지 않는다). */
-    private static final Map<String, Bitmap> THUMBS = new HashMap<>();
+    /** APK·PDF 는 아이콘·첫 장만 읽으면 되므로 조금 더 큰 파일도 받는다. */
+    private static final long ARCHIVE_MAX_BYTES = 80L * 1024 * 1024;
 
     private static final int KIND_FOLDER = 0;
     private static final int KIND_APK = 1;
@@ -72,6 +68,22 @@ class FileInfoView extends View {
     private long mtime;
     private int kind = KIND_OTHER;
     private Bitmap thumb;
+    /** 지금 아이콘 칸에 그릴 미리보기의 그림 종류 ({@link MediaScan#T_NONE} 이면 도스 아이콘). */
+    private int thumbKind = MediaScan.T_NONE;
+    /** 그 미리보기의 파일 경로 — 늦게 읽힌 그림이 다른 항목에 붙지 않게 대조한다. */
+    private String thumbPath;
+    /** 두 패널·[파일 정보]가 함께 쓰는 작은 그림 캐시 (v1.0.12). */
+    private final ThumbCache thumbs;
+    /** 뒤에서 다 읽었을 때 — 지금 보고 있는 파일의 그림이면 다시 그린다. */
+    private final ThumbCache.Ready thumbReady = new ThumbCache.Ready() {
+        @Override
+        public void onThumb(String path, Bitmap bmp) {
+            if (path != null && path.equals(thumbPath)) {
+                thumb = bmp;
+                invalidate();
+            }
+        }
+    };
     /** 세로 패널로 그리는가 — 펼친 폴드·가로 화면의 오른쪽 [파일 정보] (v1.0.6). */
     private boolean vertical;
     /** 썸네일을 탭했을 때 알려 줄 곳 (v1.0.7). */
@@ -81,6 +93,7 @@ class FileInfoView extends View {
 
     FileInfoView(Context c) {
         super(c);
+        thumbs = ThumbCache.shared(c);
         pText.setTypeface(Dos.mono());
         pText.setTextSize(Dos.sp(c, 10.5f));
         pLine.setStyle(Paint.Style.STROKE);
@@ -117,6 +130,8 @@ class FileInfoView extends View {
             mtime = 0;
             kind = KIND_OTHER;
             thumb = null;
+            thumbPath = null;
+            thumbKind = MediaScan.T_NONE;
             invalidate();
             return;
         }
@@ -124,6 +139,8 @@ class FileInfoView extends View {
         path = r.fullPath != null ? r.fullPath : Panel.join(panelPath, r.name);
         mtime = r.mtime;
         thumb = null;
+        thumbPath = null;
+        thumbKind = MediaScan.T_NONE;
         if (r.parent) {
             kind = KIND_FOLDER;
             kindName = "상위 폴더";
@@ -139,8 +156,15 @@ class FileInfoView extends View {
             kindName = kindLabel(kind, r.ext);
             sizeText = Dos.size(r.size) + " (" + String.format(Locale.KOREA, "%,d", r.size) + " 바이트)";
             permText = perms(path, false);
-            if (kind == KIND_IMAGE && r.size > 0 && r.size <= THUMB_MAX_BYTES) {
-                thumb = thumb(path);
+            // v1.0.12 — 사진·동영상·APK 실제 아이콘·PDF 첫 장·음악 앨범 아트를 같은 칸에 보여 준다.
+            int tk = MediaScan.thumbKind(path);
+            long limit = (tk == MediaScan.T_APK || tk == MediaScan.T_PDF)
+                    ? ARCHIVE_MAX_BYTES : THUMB_MAX_BYTES;
+            if (tk != MediaScan.T_NONE && r.size > 0 && r.size <= limit) {
+                thumbKind = tk;
+                thumbPath = path;
+                thumb = thumbs.get(path);
+                if (thumb == null) thumbs.request(path, tk, thumbReady);
             }
         }
         invalidate();
@@ -216,29 +240,6 @@ class FileInfoView extends View {
             b.append("---");
         }
         return b.toString();
-    }
-
-    /** 그림 파일 썸네일 — 크게 줄여서 읽는다(실패하면 null). */
-    private static Bitmap thumb(String path) {
-        if (THUMBS.containsKey(path)) return THUMBS.get(path);
-        Bitmap bm = null;
-        try {
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(path, bounds);
-            int sample = 1;
-            while (bounds.outWidth / sample > THUMB_PX || bounds.outHeight / sample > THUMB_PX) {
-                sample *= 2;
-            }
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inSampleSize = sample;
-            bm = BitmapFactory.decodeFile(path, o);
-        } catch (RuntimeException | OutOfMemoryError ignored) {
-            bm = null;
-        }
-        if (THUMBS.size() > 24) THUMBS.clear();
-        THUMBS.put(path, bm);
-        return bm;
     }
 
     // ────────────────────────────────────── 그리기

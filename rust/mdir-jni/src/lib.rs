@@ -14,6 +14,7 @@ use jni::JNIEnv;
 use mdir_core::gallery;
 use mdir_core::json;
 use mdir_core::list::{list_dir, ListOptions};
+use mdir_core::media::{media_files, media_folders, MediaKind};
 use mdir_core::ops;
 use mdir_core::photo;
 use mdir_core::recent;
@@ -254,6 +255,50 @@ pub extern "system" fn Java_com_hsh_mdir_MdirCore_recentFiles(
     let r = jstr(&mut env, &root);
     let cap = if max <= 0 { 60 } else { max as usize };
     match recent::recent_files(&r, cap, false) {
+        Ok(rep) => reply(&mut env, rep.to_json()),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+/// `[사진파일]`·`[음악파일]`·`[영상파일]` (v1.0.12) — 고른 종류 파일만 최신순.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_mediaFiles(
+    mut env: JNIEnv,
+    _c: JClass,
+    root: JString,
+    kind: jint,
+    max: jint,
+    hidden: jboolean,
+) -> jstring {
+    let r = jstr(&mut env, &root);
+    let k = match MediaKind::from_i32(kind) {
+        Some(v) => v,
+        None => return fail(&mut env, "알 수 없는 미디어 종류입니다"),
+    };
+    let cap = if max <= 0 { 500 } else { max as usize };
+    match media_files(&r, k, cap, hidden != 0) {
+        Ok(rep) => reply(&mut env, rep.to_json()),
+        Err(e) => fail(&mut env, &e.message()),
+    }
+}
+
+/// `[사진폴더]`·`[음악폴더]`·`[영상폴더]` (v1.0.12) — 그 종류 파일이 든 폴더만, 최신 파일 순.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh_mdir_MdirCore_mediaFolders(
+    mut env: JNIEnv,
+    _c: JClass,
+    root: JString,
+    kind: jint,
+    max: jint,
+    hidden: jboolean,
+) -> jstring {
+    let r = jstr(&mut env, &root);
+    let k = match MediaKind::from_i32(kind) {
+        Some(v) => v,
+        None => return fail(&mut env, "알 수 없는 미디어 종류입니다"),
+    };
+    let cap = if max <= 0 { 300 } else { max as usize };
+    match media_folders(&r, k, cap, hidden != 0) {
         Ok(rep) => reply(&mut env, rep.to_json()),
         Err(e) => fail(&mut env, &e.message()),
     }

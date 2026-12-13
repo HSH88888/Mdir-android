@@ -127,7 +127,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.11";
+    static final String VERSION_NAME = "v1.0.12";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** 상단 툴바 한 줄 높이 (dp) — 버튼·글자가 겹치지 않게 줄마다 고정한다. */
@@ -161,6 +161,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private boolean barOpen = false;
     /** [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜를 보여 준다(좁으면 아래, 넓으면 오른쪽). */
     private boolean showInfo = false;
+    /** v1.0.12 — [버튼 설정]에서 꺼 둔 툴바 단추 이름들 (`barhidden`). */
+    private java.util.LinkedHashSet<String> barHidden = new java.util.LinkedHashSet<>();
+    /** v1.0.12 — [버튼 설정] 창 (떠 있지 않으면 null). */
+    private BarSetupDialog barSetup;
     /** 오른쪽 세로 [파일 정보] 패널을 펼쳐 두었는가 — 접으면 폭 26dp 손잡이만 남는다(v1.0.6). */
     private boolean infoSideOpen = true;
     /** v1.0.5 — '출처를 알 수 없는 앱 설치' 설정에서 돌아오면 이어서 설치할 .apk 경로. */
@@ -288,8 +292,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         blackTheme = p.getBoolean("black", false);
         keyboardOn = p.getBoolean("keys", true);
         laptopManual = p.getBoolean("laptop", false);
-        layoutPref = p.getInt("layout", LAYOUT_AUTO);
-        if (layoutPref < LAYOUT_AUTO || layoutPref > LAYOUT_BIG) layoutPref = LAYOUT_AUTO;
+        // v1.0.12 — 처음 깐 화면은 1칸(LAYOUT_BIG). 사용자가 상·하·좌·우를 고르면 그대로 저장·유지된다.
+        layoutPref = p.getInt("layout", LAYOUT_BIG);
+        if (layoutPref < LAYOUT_AUTO || layoutPref > LAYOUT_BIG) layoutPref = LAYOUT_BIG;
         fontSp = DirPanelView.clampSp(p.getFloat("fontsp", FONT_SP_DEFAULT));
         simpleView = p.getBoolean("simple", false);
         iconView = p.getBoolean("icons", false);
@@ -299,6 +304,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         barOpen = p.getBoolean("baropen", false);
         showInfo = p.getBoolean("info", false);
         infoSideOpen = p.getBoolean("infoside", true);
+        barHidden = BarPrefs.decode(p.getString("barhidden", ""));
     }
 
     private void savePrefs() {
@@ -318,6 +324,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("baropen", barOpen)
                 .putBoolean("info", showInfo)
                 .putBoolean("infoside", infoSideOpen)
+                .putString("barhidden", BarPrefs.encode(barHidden))
                 .apply();
     }
 
@@ -431,6 +438,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (dialog != null) {
             dialog.dismiss();
             dialog = null;
+        }
+        if (barSetup != null) {
+            barSetup.dismiss();
+            barSetup = null;
         }
         Dos.applyTheme(blackTheme);
         Window win = getWindow();
@@ -671,7 +682,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         BarFlow flow = new BarFlow(this);
         flow.setRowHeightDp(BAR_ROW_DP);
         flow.setPadding(0, Dos.dp(this, BAR_ROW_PAD), 0, Dos.dp(this, BAR_ROW_PAD));
-        for (String item : ToolBar.flowItems(barOpen)) {
+        for (String item : ToolBar.flowItems(barOpen, barHidden)) {
             View v = barItem(item);
             if (v != null) flow.addItem(v);
         }
@@ -844,6 +855,40 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return Dos.barKey(this, "사진", new Runnable() {
                 public void run() {
                     navigate(active, firstDir(ROOT_PATH + "/DCIM", ROOT_PATH + "/Pictures"));
+                }
+            });
+        }
+        if ("음악".equals(item)) {
+            return Dos.barKey(this, "음악", new Runnable() {
+                public void run() {
+                    navigate(active, firstDir(ROOT_PATH + "/Music", ROOT_PATH));
+                }
+            });
+        }
+        if ("영상".equals(item)) {
+            return Dos.barKey(this, "영상", new Runnable() {
+                public void run() {
+                    navigate(active, firstDir(ROOT_PATH + "/Movies", ROOT_PATH + "/DCIM"));
+                }
+            });
+        }
+        if ("사진파일".equals(item) || "사진폴더".equals(item)
+                || "음악파일".equals(item) || "음악폴더".equals(item)
+                || "영상파일".equals(item) || "영상폴더".equals(item)) {
+            // v1.0.12 — 종류별 파일·폴더 목록은 저장소를 통째로 훑어 만든다(뒤쪽 실에서).
+            final int kind = item.startsWith("사진") ? MediaScan.PHOTO
+                    : (item.startsWith("음악") ? MediaScan.AUDIO : MediaScan.VIDEO);
+            final boolean folders = item.endsWith("폴더");
+            return Dos.barKey(this, item, new Runnable() {
+                public void run() {
+                    doMedia(kind, folders);
+                }
+            });
+        }
+        if (ToolBar.SETUP.equals(item)) {
+            return Dos.barKey(this, ToolBar.SETUP, new Runnable() {
+                public void run() {
+                    setupButtons();
                 }
             });
         }
@@ -1350,7 +1395,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.safLabel = ExtStorage.treeLabel(tree);
         p.path = p.safLabel;
         p.searchMode = false;
-        p.recentMode = false;
+        p.closeScan();
         p.cursor = 0;
         p.top = 0;
         p.marks.clear();
@@ -1374,7 +1419,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.rows.clear();
         p.marks.clear();
         p.searchMode = false;
-        p.recentMode = false;
+        p.closeScan();
         if (!p.safIds.isEmpty()) {
             Panel.Row up = new Panel.Row();
             up.name = "..";
@@ -1732,8 +1777,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             loadSafPanel(i);
             return;
         }
-        if (p.recentMode) {
-            // 최근 파일 목록은 사용자가 다시 누를 때만 새로 훑는다.
+        if (p.scanMode()) {
+            // 최근 파일·미디어 목록은 사용자가 다시 누를 때만 새로 훑는다.
             if (views[i] != null) {
                 views[i].setPanel(p, i == active);
                 views[i].ensureCursorVisible();
@@ -1842,7 +1887,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private String countText(Panel p) {
         String s = String.valueOf(p.count());
         if (p.marks.size() > 0) s += "(선택" + p.marks.size() + ")";
-        if (p.recentMode) s = "최근" + s;
+        if (p.mediaKind != MediaScan.NONE) s = MediaScan.label(p.mediaKind) + s;
+        else if (p.recentMode) s = "최근" + s;
         return s;
     }
 
@@ -1887,7 +1933,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private void switchActive() {
         setActive(1 - active);
         setMsg("패널 " + (active == 0 ? "A" : "B") + " 활성 — " + cur().path
-                + (cur().recentMode ? "  [최근 파일]" : ""));
+                + (cur().scanMode() ? "  " + cur().scanLabel() : ""));
     }
 
     private void moveCursor(int d) {
@@ -1994,7 +2040,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.path = path;
         p.searchMode = false;
         p.searchPattern = "";
-        p.recentMode = false;
+        p.closeScan();
         p.cursor = 0;
         p.top = 0;
         p.marks.clear();
@@ -2019,10 +2065,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             setMsg("외장: " + p.safDisplayPath());
             return;
         }
-        if (p.recentMode) {
-            p.recentMode = false;
+        if (p.scanMode()) {
+            String what = p.scanLabel();
+            p.closeScan();
             loadPanel(active);
-            setMsg("최근 파일 목록을 닫았습니다");
+            setMsg(what + " 목록을 닫았습니다");
             return;
         }
         if (p.searchMode) {
@@ -2047,7 +2094,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         Panel.Row r = p.current();
         if (r == null) return;
-        if (p.recentMode) {
+        if (p.scanMode()) {
             if (r.isDir) {
                 navigate(i, r.fullPath);
             } else {
@@ -2206,7 +2253,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         String[] videos = new String[]{path};
         int at = 0;
         Panel p = panels[active];
-        if (!p.safMode() && !p.searchMode && !p.recentMode) {
+        if (!p.safMode() && !p.searchMode && !p.scanMode()) {
             int n = p.rows.size();
             String[] paths = new String[n];
             boolean[] dirs = new boolean[n];
@@ -2409,6 +2456,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             p.marks.clear();
             p.searchMode = false;
             p.searchPattern = "";
+            p.mediaKind = MediaScan.NONE;
+            p.mediaFolders = false;
             p.recentMode = true;
             JSONArray arr = o.optJSONArray("items");
             int n = arr == null ? 0 : arr.length();
@@ -2436,6 +2485,108 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         } catch (Exception e) {
             setMsg("최근 파일 목록을 읽지 못했습니다: " + e.getMessage());
         }
+    }
+
+    // ────────────────────────────────────────────── 미디어 파일·폴더 목록 (v1.0.12)
+
+    /**
+     * [사진파일]·[사진폴더]·[음악파일]·[음악폴더]·[영상파일]·[영상폴더].
+     *
+     * 저장소 전체(`/storage/emulated/0`)를 순수 Rust(`mdir-core::media`)가 뒤쪽 실에서 훑는다 —
+     * 큰 저장소에서도 화면이 멈추지 않게 "찾는 중..." 창을 띄우고, 끝나면 그 패널에 담는다.
+     * 사진·음악·영상 바로 가기([사진]·[음악]·[영상])는 그 폴더로 이동만 한다.
+     */
+    private void doMedia(final int kind, final boolean folders) {
+        if (!MediaScan.isKind(kind)) return;
+        if (cur().safMode()) {
+            setMsg("외장 폴더 접근(SAF) 모드에서는 미디어 목록을 쓸 수 없습니다 — [내장]으로 돌아가세요");
+            return;
+        }
+        final int idx = active;
+        final String label = MediaScan.label(kind);
+        final DosDialog busy = DosDialog.show(this, stage, MediaScan.title(kind, folders),
+                new String[]{
+                        "저장소에서 " + label + (folders ? " 파일이 든 폴더" : " 파일") + "을 찾는 중...",
+                        ROOT_PATH,
+                        "Android/data · Android/obb · 숨김 폴더는 건너뜁니다.",
+                }, null, null, null);
+        new Thread(new Runnable() {
+            public void run() {
+                final int max = folders ? MediaScan.MAX_FOLDERS : MediaScan.MAX_FILES;
+                final String json = folders
+                        ? MdirCore.mediaFolders(ROOT_PATH, kind, max, false)
+                        : MdirCore.mediaFiles(ROOT_PATH, kind, max, false);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        busy.dismiss();
+                        applyMedia(idx, kind, folders, json);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** Rust 가 돌려준 JSON 을 패널에 담는다 — 다른 종류를 누르면 그 종류 목록으로 바뀐다. */
+    private void applyMedia(int idx, int kind, boolean folders, String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            if (!o.optBoolean("ok", false)) {
+                setMsg(MediaScan.label(kind) + " 목록을 읽지 못했습니다: " + o.optString("err"));
+                return;
+            }
+            Panel p = panels[idx];
+            p.rows.clear();
+            p.marks.clear();
+            p.searchMode = false;
+            p.searchPattern = "";
+            p.recentMode = false;
+            p.mediaKind = kind;
+            p.mediaFolders = folders;
+            JSONArray arr = o.optJSONArray("items");
+            int n = arr == null ? 0 : arr.length();
+            for (int k = 0; k < n; k++) {
+                JSONObject e = arr.getJSONObject(k);
+                Panel.Row r = new Panel.Row();
+                r.fullPath = e.optString("p");
+                r.name = e.optString("n");
+                r.isDir = e.optBoolean("d", folders);
+                r.size = e.optLong("s", 0);
+                r.mtime = e.optLong("t", 0);
+                r.ext = e.optString("x", "");
+                r.fromRoot = ROOT_PATH;
+                p.rows.add(r);
+            }
+            p.cursor = 0;
+            p.top = 0;
+            if (views[idx] != null) {
+                views[idx].setPanel(p, idx == active);
+                views[idx].ensureCursorVisible();
+            }
+            setMsg(MediaScan.doneMessage(kind, folders, n, o.optBoolean("truncated", false))
+                    + " · 탭=열기, [..]·Esc=닫기");
+            updateInfo();
+        } catch (Exception e) {
+            setMsg(MediaScan.label(kind) + " 목록을 읽지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    // ────────────────────────────────────────────── [버튼 설정] (v1.0.12)
+
+    /**
+     * [버튼 설정] — 툴바 단추를 체크상자로 켜고 끄는 도스 창을 연다.
+     * [저장] 을 누르면 `barhidden` 에 남기고 화면을 바로 다시 그린다(앱을 다시 켜도 유지).
+     */
+    private void setupButtons() {
+        if (barSetup != null) barSetup.dismiss();
+        barSetup = BarSetupDialog.show(this, stage, barHidden, new BarSetupDialog.OnSaved() {
+            public void onSaved(java.util.LinkedHashSet<String> hidden) {
+                barSetup = null;
+                barHidden = hidden;
+                savePrefs();
+                buildUi();
+                setMsg(BarPrefs.summary(barHidden));
+            }
+        });
     }
 
     // ────────────────────────────────────────────── 베이지 키보드 입력
@@ -2606,10 +2757,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     private void closeSpecialView() {
         Panel p = cur();
-        if (p.recentMode) {
-            p.recentMode = false;
+        if (p.scanMode()) {
+            String what = p.scanLabel();
+            p.closeScan();
             loadPanel(active);
-            setMsg("최근 파일 목록을 닫았습니다");
+            setMsg(what + " 목록을 닫았습니다");
         } else if (p.searchMode) {
             p.searchMode = false;
             loadPanel(active);
@@ -2632,12 +2784,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "  · 두 손가락 벌리기/오므리기 = 글자 크기 (아이콘 보기에서는 열 수)",
                 "",
                 "▌ 상단 버튼",
-                "  [내장][외장][다운로드][사진][문서][최근 파일] — 자리를 바로 열기",
+                "  [내장][외장][다운로드][사진][음악][영상][문서][최근 파일] — 자리를 바로 열기",
                 "  [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜 (넓으면 오른쪽 패널)",
+                "  [∨] 안 [사진파일][사진폴더][음악파일][음악폴더][영상파일][영상폴더] —",
+                "    저장소 전체에서 그 종류 파일만 / 그 종류가 든 폴더만 최신순 (뒤에서 훑어 화면이 멈추지 않음)",
+                "  [버튼 설정] — 툴바 단추를 체크상자로 켜고 끄기 (앱을 다시 켜도 유지)",
                 "  [1칸][상·하][좌·우] — 패널 배치   [테마] 파랑↔블랙   [키보드] 도킹 키보드",
                 "  [노트북] 폴드8 반접힘 6행 키보드",
                 "  [가-][가+] — 글자 크기   [자세히][간단] — 목록 모양",
-                "  [아이콘 ▾] — 2·3·4·5·6·8열 격자 보기 (사진·동영상은 실제 축소 그림)",
+                "  [아이콘 ▾] — 2·3·4·5·6·8열 격자 보기 (사진·동영상·APK 실제 아이콘·PDF 첫 장·앨범 아트)",
                 "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기",
                 "",
                 "▌ 기능키",
@@ -2719,7 +2874,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         if (targets.size() > 6) names.append(" ...");
         String[] lines = new String[]{
-                "출발: " + src.path + (src.recentMode ? "  [최근 파일]" : ""),
+                "출발: " + src.path + (src.scanMode() ? "  " + src.scanLabel() : ""),
                 "   \u2192 " + names + " (" + targets.size() + "개" + (src.marks.isEmpty() ? ", 커서 항목" : ", 선택") + ")",
                 "도착: " + dst.path + "   (반대편 패널)",
                 "같은 이름이 있으면 덮어씁니다.",
@@ -2787,7 +2942,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         final boolean saf = p.safMode();
         final String safParent = saf ? ExtStorage.docUri(p.safTree, p.safDocId) : null;
         dialog = DosDialog.show(this, stage, "F7 새 폴더",
-                new String[]{"현재: " + dir + (p.recentMode ? "  (최근 파일 목록이 아니라 현재 폴더에 만듭니다)" : "")},
+                new String[]{"현재: " + dir + (p.scanMode() ? "  (" + p.scanLabel() + " 목록이 아니라 현재 폴더에 만듭니다)" : "")},
                 "새 폴더", new String[]{"만들기", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -2927,7 +3082,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             p.rows.clear();
             p.marks.clear();
             p.searchMode = true;
-            p.recentMode = false;
+            p.closeScan();
             p.searchPattern = pat;
             p.searchRoot = rootPath;
             JSONArray arr = o.optJSONArray("items");
@@ -3266,10 +3421,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             goParent();
             return;
         }
-        if (p.recentMode) {
-            p.recentMode = false;
+        if (p.scanMode()) {
+            String what = p.scanLabel();
+            p.closeScan();
             loadPanel(active);
-            setMsg("최근 파일 목록을 닫았습니다");
+            setMsg(what + " 목록을 닫았습니다");
             return;
         }
         if (p.searchMode) {

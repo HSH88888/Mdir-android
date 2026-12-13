@@ -32,7 +32,7 @@ public class JniTest {
 
         System.out.println("[1] version");
         String v = MdirCore.version();
-        check("version == 1.0.11", "1.0.11".equals(v), v);
+        check("version == 1.0.12", "1.0.12".equals(v), v);
 
         System.out.println("[2] list");
         File a = new File(tmp, "한글 폴더");
@@ -197,6 +197,75 @@ public class JniTest {
         check("크기 0 → 실패 JSON", zero.contains("\"ok\":false") && zero.contains("\"err\""), zero);
         String neg = MdirCore.photoRotation(-5, -5, 100, 100);
         check("음수도 실패 JSON (panic 없음)", neg.contains("\"ok\":false"), neg);
+
+        System.out.println("[12] mediaFiles / mediaFolders (사진·음악·영상 — v1.0.12)");
+        File media = new File(tmp, "media");
+        new File(media, "DCIM/Camera").mkdirs();
+        new File(media, "Music").mkdirs();
+        new File(media, "Movies").mkdirs();
+        new File(media, "Android/data/com.example").mkdirs();
+        new File(media, ".숨김").mkdirs();
+        write(new File(media, "DCIM/Camera/예전.PNG"), new byte[]{4});
+        Thread.sleep(1100);
+        write(new File(media, "DCIM/Camera/최신.jpg"), new byte[]{1, 2, 3});
+        write(new File(media, "Music/노래.mp3"), new byte[]{5});
+        write(new File(media, "Music/앨범.flac"), new byte[]{6});
+        write(new File(media, "Movies/영상.mp4"), new byte[]{7});
+        write(new File(media, "Android/data/com.example/cache.jpg"), new byte[]{8});
+        write(new File(media, ".숨김/숨은.jpg"), new byte[]{9});
+        write(new File(media, "DCIM/Camera/메모.txt"), new byte[]{10});
+
+        String photos = MdirCore.mediaFiles(media.getAbsolutePath(), MdirCore.KIND_PHOTO, 50, false);
+        check("mediaFiles 사진 ok", photos.contains("\"ok\":true"), photos);
+        check("mediaFiles kind photo", photos.contains("\"kind\":\"photo\""), photos);
+        check("mediaFiles folders=false", photos.contains("\"folders\":false"), photos);
+        check("사진 2개만 (숨김·Android/data·다른 종류 제외)",
+                photos.contains("\"count\":2"), photos);
+        check("사진 최신순 — 최신이 앞",
+                photos.indexOf("최신.jpg") < photos.indexOf("예전.PNG"), photos);
+        check("사진 확장자 소문자", photos.contains("\"x\":\"png\""), photos);
+        check("Android/data 사진 제외", !photos.contains("cache.jpg"), photos);
+        check("숨김 폴더 사진 제외", !photos.contains("숨은.jpg"), photos);
+        check("텍스트 제외", !photos.contains("메모.txt"), photos);
+
+        String audios = MdirCore.mediaFiles(media.getAbsolutePath(), MdirCore.KIND_AUDIO, 50, false);
+        check("음악 2개", audios.contains("\"count\":2") && audios.contains("노래.mp3")
+                && audios.contains("앨범.flac"), audios);
+        check("음악 kind audio", audios.contains("\"kind\":\"audio\""), audios);
+
+        String videos = MdirCore.mediaFiles(media.getAbsolutePath(), MdirCore.KIND_VIDEO, 50, false);
+        check("영상 1개", videos.contains("\"count\":1") && videos.contains("영상.mp4"), videos);
+
+        String hidden = MdirCore.mediaFiles(media.getAbsolutePath(), MdirCore.KIND_PHOTO, 50, true);
+        check("숨김 보기 — 숨은.jpg 포함", hidden.contains("숨은.jpg"), hidden);
+        check("숨김 보기에도 Android/data 는 제외", !hidden.contains("cache.jpg"), hidden);
+
+        String capped = MdirCore.mediaFiles(media.getAbsolutePath(), MdirCore.KIND_PHOTO, 1, false);
+        check("max 로 끊기", capped.contains("\"count\":1"), capped);
+
+        String folders = MdirCore.mediaFolders(media.getAbsolutePath(), MdirCore.KIND_PHOTO, 50, false);
+        check("mediaFolders ok", folders.contains("\"ok\":true"), folders);
+        check("mediaFolders folders=true", folders.contains("\"folders\":true"), folders);
+        check("mediaFolders d:true", folders.contains("\"d\":true"), folders);
+        check("사진 든 폴더 1개 (Camera)", folders.contains("\"count\":1")
+                && folders.contains("Camera") && !folders.contains("Music"), folders);
+        check("폴더 안 사진 수 c", folders.contains("\"c\":2"), folders);
+
+        String af = MdirCore.mediaFolders(media.getAbsolutePath(), MdirCore.KIND_AUDIO, 50, false);
+        check("음악 폴더 = Music", af.contains("Music") && af.contains("\"c\":2"), af);
+
+        String vf = MdirCore.mediaFolders(media.getAbsolutePath(), MdirCore.KIND_VIDEO, 50, false);
+        check("영상 폴더 = Movies", vf.contains("Movies"), vf);
+
+        String badKind = MdirCore.mediaFiles(media.getAbsolutePath(), 9, 50, false);
+        check("모르는 종류 → 오류 JSON", badKind.contains("\"ok\":false") && badKind.contains("\"err\""),
+                badKind);
+        String badKind2 = MdirCore.mediaFolders(media.getAbsolutePath(), -1, 50, false);
+        check("모르는 종류(폴더) → 오류 JSON", badKind2.contains("\"ok\":false"), badKind2);
+        String noRoot = MdirCore.mediaFiles("/no/such/dir", MdirCore.KIND_PHOTO, 50, false);
+        check("없는 폴더 → 오류 JSON", noRoot.contains("\"ok\":false"), noRoot);
+        String zeroMax = MdirCore.mediaFiles(media.getAbsolutePath(), MdirCore.KIND_PHOTO, 0, false);
+        check("max 0 이면 기본값(500)으로 — 오류 아님", zeroMax.contains("\"ok\":true"), zeroMax);
 
         System.out.println();
         System.out.println("결과: " + pass + " 통과, " + fail + " 실패");

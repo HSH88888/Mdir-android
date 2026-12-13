@@ -68,7 +68,7 @@ class DirPanelView extends View {
     private float tileRowH = 1f;
     private float tileGap;
     /** 보이는 타일의 작은 그림 — 두 패널이 함께 쓴다. */
-    private final ThumbCache thumbs = ThumbCache.shared();
+    private final ThumbCache thumbs;
     /** 그림을 아직 못 읽은 타일이 있는가 — 다 읽으면 다시 그린다. */
     private final ThumbCache.Ready thumbReady = new ThumbCache.Ready() {
         @Override
@@ -120,6 +120,7 @@ class DirPanelView extends View {
         pLine.setStrokeWidth(Math.max(1f, Dos.dp(c, 1f)));
         pFill.setStyle(Paint.Style.FILL);
         pad = Dos.dp(c, 4);
+        thumbs = ThumbCache.shared(c);
         setBackgroundColor(Dos.BG);
         ViewConfiguration vc = ViewConfiguration.get(c);
         touchSlop = vc.getScaledTouchSlop();
@@ -383,10 +384,10 @@ class DirPanelView extends View {
         return "\u2026";
     }
 
-    /** 검색·최근 목록이면 기준 폴더부터의 상대 경로로 보여 준다. */
+    /** 검색·최근·미디어 목록이면 기준 폴더부터의 상대 경로로 보여 준다. */
     private String displayName(Panel.Row r) {
         String nm = r.display();
-        if ((panel.searchMode || panel.recentMode) && r.fromRoot != null) {
+        if ((panel.searchMode || panel.scanMode()) && r.fromRoot != null) {
             String rel = r.fullPath;
             if (rel != null && rel.length() > r.fromRoot.length() + 1 && rel.startsWith(r.fromRoot)) {
                 nm = rel.substring(r.fromRoot.length() + 1);
@@ -414,7 +415,7 @@ class DirPanelView extends View {
         String right = (panel.cursor + "/" + Math.max(0, panel.rows.size() - 1));
         if (panel.searchMode) {
             right = "\uD83D\uDD0D " + panel.rows.size();
-        } else if (panel.recentMode) {
+        } else if (panel.scanMode()) {
             right = panel.rows.size() + "개";
         }
         if (simple) right = panel.rows.size() + "개 " + cols + "열";
@@ -426,6 +427,8 @@ class DirPanelView extends View {
             head = "F9 \"" + panel.searchPattern + "\"";
         } else if (panel.recentMode) {
             head = "[최근 파일] 최근에 고친 순";
+        } else if (panel.mediaKind != MediaScan.NONE) {
+            head = MediaScan.title(panel.mediaKind, panel.mediaFolders);
         } else {
             head = panel.path == null ? "" : panel.path;
         }
@@ -457,7 +460,10 @@ class DirPanelView extends View {
         if (n == 0) {
             pText.setColor(Dos.YELLOW);
             c.drawText(panel.searchMode ? "찾은 항목이 없습니다"
-                            : (panel.recentMode ? "최근에 고친 파일이 없습니다" : "빈 폴더입니다"),
+                            : (panel.recentMode ? "최근에 고친 파일이 없습니다"
+                            : (panel.mediaKind != MediaScan.NONE
+                            ? MediaScan.emptyText(panel.mediaKind, panel.mediaFolders)
+                            : "빈 폴더입니다")),
                     pad, headerH + 2 + rowH, pText);
         }
     }
@@ -591,18 +597,23 @@ class DirPanelView extends View {
 
         String key = r.fullPath != null ? r.fullPath : r.name;
         Bitmap th = null;
-        boolean video = false;
+        int tkind = MediaScan.T_NONE;
         if (!r.isDir && key != null) {
-            video = MediaRule.isVideo(key);
-            boolean photo = !video && GalleryNav.isImage(key);
-            if (video || photo) {
+            // v1.0.12 — 사진·동영상뿐 아니라 APK 실제 아이콘·PDF 첫 장·음악 앨범 아트도 그린다.
+            tkind = MediaScan.thumbKind(key);
+            if (tkind != MediaScan.T_NONE) {
                 th = thumbs.get(key);
-                if (th == null) thumbs.request(key, video, thumbReady);
+                if (th == null) thumbs.request(key, tkind, thumbReady);
             }
         }
         if (th != null && !th.isRecycled()) {
-            drawCover(c, th, art);
-            if (video) drawPlayMark(c, art);
+            // 사진·동영상·PDF·앨범 아트는 채우고, APK 아이콘은 비율을 지켜 여백을 두고 가운데로.
+            if (tkind == MediaScan.T_APK) {
+                drawFit(c, th, art);
+            } else {
+                drawCover(c, th, art);
+            }
+            if (tkind == MediaScan.T_VIDEO) drawPlayMark(c, art);
         } else {
             drawDosIcon(c, r, art);
         }
@@ -632,6 +643,29 @@ class DirPanelView extends View {
         c.clipRect(dst);
         c.drawBitmap(b, new android.graphics.Rect((int) sx, (int) sy, (int) (sx + sw), (int) (sy + sh)), dst, pImg);
         c.restoreToCount(save);
+    }
+
+    /**
+     * 그림을 타일 안에 비율 그대로 넣는다 — APK 아이콘처럼 테두리를 자르면 안 되는 것에 쓴다 (v1.0.12).
+     * 사방에 작은 여백(dp 3)을 두고 가운데 맞춤.
+     */
+    private void drawFit(Canvas c, Bitmap b, RectF dst) {
+        float bw = b.getWidth();
+        float bh = b.getHeight();
+        if (bw <= 0f || bh <= 0f) return;
+        float m = Dos.dp(getContext(), 3);
+        float aw = dst.width() - m * 2f;
+        float ah = dst.height() - m * 2f;
+        if (aw <= 1f || ah <= 1f) {
+            aw = dst.width();
+            ah = dst.height();
+        }
+        float k = Math.min(aw / bw, ah / bh);
+        float dw = bw * k;
+        float dh = bh * k;
+        RectF at = new RectF(dst.centerX() - dw / 2f, dst.centerY() - dh / 2f,
+                dst.centerX() + dw / 2f, dst.centerY() + dh / 2f);
+        c.drawBitmap(b, null, at, pImg);
     }
 
     /** 동영상 타일 위에 재생 표시(▶). */

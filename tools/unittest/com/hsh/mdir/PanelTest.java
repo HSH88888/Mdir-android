@@ -147,6 +147,33 @@ public class PanelTest {
         p.clampGrid(10, 2);
         check("빈 목록은 top 0", p.top == 0, "top=" + p.top);
 
+        System.out.println("[스캔 목록 — 최근 파일·미디어 (v1.0.12)]");
+        Panel sp = new Panel("/storage/emulated/0");
+        check("처음엔 폴더 목록", !sp.scanMode(), "");
+        check("스캔 이름 없음", "".equals(sp.scanLabel()), sp.scanLabel());
+        sp.recentMode = true;
+        check("최근 파일이면 스캔", sp.scanMode(), "");
+        check("최근 파일 이름", "[최근 파일]".equals(sp.scanLabel()), sp.scanLabel());
+        check("닫으면 참", sp.closeScan(), "");
+        check("닫은 뒤 스캔 아님", !sp.scanMode() && !sp.recentMode, "");
+        check("닫을 게 없으면 false", !sp.closeScan(), "");
+        sp.mediaKind = MediaScan.PHOTO;
+        check("사진파일이면 스캔", sp.scanMode(), "");
+        check("사진파일 이름", MediaScan.title(MediaScan.PHOTO, false).equals(sp.scanLabel()), sp.scanLabel());
+        sp.mediaFolders = true;
+        check("사진폴더 이름", MediaScan.title(MediaScan.PHOTO, true).equals(sp.scanLabel()), sp.scanLabel());
+        sp.mediaKind = MediaScan.AUDIO;
+        check("음악으로 바뀌면 이름도 바뀐다", MediaScan.title(MediaScan.AUDIO, true).equals(sp.scanLabel()),
+                sp.scanLabel());
+        sp.mediaKind = MediaScan.NONE;
+        sp.mediaFolders = false;
+        check("미디어 아님이면 스캔 아님", !sp.scanMode(), "");
+        sp.recentMode = true;
+        sp.mediaKind = MediaScan.VIDEO;
+        check("둘 다 켜지면 스캔", sp.scanMode(), "");
+        sp.closeScan();
+        check("닫으면 둘 다 꺼진다", !sp.recentMode && sp.mediaKind == MediaScan.NONE && !sp.mediaFolders, "");
+
         System.out.println();
         System.out.println("결과: " + pass + " 통과, " + fail + " 실패");
         if (fail > 0) System.exit(1);

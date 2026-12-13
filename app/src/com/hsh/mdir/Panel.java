@@ -45,6 +45,36 @@ class Panel {
     /** `[최근 파일]` 목록을 보여 주는 중인가 (누르면 최신순으로 다시 훑는다). */
     boolean recentMode = false;
 
+    // ── v1.0.12 미디어 목록
+    /** `[사진파일]`·`[음악파일]`·`[영상파일]`·`[…폴더]` 목록을 보여 주는 중인가 — 종류. */
+    int mediaKind = MediaScan.NONE;
+    /** 고른 종류 파일이 든 폴더만 보여 주는가 (`[사진폴더]`). */
+    boolean mediaFolders = false;
+
+    /**
+     * 최근 파일·미디어처럼 저장소를 훑은 결과를 보여 주는 중인가.
+     * 참이면 [..]·Esc 로 닫고, 항목 이름은 기준 폴더부터의 상대 경로로 보여 준다.
+     */
+    boolean scanMode() {
+        return recentMode || mediaKind != MediaScan.NONE;
+    }
+
+    /** 스캔 목록의 이름 — 상태줄·창에 붙인다 (아니면 ""). */
+    String scanLabel() {
+        if (recentMode) return "[최근 파일]";
+        if (mediaKind != MediaScan.NONE) return MediaScan.title(mediaKind, mediaFolders);
+        return "";
+    }
+
+    /** 스캔 목록을 닫는다 — 평소 폴더 목록으로 돌아갈 때. 닫았으면 true. */
+    boolean closeScan() {
+        if (!scanMode()) return false;
+        recentMode = false;
+        mediaKind = MediaScan.NONE;
+        mediaFolders = false;
+        return true;
+    }
+
     // ── v1.0.7 외장 메모리 폴더 접근(SAF) 모드
     //   safTree 가 있으면 path 는 화면에 보여 줄 이름("1A2B-3C4D/Download")이고,
     //   실제 목록은 safDocId 폴더를 안드로이드 폴더 접근(SAF)으로 읽는다.

@@ -20,15 +20,28 @@ package com.hsh.mdir;
  *
  * [파일 정보] 를 켜면 폭이 좁을 때는 패널 아래·키보드 위에 한 줄 상자로,
  * 폭이 충분할 때(v1.0.6)는 목록 오른쪽 세로 패널로 커서 항목의 아이콘·이름·경로·크기·날짜·권한을 보여 준다.
+ *
+ * v1.0.12 툴바 — 사진·음악·영상 기능을 더했다.
+ *   · 늘 보이는 1·3줄은 v1.0.11 그대로 둔다(그가 맞춰 둔 2줄 배치를 건드리지 않으려고).
+ *   · [∨] 안에 미디어 8칸(사진파일·사진폴더·음악·음악파일·음악폴더·영상·영상파일·영상폴더)을
+ *     한 줄 더 두고, 배치·환경 줄 끝에 [버튼 설정]을 넣었다(사진 바로 가기는 1줄에 그대로 있다).
+ *   · [버튼 설정] 창에서 항목마다 켜고 끌 수 있어, `hidden` 에 든 이름은 흐름에서 빠진다.
  */
 final class ToolBar {
 
-    /** 1줄 — 저장소·폴더 이동 + [파일 정보] 토글 (늘 보임). */
+    /** [버튼 설정] — 자신은 숨길 수 없다(끄면 다시 켤 길이 없어지므로). MORE 초기화보다 먼저 선언한다. */
+    static final String SETUP = "버튼 설정";
+
+    /** 1줄 — 저장소·폴더 이동 + 사진 바로 가기 + [파일 정보] 토글 (늘 보임, 사진은 사진 바로 가기). */
     static final String[] TOP = {"내장", "외장", "다운로드", "사진", "문서", "최근 파일", "파일 정보"};
 
-    /** 2줄 — 배치·환경. [∨] 내림 버튼으로 넣고 뺀다. */
+    /** [∨] 안 1줄 — 미디어 바로 가기와 파일·폴더 목록 (v1.0.12). */
+    static final String[] MEDIA = {"사진파일", "사진폴더", "음악", "음악파일", "음악폴더", "영상", "영상파일", "영상폴더"};
+
+    /** [∨] 내림 버튼으로 넣고 빼는 줄들 — 미디어, 그리고 배치·환경 + [버튼 설정]. */
     static final String[][] MORE = {
-            {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북"},
+            MEDIA,
+            {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북", SETUP},
     };
 
     /** 3줄 — 보기. 이것도 늘 보인다(사용자가 가장 많이 쓴다). */
@@ -63,20 +76,44 @@ final class ToolBar {
      * (폭에 따라 실제 줄 나눔은 {@link #rowOfItems} 가 정한다.)
      */
     static String[] flowItems(boolean open) {
+        return flowItems(open, null);
+    }
+
+    /**
+     * [버튼 설정] 에서 끈 항목(`hidden`)을 빼고 흐름 순서를 만든다.
+     * `hidden` 이 null 이거나 비었으면 모든 항목이 나온다. [버튼 설정] 자신은 늘 남는다.
+     */
+    static String[] flowItems(boolean open, java.util.Set<String> hidden) {
         int more = 0;
         if (open) {
             for (String[] row : MORE) more += row.length;
         }
-        String[] out = new String[TOP.length + more + BOTTOM.length];
+        String[] all = new String[TOP.length + more + BOTTOM.length];
         int n = 0;
-        for (String s : TOP) out[n++] = s;
+        for (String s : TOP) all[n++] = s;
         if (open) {
             for (String[] row : MORE) {
-                for (String s : row) out[n++] = s;
+                for (String s : row) all[n++] = s;
             }
         }
-        for (String s : BOTTOM) out[n++] = s;
+        for (String s : BOTTOM) all[n++] = s;
+        if (hidden == null || hidden.isEmpty()) return all;
+        int keep = 0;
+        for (String s : all) {
+            if (!isHidden(hidden, s)) keep++;
+        }
+        String[] out = new String[keep];
+        int k = 0;
+        for (String s : all) {
+            if (!isHidden(hidden, s)) out[k++] = s;
+        }
         return out;
+    }
+
+    /** 이 항목을 [버튼 설정] 에서 껐는가 ([버튼 설정] 자신은 늘 켜짐). */
+    static boolean isHidden(java.util.Set<String> hidden, String item) {
+        if (hidden == null || SETUP.equals(item)) return false;
+        return hidden.contains(item);
     }
 
     /** 늘 보이는 흐름(접힘)에 이 항목이 있는가. */

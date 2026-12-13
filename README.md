@@ -1,12 +1,51 @@
-# MDIR v1.0.11 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
+# MDIR v1.0.12 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
 
 코발트 블루 바탕에 시안 경로·노란 선택, 모노스페이스 1dp 직선 박스 — 도스 시절
 MDIR III 의 2패널 화면과 조작 감각을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-- 패키지: `com.hsh.mdir` · versionCode **12** · versionName **`1.0.11`**
+- 패키지: `com.hsh.mdir` · versionCode **13** · versionName **`1.0.12`**
 - minSdk 30 (Android 11) / targetSdk 34
 - ABI: **arm64-v8a 단독** · `extractNativeLibs="true"`
-- APK: **약 353 KB** (Rust 엔진 + dex, `dist/mdir-1.0.11.apk`)
+- APK: **약 373 KB** (Rust 엔진 + dex, `dist/mdir-1.0.12.apk`)
+
+## v1.0.12 에서 더한 것 — 1칸 기본, 실제 아이콘·PDF·앨범 아트, 사진·음악·영상 목록, [버튼 설정]
+
+### 1. 처음 까는 화면은 `1칸`
+
+- `layoutPref` 기본값을 `LAYOUT_AUTO` → **`LAYOUT_BIG`(1칸)** 으로 바꿨습니다.
+  사용자가 `상·하`·`좌·우`를 고르면 그 선택이 그대로 저장·유지됩니다(`mdir_prefs` 의 `layout`).
+
+### 2. 아이콘·미리보기 확장 (`ThumbCache`)
+
+- **APK**: `PackageManager.getPackageArchiveInfo(path, 0)` 로 받은 `applicationInfo` 의
+  `sourceDir`·`publicSourceDir` 를 apk 경로로 채운 뒤 `loadIcon` — 이 두 칸이 비어 있으면
+  아이콘이 null 이라 흰 APK 도스 아이콘으로 보였습니다. `AdaptiveIconDrawable` 도
+  `Drawable.draw` → `Bitmap`(`ARGB_8888`, 긴 변 ≤ 360px)으로 그려 캐시합니다.
+- **PDF**: `PdfRenderer`(API 21+)로 1페이지를 흰 바탕에 그립니다(긴 변 ≤ 360px).
+- **음악**(mp3 flac m4a aac ogg wav opus wma): `MediaMetadataRetriever.getEmbeddedPicture()` 로
+  앨범 아트를 줄여 읽습니다. 없으면 음표 도스 아이콘.
+- **아이콘 보기**: 사진·동영상·PDF·앨범 아트는 `drawCover`(채우기), **APK 아이콘은 `drawFit`**
+  (비율 유지 + dp 3 여백 + 가운데) — 아이콘 테두리가 잘리지 않습니다.
+- **[파일 정보]**: 아이콘 칸도 같은 `ThumbCache` 미리보기를 쓰고, 뒤에서 다 읽으면
+  `invalidate()` 로 다시 그립니다(늦게 읽힌 그림이 다른 파일에 붙지 않게 경로를 대조).
+
+### 3. 사진·음악·영상 — 파일 목록 / 폴더 목록 (`mdir-core::media`)
+
+- 순수 Rust `media_files` / `media_folders` (`rust/mdir-core/src/media.rs`).
+  `Android/data`·`Android/obb`·숨김 폴더는 건너뛰고, 파일은 수정 시각 최신순,
+  폴더는 폴더 안 가장 최신 파일 순으로 돌려줍니다. 확장자는
+  사진 8 · 음악 8 · 영상 7 (Java `MediaScan` 과 같은 목록).
+- JNI `mediaFiles`·`mediaFolders` + `MdirCore.java` 바인딩, 모든 스캔은 **뒤쪽 실**에서
+  돌고 끝나면 패널에 담습니다 — 큰 저장소에서도 화면이 멈추지 않습니다.
+- `[∨]` 안에 `사진파일` `사진폴더` `음악` `음악파일` `음악폴더` `영상` `영상파일` `영상폴더`
+  여덟 칸. 늘 보이는 1·3줄은 v1.0.11 그대로 두어 2줄 배치를 건드리지 않았습니다.
+
+### 4. [버튼 설정]
+
+- `[∨]` 안 배치·환경 줄 끝의 **[버튼 설정]** — 저장소·미디어·배치·보기 단추를 체크상자로
+  켜고 끄는 도스 창(`BarSetupDialog`, 목록·저장 형식은 순수 자바 `BarPrefs`).
+- 끈 이름만 `barhidden` 에 쉼표로 저장하고, [저장] 을 누르면 툴바가 바로 다시 그려집니다.
+  [버튼 설정] 자신은 숨길 수 없습니다(끄면 다시 켤 길이 없어지므로).
 
 ## v1.0.11 에서 고친 것 — 회전해도 동영상이 끊기지 않는다, 바 숨김 안내 글씨 삭제
 
