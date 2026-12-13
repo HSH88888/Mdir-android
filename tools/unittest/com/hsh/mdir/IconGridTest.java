@@ -177,6 +177,41 @@ public class IconGridTest {
         check("어떤 이름도 두 줄을 넘지 않는다", twoMax, "");
         check("어떤 줄도 타일 폭을 넘지 않는다", fits, "");
 
+        System.out.println("[타일 이름 글자 크기 — 목록 글자 크기를 따라간다 (v1.0.17)]");
+        check("상한 비율 = 0.24", near(IconGrid.NAME_MAX_RATIO, 0.24f), "" + IconGrid.NAME_MAX_RATIO);
+        check("바닥 = 12dp", near(IconGrid.NAME_MIN_DP, 12f), "" + IconGrid.NAME_MIN_DP);
+        check("줄 높이 비율 = 1.25", near(IconGrid.LINE_RATIO, 1.25f), "" + IconGrid.LINE_RATIO);
+        // tileW 100px → 상한 24px (바닥 12px 보다 크다)
+        check("기본 13.5px · 타일 100px → 13.5 (글자 크기를 그대로 따른다)",
+                near(IconGrid.nameSize(13.5f, 100f, 12f), 13.5f), "" + IconGrid.nameSize(13.5f, 100f, 12f));
+        check("27px · 타일 100px → 타일 상한 24",
+                near(IconGrid.nameSize(27f, 100f, 12f), 24f), "" + IconGrid.nameSize(27f, 100f, 12f));
+        check("9px · 타일 100px → 9 (작아질 때도 따라간다)",
+                near(IconGrid.nameSize(9f, 100f, 12f), 9f), "" + IconGrid.nameSize(9f, 100f, 12f));
+        check("27px · 타일 40px → 바닥 12 (너무 좁으면 12 에서 멈춤)",
+                near(IconGrid.nameSize(27f, 40f, 12f), 12f), "" + IconGrid.nameSize(27f, 40f, 12f));
+        check("13.5px · 타일 40px → 12 (좁은 타일은 12 로 올린다)",
+                near(IconGrid.nameSize(13.5f, 40f, 12f), 12f), "" + IconGrid.nameSize(13.5f, 40f, 12f));
+        check("글자가 커지면 타일 이름도 커진다 (12.5 → 16.9)",
+                IconGrid.nameLineH(IconGrid.nameSize(18f, 200f, 12f))
+                        > IconGrid.nameLineH(IconGrid.nameSize(13.5f, 200f, 12f)), "");
+        check("5열 타일 79px · 13.5px → 13.5 (5열에서도 글자가 커진다)",
+                near(IconGrid.nameSize(13.5f, 79f, 12f), 13.5f), "" + IconGrid.nameSize(13.5f, 79f, 12f));
+        check("8열 타일 48px · 27px → 12 (좁은 타일은 12 에서 안전)",
+                near(IconGrid.nameSize(27f, 48f, 12f), 12f), "" + IconGrid.nameSize(27f, 48f, 12f));
+        check("이름 한 줄 높이 = 글자 × 1.25", near(IconGrid.nameLineH(16f), 20f),
+                "" + IconGrid.nameLineH(16f));
+        check("한 줄 높이도 최소 1px", IconGrid.nameLineH(0f) >= 1f, "" + IconGrid.nameLineH(0f));
+        check("이름 영역 · 줄 높이 · 타일 줄 높이가 값으로 이어진다",
+                near(IconGrid.rowH(100f, IconGrid.labelH(IconGrid.nameLineH(13.5f)), 4f),
+                        100f + IconGrid.labelH(IconGrid.nameLineH(13.5f)) + 4f), "");
+        check("글자가 커지면 타일 한 줄도 높아져 보이는 줄이 줄어든다",
+                IconGrid.rowsVisible(500, IconGrid.rowH(100f,
+                        IconGrid.labelH(IconGrid.nameLineH(IconGrid.nameSize(27f, 100f, 12f))), 4f))
+                        < IconGrid.rowsVisible(500, IconGrid.rowH(100f,
+                        IconGrid.labelH(IconGrid.nameLineH(IconGrid.nameSize(13.5f, 100f, 12f))), 4f)),
+                "");
+
         System.out.println();
         System.out.println("IconGrid: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);

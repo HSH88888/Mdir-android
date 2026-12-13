@@ -86,6 +86,8 @@ class FileInfoView extends View {
     };
     /** 세로 패널로 그리는가 — 펼친 폴드·가로 화면의 오른쪽 [파일 정보] (v1.0.6). */
     private boolean vertical;
+    /** 지금 목록 글자 크기 (sp) — 이 창의 글자도 같은 배율로 키우고 줄인다 (v1.0.17). */
+    private float textSp = InfoText.BASE_SP;
     /** 썸네일을 탭했을 때 알려 줄 곳 (v1.0.7). */
     private OnImageTap imageTap;
     /** 지금 그려진 아이콘(썸네일) 상자 — 탭 판정에 쓴다. */
@@ -95,7 +97,7 @@ class FileInfoView extends View {
         super(c);
         thumbs = ThumbCache.shared(c);
         pText.setTypeface(Dos.mono());
-        pText.setTextSize(Dos.sp(c, 10.5f));
+        pText.setTextSize(Dos.sp(c, InfoText.NAME_SP));
         pLine.setStyle(Paint.Style.STROKE);
         pLine.setStrokeWidth(Math.max(1f, Dos.dp(c, 1f)));
         pFill.setStyle(Paint.Style.FILL);
@@ -117,6 +119,22 @@ class FileInfoView extends View {
     void setVertical(boolean v) {
         vertical = v;
         invalidate();
+    }
+
+    /**
+     * 목록 글자 크기(sp)를 알려 준다 (v1.0.17) — 이름·경로·종류·크기·수정·권한·힌트 글자가
+     * {@link InfoText#scale} 배율로 함께 커지고 작아진다. [가-]/[가+]·핀치 때 부른다.
+     */
+    void setTextSp(float sp) {
+        float v = Math.max(1f, sp);
+        if (Math.abs(v - textSp) < 0.01f) return;
+        textSp = v;
+        invalidate();
+    }
+
+    /** 지금 이 창이 따르는 목록 글자 크기 (sp). */
+    float textSp() {
+        return textSp;
     }
 
     /** 커서가 가리키는 항목을 창에 채운다. r 이 null 이면 빈 상자를 그린다. */
@@ -277,14 +295,15 @@ class FileInfoView extends View {
         float x = ix + box + Dos.dp(getContext(), 8);
         float maxW = w - x - pad - Dos.dp(getContext(), 2);
         float lineH = (h - pad * 2) / 4f;
+        // 기준선은 이름(이 창에서 가장 큰 글자)의 글꼴 높이로 잡는다 (v1.0.17).
+        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.NAME_SP, textSp)));
         float baseline = iy + (lineH - (pText.descent() + pText.ascent())) / 2f;
 
-        pText.setTextSize(Dos.sp(getContext(), 11.5f));
         pText.setColor(Dos.YELLOW);
         pText.setTextAlign(Paint.Align.LEFT);
         c.drawText(fit(name, maxW), x, baseline, pText);
 
-        pText.setTextSize(Dos.sp(getContext(), 10f));
+        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.PATH_SP, textSp)));
         pText.setColor(Dos.PALE);
         c.drawText(fit(path, maxW), x, baseline + lineH, pText);
 
@@ -299,6 +318,7 @@ class FileInfoView extends View {
             if (meta.length() > 0) meta.append("   ");
             meta.append("권한 ").append(permText);
         }
+        // 수정·권한 줄은 종류 줄과 같은 글자 크기(10sp 기준)를 쓴다 — 위에서 세팅한 크기가 이어진다.
         pText.setColor(Dos.PALE);
         c.drawText(fit(meta.toString(), maxW), x, baseline + lineH * 3, pText);
     }
@@ -338,7 +358,7 @@ class FileInfoView extends View {
 
         // 그림 파일이면 썸네일을 누르면 커진다는 것을 바로 아래에 적어 둔다 (v1.0.7)
         if (kind == KIND_IMAGE) {
-            pText.setTextSize(Dos.sp(getContext(), 8.5f));
+            pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.HINT_SP, textSp)));
             pText.setColor(Dos.YELLOW);
             y = drawLines(c, java.util.Collections.singletonList("탭 = 사진 크게 보기"),
                     x, y, maxW, bottom);
@@ -346,19 +366,19 @@ class FileInfoView extends View {
         }
 
         // 이름 (노랑, 최대 3줄)
-        pText.setTextSize(Dos.sp(getContext(), 11.5f));
+        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.NAME_SP, textSp)));
         pText.setColor(Dos.YELLOW);
         y = drawLines(c, wrap(name, maxW, 3), x, y, maxW, bottom);
         y += Dos.dp(getContext(), 3);
 
         // 경로 (연한 시안, 최대 4줄)
-        pText.setTextSize(Dos.sp(getContext(), 9.5f));
+        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.PATH_V_SP, textSp)));
         pText.setColor(Dos.PALE);
         y = drawLines(c, wrap(path, maxW, 4), x, y, maxW, bottom);
         y += Dos.dp(getContext(), 5);
 
         // 종류 (흰색) — 폭이 좁아 종류와 크기를 각각 한 덩이로 접는다
-        pText.setTextSize(Dos.sp(getContext(), 10f));
+        pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.META_SP, textSp)));
         pText.setColor(Dos.WHITE);
         y = drawLines(c, wrap(kindName, maxW, 3), x, y, maxW, bottom);
         y = drawLines(c, wrap(sizeText, maxW, 3), x, y, maxW, bottom);
@@ -548,7 +568,7 @@ class FileInfoView extends View {
     /** 아이콘 아래(또는 위)에 붙는 짧은 글자 — APK / ZIP / PDF / DOC. */
     private void label(Canvas c, String s, int x, int y, int box, float grid) {
         if (s.isEmpty()) return;
-        pText.setTextSize(Dos.sp(getContext(), 8.5f));
+        pText.setTextSize(Dos.sp(getContext(), InfoText.ICON_LABEL_SP));
         pText.setColor(Dos.YELLOW);
         pText.setTextAlign(Paint.Align.CENTER);
         c.drawText(s, x + box / 2f, y + box - grid * 1.6f, pText);

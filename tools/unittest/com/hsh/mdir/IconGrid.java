@@ -23,8 +23,17 @@ class IconGrid {
     static final int AUTO = 0;
     /** 기준 타일 크기 (dp) — 보통 스마트폰 홈 화면 앱 아이콘 한 칸. */
     static final float TILE_DP = 95f;
-    /** 이름 한 줄 높이 (dp) — 타일 아래. */
+    /** 이름 한 줄 높이의 기준 (dp) — 글자 크기를 모를 때 쓰는 옛 값 (v1.0.16 까지). */
     static final float LABEL_DP = 14f;
+    /**
+     * 이름 글자 크기의 타일 폭 상한 비율 (v1.0.17) — 타일 폭의 24%.
+     * 5·6·8열처럼 타일이 좁을 때 글자가 한 줄에 두세 자만 들어가 깨지는 것을 막는다.
+     */
+    static final float NAME_MAX_RATIO = 0.24f;
+    /** 이름 글자 크기의 바닥 (dp) — 타일이 아주 좁아도 이보다 작게는 하지 않는다 (v1.0.17). */
+    static final float NAME_MIN_DP = 12f;
+    /** 이름 한 줄 높이 = 글자 크기 × 1.25 (v1.0.17). */
+    static final float LINE_RATIO = 1.25f;
     /**
      * 타일 아래 이름 줄 수 (v1.0.16) — 긴 이름이 `Download/A/Walkie...` 처럼 한 줄에서
      * 잘리지 않도록 두 줄까지 보여 준다.
@@ -151,6 +160,24 @@ class IconGrid {
     /** 그림 상자 높이 (px) — 타일 폭과 거의 같게(정사각). */
     static float thumbH(float tileW) {
         return Math.max(1f, tileW);
+    }
+
+    /**
+     * 타일 아래 이름 글자 크기 (px) — **목록 글자 크기(fontSp)를 따라 커지고 작아진다** (v1.0.17).
+     *
+     * v1.0.16 까지는 이름 줄 높이가 14dp 로 고정이라 12sp 를 넘으면 글씨가 더 커지지 않았다.
+     * 이제 `textPx`(글자 크기)를 그대로 쓰되, 타일이 좁을 때를 위해 타일 폭의
+     * {@link #NAME_MAX_RATIO}배를 상한으로 둔다(최소 {@code minPx} = 12dp).
+     */
+    static float nameSize(float textPx, float tileWpx, float minPx) {
+        float cap = Math.max(minPx, tileWpx * NAME_MAX_RATIO);
+        float v = Math.min(textPx, cap);
+        return v < 1f ? 1f : v;
+    }
+
+    /** 이름 한 줄 높이 (px) — 글자 크기 × {@link #LINE_RATIO}. */
+    static float nameLineH(float nameSizePx) {
+        return Math.max(1f, nameSizePx * LINE_RATIO);
     }
 
     /**

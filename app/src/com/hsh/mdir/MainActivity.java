@@ -135,8 +135,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 글자 크기 기본값 (sp). */
     static final float FONT_SP_DEFAULT = 13.5f;
 
-    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. */
-    static final String VERSION_NAME = "v1.0.15";
+    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.17) */
+    static final String VERSION_NAME = "v1.0.17";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.15 — [🎤] 음성 인식(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -145,8 +145,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final int BAR_ROW_DP = 38;
     /** 줄 안쪽 위·아래 여백 (dp) — 줄끼리 버튼이 붙지 않게. */
     static final int BAR_ROW_PAD = 2;
-    /** [파일 정보] 창 높이 (dp) — 좁은 화면의 패널 아래, 키보드 위. */
-    static final int INFO_H_DP = 92;
+    /** [파일 정보] 창 높이 (dp) — 좁은 화면의 패널 아래, 키보드 위. 글자 크기에 따라 늘어난다. */
+    static final int INFO_H_DP = InfoText.BASE_H_DP;
     /** 오른쪽 [파일 정보] 패널 위 접기/펴기 단추 줄 높이 (dp). */
     static final int INFO_HEAD_DP = 22;
 
@@ -539,8 +539,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
         if (!sideInfo && showInfo) {
             infoView = new FileInfoView(this);
+            infoView.setTextSp(fontSp);          // v1.0.17 — 목록 글자 크기를 따라간다
             attachImageTap(infoView);
-            col.addView(infoView, lp(-1, Dos.dp(this, INFO_H_DP), 0));
+            col.addView(infoView, lp(-1, Dos.dp(this, InfoText.heightDp(fontSp)), 0));
         }
 
         if (laptop) {
@@ -763,6 +764,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (infoSideOpen) {
             infoView = new FileInfoView(this);
             infoView.setVertical(true);
+            infoView.setTextSp(fontSp);          // v1.0.17 — 오른쪽 세로 창도 같은 배율
             attachImageTap(infoView);
             side.addView(infoView, lp(-1, 0, 1f));
         }
@@ -1048,6 +1050,18 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         fontSp = v;
         for (int i = 0; i < 2; i++) {
             if (views[i] != null) views[i].setTextSp(fontSp);
+        }
+        // v1.0.17 — 아래/오른쪽 [파일 정보] 창도 같은 배율로 글자를 키우고, 가로 창은 높이도 늘린다.
+        if (infoView != null) {
+            infoView.setTextSp(fontSp);
+            android.view.ViewGroup.LayoutParams ilp = infoView.getLayoutParams();
+            if (ilp != null && ilp.height > 0) {
+                int ih = Dos.dp(this, InfoText.heightDp(fontSp));
+                if (ilp.height != ih) {
+                    ilp.height = ih;
+                    infoView.setLayoutParams(ilp);
+                }
+            }
         }
         if (zoomLabel != null) zoomLabel.setText(fontSpText());
         updateInfo();

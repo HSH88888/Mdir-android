@@ -69,6 +69,8 @@ class DirPanelView extends View {
     private float labelH;
     /** 이름 한 줄 높이 — 글자 크기와 줄 간격의 기준. */
     private float nameLineH;
+    /** 타일 아래 이름 글자 크기 (px) — 목록 글자 크기(fontSp)를 따라간다 (v1.0.17). */
+    private float iconNameSize = 1f;
     /** 이름 폭 재기 — pText 의 글자 폭으로 두 줄로 나눈다. */
     private final IconGrid.Width nameWidth = new IconGrid.Width() {
         @Override
@@ -308,9 +310,13 @@ class DirPanelView extends View {
         int body = Math.max(0, h - headerH - Dos.dp(getContext(), 2));
         if (icons) {
             tileGap = Dos.dp(getContext(), 2);
-            nameLineH = Dos.dp(getContext(), IconGrid.LABEL_DP);
-            labelH = IconGrid.labelH(nameLineH);
             tileW = IconGrid.tileW(getWidth(), pad, tileGap, Math.max(1, cols));
+            // v1.0.17 — 타일 아래 이름도 [가-]/[가+]·핀치 글자 크기를 따라간다.
+            //  (타일이 좁으면 타일 폭의 24% 를 상한으로 두어 두세 자만 들어가 깨지지 않게)
+            iconNameSize = IconGrid.nameSize(textSize, tileW,
+                    Dos.sp(getContext(), IconGrid.NAME_MIN_DP));
+            nameLineH = IconGrid.nameLineH(iconNameSize);
+            labelH = IconGrid.labelH(nameLineH);
             thumbH = IconGrid.thumbH(tileW);
             tileRowH = IconGrid.rowH(tileW, labelH, tileGap);
             rowsVisible = IconGrid.rowsVisible(body, tileRowH);
@@ -612,8 +618,7 @@ class DirPanelView extends View {
         int off = Math.round(scroll.off);
         int first = scroll.top;
         float bodyTop = headerH + 2;
-        float nameSize = Math.min(textSize, Math.max(Dos.sp(getContext(), 8f), nameLineH * 0.82f));
-        pText.setTextSize(nameSize);
+        pText.setTextSize(iconNameSize);
         Paint.FontMetrics nfm = pText.getFontMetrics();
         for (int ri = 0; ri <= rowsVisible; ri++) {
             int row = first + ri;
@@ -813,7 +818,7 @@ class DirPanelView extends View {
         pText.setColor(Dos.BG);
         pText.setTextSize(side * (tag.length() > 2 ? 0.22f : 0.28f));
         c.drawText(tag, (pl + pr) / 2f, pb - fold * 0.55f, pText);
-        pText.setTextSize(Math.min(textSize, Math.max(Dos.sp(getContext(), 8f), labelH * 0.82f)));
+        pText.setTextSize(iconNameSize);
         pText.setTextAlign(Paint.Align.LEFT);
     }
 

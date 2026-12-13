@@ -1,12 +1,41 @@
-# MDIR v1.0.15 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
+# MDIR v1.0.17 — 정통 도스 MDIR III 스타일 모바일 파일 관리자
 
 코발트 블루 바탕에 시안 경로·노란 선택, 모노스페이스 1dp 직선 박스 — 도스 시절
 MDIR III 의 2패널 화면과 조작 감각을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-- 패키지: `com.hsh.mdir` · versionCode **16** · versionName **`1.0.15`**
+- 패키지: `com.hsh.mdir` · versionCode **18** · versionName **`1.0.17`**
 - minSdk 30 (Android 11) / targetSdk 34
 - ABI: **arm64-v8a 단독** · `extractNativeLibs="true"`
-- APK: **약 425 KB** (Rust 엔진 + dex, `dist/mdir-1.0.15.apk` — 435,047 B)
+- APK: **약 425 KB** (Rust 엔진 + dex, `dist/mdir-1.0.17.apk` — 435,047 B)
+
+## v1.0.17 에서 바뀐 것 — 글자 크기가 아이콘 이름·[파일 정보] 창까지 함께 간다
+
+[가-]/[가+] 와 두 손가락 핀치로 정한 글자 크기(`fontSp`, 9~27sp, 기본 13.5sp)가
+**패널 목록 · 아이콘 보기 타일 이름 · 아래(또는 오른쪽) [파일 정보] 창**에 함께 걸립니다.
+위쪽 툴바·도킹 키보드·맨 아래 상태줄은 예전 그대로 고정입니다.
+
+### 1. 아이콘 보기 타일 이름 — `DirPanelView` · `IconGrid`
+
+- v1.0.16 까지는 이름 줄 높이가 14dp 로 박혀 있어 `12sp` 를 넘으면 이름만 커지지 않았습니다.
+  이제 `nameSize = min(fontSp, max(12dp, 타일 폭 × 0.24))` 로 **글자 크기를 그대로 따라갑니다**
+  (`IconGrid.nameSize`). 5·6·8열처럼 타일이 좁을 때는 타일 폭의 24%(최소 12dp)에서 멈춰
+  한 줄에 두세 자만 들어가 깨지는 일이 없습니다.
+- 이름 한 줄 높이 `nameLineH = nameSize × 1.25`, 이름 영역 `labelH = IconGrid.labelH(nameLineH)`,
+  줄 높이 `rowH = 그림 + labelH + 간격` — **그리기·두 줄 줄바꿈·스크롤·탭 판정이 모두 같은 값**을 씁니다.
+
+### 2. [파일 정보] 창 — `FileInfoView` · `InfoText` · `MainActivity`
+
+- 새 순수 자바 `InfoText` 가 배율 `clamp(fontSp / 13.5, 0.75, 1.75)` 를 잡고,
+  이름 11.5sp · 경로 10sp(세로 9.5sp) · 종류·크기·수정·권한 10sp · 힌트 8.5sp 에 곱합니다.
+- 아래쪽 가로 정보창 높이는 `InfoText.heightDp(fontSp)` = `round(92dp × clamp(배율, 0.85, 1.5))`
+  (기본 92dp → 27sp 에서 138dp) 로 늘어나 네 줄이 겹치지 않습니다.
+- `FileInfoView.setTextSp(float)` 를 [가-]/[가+]·핀치·창을 만들 때 부르므로 화면을 다시 만들지 않고 바로 반영됩니다.
+- 오른쪽 세로 정보창(펼친 폴드·가로)도 같은 배율로 이름·경로·종류·크기·수정·권한·힌트가 커집니다.
+
+### 3. 버전 문자열
+
+- 제목줄·시작 안내·도움말이 모두 `MainActivity.VERSION_NAME`(`v1.0.17`) 하나를 쓰도록 맞췄습니다.
+
 
 ## v1.0.15 에서 더한 것 — [🎤] 말로 찾기·실행 두뇌 + 가로 [파일 정보] 세로 100% 전체 높이
 
@@ -705,12 +734,14 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 ## 시험
 
 ```sh
-cd rust && cargo test -p mdir-core   # 엔진 46개 (gallery·photo 포함)
-sh tools/unittest/run.sh             # JVM 768개 — 패널 37 · 한글 24 · 열기 규칙 109 · 툴바 86 ·
-                                     #   외장 37 · ListScroll 40 · KeyLayout 39 · GalleryNav 36 · Slideshow 27
-                                     #   MediaRule 43 · PhotoFit 57 · PhotoBars 23 · PlayerBars 27 ·
-                                     #   PlayerState 70 · VideoFit 25(회전 시 영상 자리) · ExtLink 42 · IconGrid 46
-sh tools/jnitest/run.sh              # JNI 경계 59개 (JVM + libmdir.so, gallery·photo 포함)
+cd rust && cargo test                  # 엔진 89개 (gallery·photo·brain 포함)
+sh tools/unittest/run.sh              # JVM 1187개 — 패널 51 · 한글 24 · 열기 규칙 109 · 툴바 130 ·
+                                      #   외장 37 · ListScroll 40 · KeyLayout 39 · GalleryNav 36 · Slideshow 27
+                                      #   MediaRule 43 · PhotoFit 57 · PhotoBars 23 · PlayerBars 27 ·
+                                      #   PlayerState 70 · VideoFit 25(회전 시 영상 자리) · ExtLink 42 ·
+                                      #   IconGrid 93(타일 이름 글자 크기 v1.0.17) · InfoText 29 · SimpleColumns 25 ·
+                                      #   MediaScan 106 · MediaStoreQuery 36 · BarPrefs 62 · BrainPlan 56
+sh tools/jnitest/run.sh              # JNI 경계 105개 (JVM + libmdir.so, gallery·photo·brain 포함)
 ```
 
 - 목록/정렬/한글 파일명/경계(``, `/`, 숨김, 깨진 링크)
