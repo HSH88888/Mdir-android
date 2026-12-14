@@ -48,9 +48,17 @@ class PhotoFit {
         return norm(deg) % 180 == STEP_DEG;
     }
 
-    /** 버튼에 그릴 글자. */
+    /** 버튼에 그릴 글자 — 동영상 제어 바의 [회전 0°]. */
     static String label(int deg) {
         return "회전 " + norm(deg) + "\u00B0";
+    }
+
+    /**
+     * 사진 크게 보기의 [회전하기] 단추 글자 (v1.0.31) — 각도 숫자는 단추에 쓰지 않는다.
+     * 지금 각도는 제목줄 아래 정보 줄(`회전 90°`)이 보여 준다.
+     */
+    static String rotateBtn() {
+        return "회전하기";
     }
 
     /**

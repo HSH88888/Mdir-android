@@ -20,7 +20,7 @@ pub mod zip;
 pub use error::{ErrKind, FsError, FsResult};
 
 /// 앱·엔진 버전.
-pub const VERSION: &str = "1.0.30";
+pub const VERSION: &str = "1.0.31";
 
 /// 정렬 기준 (Java 쪽 `MdirCore.SORT_*` 와 값이 같아야 한다).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

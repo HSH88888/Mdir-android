@@ -1,18 +1,29 @@
 package com.hsh.mdir;
 
 /**
- * PhotoBars 단위 시험 — 사진 뷰어 아래 2줄 단추 바 (v1.0.10 · v1.0.27).
+ * PhotoBars 단위 시험 — 사진 뷰어 아래 2줄 단추 바 (v1.0.10 · v1.0.27 · v1.0.31).
  *
  * 사용자 요청: "하단 버튼 크기 대폭 확대 — 2줄로 나누고 키보드 버튼 수준(42~46dp 이상)으로,
  * 숫자(`99 / 2906`)가 절대 잘리지 않게." 이 시험은 자리 계산이 그 약속을 지키는지 본다.
  *
  * v1.0.27 사용자 요청: "2줄 맨 오른쪽에 [종료] 를 더해라. 여섯 칸이 되어도 접은 화면(374dp)에서
  * 글자가 잘리거나 겹치지 않게 균등/적절히 배분해라." → 2줄 폭은 글자 길이에 비례하는지,
- * 각 칸이 자기 글자를 12.5sp 로 담을 수 있는지를 본다.
+ * 각 칸이 자기 글자를 담을 수 있는지를 본다.
+ *
+ * v1.0.31 사용자 요청: "[자동 꺼짐] 을 [자동 넘김] 으로, 양옆에 작은 [◀] [▶] 를 붙여 1초씩
+ * 조절, 2줄 폭에 잘리지 않게." → 여덟 칸이 겹치지 않고, 화살표가 22dp 이상이며,
+ * 가장 긴 글자(`자동 넘김 30초`)까지 366dp 창에서 9sp 이상으로 들어가는지 본다.
  */
 public class PhotoBarsTest {
 
     static int pass = 0, fail = 0;
+
+    /** 2줄에 그릴 수 있는 가장 긴 글자 조합 (v1.0.31). */
+    static final String[] WIDEST = {
+            "회전하기", "고정 ON", "자동맞춤 ON", "\u25C0", "자동 넘김 30초", "\u25B6", "전체", "종료"};
+
+    static final int[] ROW2 = {PhotoBars.ROTATE, PhotoBars.LOCK, PhotoBars.AUTOFIT,
+            PhotoBars.AUTO_MINUS, PhotoBars.AUTO, PhotoBars.AUTO_PLUS, PhotoBars.FULL, PhotoBars.CLOSE};
 
     static void check(String name, boolean ok, String detail) {
         if (ok) {
@@ -36,10 +47,16 @@ public class PhotoBarsTest {
                 && a[1] < by2 - 0.01f && b[1] < ay2 - 0.01f;
     }
 
-    /** 이 칸이 글자를 12.5sp 로 담을 수 있는가 (단추 안쪽 여백 8dp 를 뺀 폭 기준). */
-    static boolean holds(float[] slot, float dp, String label) {
-        float text = PhotoBars.emWidth(label) * 12.5f * dp;
+    /** 이 칸이 글자를 그 크기(sp)로 담을 수 있는가 (단추 안쪽 여백 8dp 를 뺀 폭 기준). */
+    static boolean holdsAt(float[] slot, float dp, String label, float sp) {
+        float text = PhotoBars.emWidth(label) * sp * dp;
         return slot[2] >= text + 8f * dp - 0.01f;
+    }
+
+    /** 이 칸에서 글자가 쓸 수 있는 가장 큰 크기(sp) — navKey 는 9sp 아래로는 줄이지 않는다. */
+    static float fitSp(float[] slot, float dp, String label) {
+        float em = Math.max(0.001f, PhotoBars.emWidth(label));
+        return (slot[2] - 8f * dp) / (em * dp);
     }
 
     public static void main(String[] args) {
@@ -56,10 +73,12 @@ public class PhotoBarsTest {
         float width = 366f * dp;                // 창 폭 366dp → px
         float[][] s = PhotoBars.slots(left, top, width, dp);
 
-        System.out.println("[자리 — 9개, 두 줄]");
-        check("자리 9개", s.length == PhotoBars.COUNT, "" + s.length);
-        check("2줄 단추 6개", PhotoBars.ROW2_COUNT == 6 && PhotoBars.COUNT == 9, "");
+        System.out.println("[자리 — 11개, 두 줄 (2줄 여덟 칸)]");
+        check("자리 11개", s.length == PhotoBars.COUNT, "" + s.length);
+        check("2줄 단추 8개", PhotoBars.ROW2_COUNT == 8 && PhotoBars.COUNT == 11, "");
         check("2줄 맨 끝 자리가 [종료]", PhotoBars.CLOSE == PhotoBars.FULL + 1, "" + PhotoBars.CLOSE);
+        check("[◀] [▶] 가 [자동 넘김] 양옆", PhotoBars.AUTO_MINUS + 1 == PhotoBars.AUTO
+                && PhotoBars.AUTO + 1 == PhotoBars.AUTO_PLUS, "");
         boolean allIn = true;
         boolean allTall = true;
         for (float[] r : s) {
@@ -76,9 +95,9 @@ public class PhotoBarsTest {
         check("1줄 세 단추가 같은 높이",
                 near(s[PhotoBars.PREV][1], s[PhotoBars.NEXT][1])
                         && near(s[PhotoBars.PAGE][1], row1Y), "");
-        check("2줄 여섯 단추가 같은 높이",
-                near(s[PhotoBars.ROTATE][1], row2Y) && near(s[PhotoBars.FULL][1], row2Y)
-                        && near(s[PhotoBars.CLOSE][1], row2Y), "");
+        boolean sameRow = true;
+        for (int i : ROW2) if (!near(s[i][1], row2Y)) sameRow = false;
+        check("2줄 여덟 단추가 같은 높이", sameRow, "");
 
         System.out.println("[겹침 없음 · 순서]");
         boolean anyOverlap = false;
@@ -91,12 +110,11 @@ public class PhotoBarsTest {
         check("1줄 순서 이전 → 위치 → 다음",
                 s[PhotoBars.PREV][0] < s[PhotoBars.PAGE][0]
                         && s[PhotoBars.PAGE][0] < s[PhotoBars.NEXT][0], "");
-        check("2줄 순서 회전 → 고정 → 자동맞춤 → 자동 → 전체 → 종료",
-                s[PhotoBars.ROTATE][0] < s[PhotoBars.LOCK][0]
-                        && s[PhotoBars.LOCK][0] < s[PhotoBars.AUTOFIT][0]
-                        && s[PhotoBars.AUTOFIT][0] < s[PhotoBars.AUTO][0]
-                        && s[PhotoBars.AUTO][0] < s[PhotoBars.FULL][0]
-                        && s[PhotoBars.FULL][0] < s[PhotoBars.CLOSE][0], "");
+        boolean ordered = true;
+        for (int i = 1; i < ROW2.length; i++) {
+            if (!(s[ROW2[i - 1]][0] < s[ROW2[i]][0])) ordered = false;
+        }
+        check("2줄 순서 회전하기 → 고정 → 자동맞춤 → ◀ → 자동 넘김 → ▶ → 전체 → 종료", ordered, "");
         check("1줄 끝이 바 오른쪽 여백에 맞는다",
                 near(s[PhotoBars.NEXT][0] + s[PhotoBars.NEXT][2], left + width - 4f * dp), "");
         check("2줄 끝([종료])이 바 오른쪽 여백에 맞는다",
@@ -111,46 +129,56 @@ public class PhotoBarsTest {
         // 13sp 모노스페이스 글자 폭 ≈ 13 × 0.6 = 7.8dp — `2906 / 2906` 11자 ≈ 86dp
         check("`2906 / 2906`(≈86dp)가 여유 있게 들어간다", pageW > 86f + 8f, "" + pageW);
 
-        System.out.println("[2줄 여섯 칸 — 글자 길이에 비례해 나눈다 (v1.0.27)]");
-        check("자리 폭이 글자 길이를 따른다 — `자동 꺼짐` > `고정`",
+        System.out.println("[2줄 여덟 칸 — 글자 길이에 비례, 화살표는 최소 폭 (v1.0.31)]");
+        check("자리 폭이 글자 길이를 따른다 — `자동 넘김` > `고정`",
                 s[PhotoBars.AUTO][2] > s[PhotoBars.LOCK][2] + 8f * dp,
                 (s[PhotoBars.AUTO][2] / dp) + " vs " + (s[PhotoBars.LOCK][2] / dp));
         check("두 글자 단추(`전체`·`종료`)는 짧게", s[PhotoBars.CLOSE][2] < s[PhotoBars.ROTATE][2], "");
-        float min2 = 999f;
-        for (int i = PhotoBars.ROTATE; i <= PhotoBars.CLOSE; i++) {
-            min2 = Math.min(min2, s[i][2] / dp);
+        check("[◀]·[▶] 는 최소 22dp — 누를 수 있는 폭",
+                s[PhotoBars.AUTO_MINUS][2] / dp >= PhotoBars.ARROW_MIN_DP - 0.01f
+                        && s[PhotoBars.AUTO_PLUS][2] / dp >= PhotoBars.ARROW_MIN_DP - 0.01f,
+                (s[PhotoBars.AUTO_MINUS][2] / dp) + " / " + (s[PhotoBars.AUTO_PLUS][2] / dp));
+        float minText = 999f;
+        for (int i : ROW2) {
+            if (i == PhotoBars.AUTO_MINUS || i == PhotoBars.AUTO_PLUS) continue;
+            minText = Math.min(minText, s[i][2] / dp);
         }
-        check("2줄 가장 좁은 단추 38dp 이상 — 누를 수 있는 크기", min2 >= 38f, "" + min2);
+        check("글자 칸은 모두 29dp 이상", minText >= 29f, "" + minText);
 
         boolean fits = true;
         StringBuilder bad = new StringBuilder();
-        for (int i = 0; i < PhotoBars.ROW2_COUNT; i++) {
-            String label = PhotoBars.ROW2_LABELS[i];
-            if (!holds(s[PhotoBars.ROTATE + i], dp, label)) {
+        for (int k = 0; k < ROW2.length; k++) {
+            float sp = fitSp(s[ROW2[k]], dp, PhotoBars.ROW2_LABELS[k]);
+            if (sp < 9f) {
                 fits = false;
-                bad.append(' ').append(label);
+                bad.append(' ').append(PhotoBars.ROW2_LABELS[k]);
             }
         }
-        check("366dp 창에서 여섯 글자가 12.5sp 로 다 들어간다", fits, bad.toString());
+        check("366dp 창 — 기본 글자 여덟 개가 9sp 이상으로 다 들어간다", fits, bad.toString());
 
-        // 글자가 가장 길어지는 상태 — 회전 270° · 고정 ON · 자동맞춤 ON · 자동 5초
-        String[] widest = {"회전 270\u00B0", "고정 ON", "자동맞춤 ON", "자동 5초", "전체", "종료"};
-        float[][] ws = PhotoBars.slots(left, top, width, dp, widest);
-        boolean fitsWide = true;
-        bad.setLength(0);
-        for (int i = 0; i < PhotoBars.ROW2_COUNT; i++) {
-            if (!holds(ws[PhotoBars.ROTATE + i], dp, widest[i])) {
-                fitsWide = false;
-                bad.append(' ').append(widest[i]);
-            }
+        // 가장 긴 글자 상태 — 회전하기 · 고정 ON · 자동맞춤 ON · ◀ · 자동 넘김 30초 · ▶ · 전체 · 종료
+        float[][] ws = PhotoBars.slots(left, top, width, dp, WIDEST);
+        StringBuilder badWide = new StringBuilder();
+        float worstSp = 99f;
+        for (int k = 0; k < ROW2.length; k++) {
+            float sp = fitSp(ws[ROW2[k]], dp, WIDEST[k]);
+            worstSp = Math.min(worstSp, sp);
+            if (sp < 9f) badWide.append(' ').append(WIDEST[k]);
         }
-        check("가장 긴 글자 상태(고정 ON·자동맞춤 ON)도 366dp 에서 들어간다", fitsWide, bad.toString());
-        check("글자가 길어지면 그 칸이 넓어진다",
-                ws[PhotoBars.AUTOFIT][2] > s[PhotoBars.AUTOFIT][2] + 1f, "");
+        check("가장 긴 글자(`자동 넘김 30초`·`고정 ON`)도 366dp 에서 9sp 이상", badWide.length() == 0,
+                badWide.toString() + " 최소 " + worstSp + "sp");
+        float[][] ws411 = PhotoBars.slots(0f, 0f, 411f, 1f, WIDEST);
+        float worst411 = 99f;
+        for (int k = 0; k < ROW2.length; k++) {
+            worst411 = Math.min(worst411, fitSp(ws411[ROW2[k]], 1f, WIDEST[k]));
+        }
+        check("가장 긴 상태라도 S25 폭 411dp 에서는 11sp 이상", worst411 >= 11f, "" + worst411);
         check("긴 글자 상태에서도 오른쪽 끝이 여백에 맞는다",
                 near(ws[PhotoBars.CLOSE][0] + ws[PhotoBars.CLOSE][2], left + width - 4f * dp), "");
         check("긴 글자 상태에서도 겹치지 않는다",
-                !overlap(ws[PhotoBars.FULL], ws[PhotoBars.CLOSE]), "");
+                !overlap(ws[PhotoBars.FULL], ws[PhotoBars.CLOSE])
+                        && !overlap(ws[PhotoBars.AUTO_MINUS], ws[PhotoBars.AUTO])
+                        && !overlap(ws[PhotoBars.AUTO], ws[PhotoBars.AUTO_PLUS]), "");
 
         System.out.println("[글자 폭 재기 — 모노스페이스 칸(em)]");
         check("한글은 1em", near(PhotoBars.emWidth("종료"), 2f), "" + PhotoBars.emWidth("종료"));
@@ -158,14 +186,17 @@ public class PhotoBarsTest {
         check("빈칸은 0.5em", near(PhotoBars.emWidth(" "), 0.5f), "" + PhotoBars.emWidth(" "));
         check("`회전 270°` = 2 + 0.5 + 1.8 + 0.6",
                 near(PhotoBars.emWidth("회전 270\u00B0"), 4.9f), "" + PhotoBars.emWidth("회전 270\u00B0"));
+        check("`자동 넘김 30초` = 2+0.5+2+0.5+1.2+1", near(PhotoBars.emWidth("자동 넘김 30초"), 7.2f),
+                "" + PhotoBars.emWidth("자동 넘김 30초"));
+        check("`회전하기` = 4em", near(PhotoBars.emWidth("회전하기"), 4f), "" + PhotoBars.emWidth("회전하기"));
         float[] w = PhotoBars.row2Weights(null);
         float sum = 0f;
         for (float v : w) sum += v;
-        check("여섯 비율의 합이 1.0", near(sum, 1f), "" + sum);
-        check("기본값과 같은 비율", near(w[0], PhotoBars.ROW2[0]) && near(w[5], PhotoBars.ROW2[5]), "");
-        float[] wNull = PhotoBars.row2Weights(new String[]{null, null, null, null, null, null});
+        check("여덟 비율의 합이 1.0", near(sum, 1f), "" + sum);
+        check("기본값과 같은 비율", near(w[0], PhotoBars.ROW2[0]) && near(w[7], PhotoBars.ROW2[7]), "");
+        float[] wNull = PhotoBars.row2Weights(new String[]{null, null, null, null, null, null, null, null});
         check("비어 있는 글자는 기본 글자로 잰다", near(wNull[0], PhotoBars.ROW2[0])
-                && near(wNull[5], PhotoBars.ROW2[5]), "" + wNull[5]);
+                && near(wNull[7], PhotoBars.ROW2[7]), "" + wNull[7]);
 
         System.out.println("[아주 좁은·아주 넓은 창]");
         float[][] narrow = PhotoBars.slots(0f, 0f, 240f, 1f);

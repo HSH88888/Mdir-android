@@ -30,7 +30,7 @@ import java.util.Map;
  *   │                                                          │
  *   ├──────────────────────────────────────────────────────────┤
  *   │ [◀ 이전]            [3 / 12]            [다음 ▶]         │  ← 1줄 · 높이 44dp
- *   │ [회전 90°] [고정] [자동맞춤] [자동 5초] [전체] [종료]     │  ← 2줄 · 높이 44dp (v1.0.27 — 종료 추가)
+ *   │ [회전하기] [고정] [자동맞춤] [◀] [자동 넘김 3초] [▶] [전체] [종료] │  ← 2줄 · 44dp (v1.0.31)
  *   └──────────────────────────────────────────────────────────┘
  *
  *  · v1.0.10 — 아래 바를 2줄로 나누고 단추를 키보드 단추(38dp)보다 큰 44dp 로 키웠다.
@@ -43,7 +43,12 @@ import java.util.Map;
  *    (일반 화면·전체화면 모두 같다. 가운데 두 번 탭은 2.5배 확대라 한 번 탭과 구분해 잠깐 미룬다)
  *    v1.0.27 — 예전에는 좌우 1/3 이었는데, 가운데를 넓혀 잘못 넘기는 일을 줄였다.
  *  · 두 번 탭 = 2.5배 ↔ 맞춤 · 두 손가락 = 확대·축소(맞춤~8배) · 확대 중에는 사진을 민다
- *  · [자동] = 꺼짐 → 3초 → 5초 (켜져 있으면 그 간격으로 다음 장, 마지막에서 멈춤, 화면 꺼짐 방지)
+ *  · v1.0.31 — **[자동 넘김]** 을 누르면 **기본 3초**로 켜지고(노란 단추 `자동 넘김 3초`),
+ *    켜져 있을 때 다시 누르면 꺼진다. 양옆 **[◀] [▶]** 는 간격을 **1초씩** 줄이거나 늘리며
+ *    (1초~30초) 지금 기다리는 타이머를 그 자리에서 새 간격으로 다시 건다 — 꺼져 있으면
+ *    조절할 간격이 없어 두 화살표는 어둡게(못 누름) 보인다.
+ *    켜져 있으면 그 간격으로 다음 장, 마지막에서 멈춤, 화면 꺼짐 방지.
+ *  · v1.0.31 — **[회전 0°] → [회전하기]** — 각도 숫자는 단추에 쓰지 않는다(정보 줄이 보여 준다).
  *  · [전체] = 제목줄·아래 바·시스템 바까지 숨김 · [✕] · [종료] · 뒤로 가기 = 닫기
  *  · v1.0.27 — 2줄 맨 오른쪽에 **[종료]** 를 더했다(여섯 칸). 폭은 글자 길이에 비례해
  *    나누므로(`PhotoBars.row2Weights`) 접은 화면(374dp)에서도 여섯 글자가 잘리지 않는다.
@@ -136,6 +141,9 @@ class ImagePopup extends View {
     private final RectF pageBox = new RectF();
     private final RectF nextBox = new RectF();
     private final RectF autoBox = new RectF();
+    /** v1.0.31 — 자동 넘김 간격을 1초씩 조절하는 [◀] · [▶] 자리. */
+    private final RectF autoMinusBox = new RectF();
+    private final RectF autoPlusBox = new RectF();
     private final RectF fullBox = new RectF();
     private final RectF rotateBox = new RectF();
     /** v1.0.10 — [고정] · [자동맞춤] 단추 자리. v1.0.27 — [종료] 단추 자리. */
@@ -182,7 +190,7 @@ class ImagePopup extends View {
         }
     };
 
-    /** 자동 넘김 규칙 (꺼짐 → 3초 → 5초). */
+    /** 자동 넘김 규칙. v1.0.31 — 기본 3초로 켜고 끄기 + [◀] [▶] 1초 조절. */
     private final Slideshow auto = new Slideshow();
 
     private final Runnable autoTick = new Runnable() {
@@ -382,6 +390,8 @@ class ImagePopup extends View {
             pageBox.setEmpty();
             nextBox.setEmpty();
             autoBox.setEmpty();
+            autoMinusBox.setEmpty();
+            autoPlusBox.setEmpty();
             fullBox.setEmpty();
             rotateBox.setEmpty();
             lockBox.setEmpty();
@@ -412,8 +422,9 @@ class ImagePopup extends View {
                 box.bottom - foot);
 
         // 아래 2줄 단추 바 (v1.0.10) — 자리는 PhotoBars 가 잰다.
-        //   1줄 [◀ 이전] [3 / 12] [다음 ▶]   2줄 [회전] [고정] [자동맞춤] [자동] [전체] [종료]
-        //   (v1.0.27 — 2줄 여섯 칸은 지금 글자 길이에 비례해 폭을 나눈다)
+        //   1줄 [◀ 이전] [3 / 12] [다음 ▶]
+        //   2줄 [회전하기] [고정] [자동맞춤] [◀] [자동 넘김] [▶] [전체] [종료]
+        //   (v1.0.27 — 2줄은 지금 글자 길이에 비례해 폭을 나눈다 · v1.0.31 — 여덟 칸)
         float[][] s = PhotoBars.slots(box.left, box.bottom - foot, box.width(), density(),
                 row2Labels());
         setRect(prevBox, s[PhotoBars.PREV]);
@@ -422,18 +433,22 @@ class ImagePopup extends View {
         setRect(rotateBox, s[PhotoBars.ROTATE]);
         setRect(lockBox, s[PhotoBars.LOCK]);
         setRect(fitBox, s[PhotoBars.AUTOFIT]);
+        setRect(autoMinusBox, s[PhotoBars.AUTO_MINUS]);
         setRect(autoBox, s[PhotoBars.AUTO]);
+        setRect(autoPlusBox, s[PhotoBars.AUTO_PLUS]);
         setRect(fullBox, s[PhotoBars.FULL]);
         setRect(exitBox, s[PhotoBars.CLOSE]);
     }
 
-    /** 2줄에 지금 그릴 글자 여섯 개 — 자리(폭)와 그리기가 같은 값을 쓰게 한 곳에서 만든다. */
+    /** 2줄에 지금 그릴 글자 여덟 개 — 자리(폭)와 그리기가 같은 값을 쓰게 한 곳에서 만든다. */
     private String[] row2Labels() {
         return new String[]{
-                PhotoFit.label(rotation),
+                PhotoFit.rotateBtn(),
                 PhotoFit.lockLabel(lockRot),
                 PhotoFit.autoFitLabel(autoFit),
+                "\u25C0",
                 auto.label(),
+                "\u25B6",
                 "전체",
                 "종료",
         };
@@ -516,9 +531,9 @@ class ImagePopup extends View {
         if (listener != null) listener.onPage(index, pathNow());
     }
 
-    /** [자동] — 꺼짐 → 3초 → 5초 → 꺼짐. */
+    /** v1.0.31 — [자동 넘김]. 꺼져 있으면 기본 3초로 켜고, 켜져 있으면 끈다. */
     private void cycleAuto() {
-        int ms = auto.cycle();
+        int ms = auto.toggle();
         if (ms > 0) {
             // 마지막 장에서 켜면 첫 장부터 다시 돈다 (그대로 끝나 있으면 넘길 곳이 없다).
             if (Slideshow.atEnd(index, paths.length) && paths.length > 1) {
@@ -532,6 +547,20 @@ class ImagePopup extends View {
             setKeepScreenOn(false);
             ui.removeCallbacks(autoTick);
         }
+        invalidate();
+    }
+
+    /**
+     * v1.0.31 — [◀](-1)·[▶](+1). 자동 넘김 간격을 1초씩 바꾸고, **지금 기다리는 타이머를
+     * 곧바로 새 간격으로 다시 건다** — 다음 장까지 남은 시간이 그 자리에서 바뀐다.
+     * 꺼져 있으면 조절할 간격이 없으므로 아무것도 하지 않는다(단추도 어둡다).
+     */
+    private void bumpAuto(int dir) {
+        if (!auto.on()) return;
+        auto.bump(dir);
+        setKeepScreenOn(true);
+        ui.removeCallbacks(autoTick);
+        ui.postDelayed(autoTick, auto.intervalMs());
         invalidate();
     }
 
@@ -661,7 +690,7 @@ class ImagePopup extends View {
 
     /**
      * 아래 2줄 단추 바 (v1.0.10 · v1.0.27) — 1줄 [◀ 이전] [3 / 12] [다음 ▶],
-     * 2줄 [회전] [고정] [자동맞춤] [자동] [전체] [종료], 맨 아래 안내 한 줄.
+     * 2줄 [회전하기] [고정] [자동맞춤] [◀] [자동 넘김 3초] [▶] [전체] [종료], 맨 아래 안내 한 줄.
      * 글자는 12.5~15sp 로 키웠고, 칸이 좁으면 글자만 조금 줄여 절대 잘리지 않게 한다.
      */
     private void drawNav(Canvas c) {
@@ -689,9 +718,12 @@ class ImagePopup extends View {
         navKey(c, rotateBox, row2[0], true, false, 12.5f);
         navKey(c, lockBox, row2[1], true, lockRot, 12.5f);
         navKey(c, fitBox, row2[2], true, autoFit, 12.5f);
-        navKey(c, autoBox, row2[3], true, auto.on(), 12.5f);
-        navKey(c, fullBox, row2[4], true, false, 12.5f);
-        navKey(c, exitBox, row2[5], true, false, 12.5f);   // v1.0.27 — 닫기
+        // v1.0.31 — [◀] [▶] 는 자동 넘김이 켜져 있을 때만 바뀔 간격이 있다(꺼지면 어둡다).
+        navKey(c, autoMinusBox, row2[3], auto.on(), false, 13f);
+        navKey(c, autoBox, row2[4], true, auto.on(), 12.5f);
+        navKey(c, autoPlusBox, row2[5], auto.on(), false, 13f);
+        navKey(c, fullBox, row2[6], true, false, 12.5f);
+        navKey(c, exitBox, row2[7], true, false, 12.5f);   // v1.0.27 — 닫기
 
         // 안내 한 줄
         pText.setTextAlign(Paint.Align.CENTER);
@@ -893,8 +925,16 @@ class ImagePopup extends View {
                 toggleAutoFit();        // [자동맞춤] — Rust 가 고른 각도로
                 return;
             }
+            if (autoMinusBox.contains(x, y)) {
+                bumpAuto(-1);           // [◀] — 자동 넘김을 1초 짧게 (v1.0.31)
+                return;
+            }
             if (autoBox.contains(x, y)) {
-                cycleAuto();
+                cycleAuto();            // [자동 넘김] — 기본 3초로 켜기 / 끄기
+                return;
+            }
+            if (autoPlusBox.contains(x, y)) {
+                bumpAuto(+1);           // [▶] — 자동 넘김을 1초 길게 (v1.0.31)
                 return;
             }
             if (fullBox.contains(x, y)) {
