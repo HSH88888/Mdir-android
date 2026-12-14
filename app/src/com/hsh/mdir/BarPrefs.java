@@ -39,6 +39,12 @@ import java.util.Set;
  * v1.0.26 — 1열에 [최근폴더] 가 생겨 단추가 32개가 됐다(기본 칸 수 `[9, 16, 7]`).
  * 저장된 차례에 없던 단추는 **기본 차례의 앞 단추 바로 뒤**에 끼워 넣는다 — 그래서
  * [순서 변경][버튼 설정]으로 차례를 바꿔 둔 기기에도 [최근폴더] 가 [최근 파일] 옆에 나온다.
+ *
+ * v1.0.29 — 이름·차례가 바뀌어도 저장값을 잃지 않는다:
+ *   · {@code bar_order}·{@code barhidden} 에 남은 옛 이름(`최근 파일`·`파일 정보`·`가-`·`아+` 등)을
+ *     {@link ToolBar#canonical} 로 새 이름으로 옮기고, 없어진 **[노트북]** 은 버린다.
+ *   · 새 단추 **[붙여넣기]** 는 기본 차례에서 [키보드] 바로 뒤라, 예전 저장값에도 그 자리에 들어온다.
+ *   · 단추 수는 32 그대로고 기본 칸 수 `[9, 16, 7]` 도 그대로다 — 예전에 저장한 칸 수를 그대로 쓴다.
  */
 final class BarPrefs {
 
@@ -46,11 +52,11 @@ final class BarPrefs {
      * 창에 차례로 보여 줄 묶음. 각 배열의 첫 칸은 묶음 이름이고 나머지가 항목이다.
      */
     static final String[][] GROUPS = {
-            {"저장소", "내장", "외장", "다운로드", "문서", "최근 파일", "최근폴더", "연결", "파일 정보"},
+            {"저장소", "내장", "외장", "최근파일", "최근폴더", "다운로드", "문서", "연결", "파일정보"},
             {"미디어 — 바로 가기", "사진", "음악", "영상"},
             {"미디어 — 파일·폴더 목록", "사진파일", "사진폴더", "음악파일", "음악폴더", "영상파일", "영상폴더"},
-            {"배치·환경", "1칸", "상·하", "좌·우", "테마", "키보드", "노트북"},
-            {"보기", "자세히", "간단", "아이콘", "가-", "가+", "아-", "아+"},
+            {"배치·환경", "1칸", "상·하", "좌·우", "테마", "키보드", ToolBar.PASTE},
+            {"보기", "자세히", "간단", "아이콘", "아·-", "아·+", "가·-", "가·+"},
     };
 
     /** 사용자 지정 툴바 순서를 저장하는 열쇠 이름 — 순서는 `>` 로 잇는다. */
@@ -89,8 +95,8 @@ final class BarPrefs {
         if (in != null) {
             for (String s : in) {
                 if (s == null) continue;
-                String name = s.trim();
-                if (isBarItem(name)) user.add(name);
+                String name = ToolBar.canonical(s);      // v1.0.29 — 옛 이름을 새 이름으로
+                if (name != null && isBarItem(name)) user.add(name);
             }
         }
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
@@ -170,8 +176,8 @@ final class BarPrefs {
         if (in != null) {
             for (String s : in) {
                 if (s == null) continue;
-                String name = s.trim();
-                if (isBarItem(name)) user.add(name);
+                String name = ToolBar.canonical(s);      // v1.0.29 — 옛 이름을 새 이름으로
+                if (name != null && isBarItem(name)) user.add(name);
             }
         }
         java.util.ArrayList<String> out = new java.util.ArrayList<>(user);
@@ -443,8 +449,8 @@ final class BarPrefs {
         LinkedHashSet<String> out = new LinkedHashSet<>();
         if (s == null || s.isEmpty()) return out;
         for (String raw : s.split(",")) {
-            String name = raw.trim();
-            if (isHideable(name)) out.add(name);
+            String name = ToolBar.canonical(raw);       // v1.0.29 — `최근 파일`·`가-` 같은 옛 이름
+            if (name != null && isHideable(name)) out.add(name);
         }
         return out;
     }

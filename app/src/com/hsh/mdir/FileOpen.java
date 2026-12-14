@@ -32,6 +32,52 @@ final class FileOpen {
         return it;
     }
 
+    /**
+     * v1.0.29 — 그 파일을 열 수 있는 **특정 앱**으로 보내는 Intent (패키지명까지 기억한 경우).
+     */
+    static Intent viewIntentFor(String absPath, String packageName) {
+        Intent it = viewIntent(absPath);
+        if (packageName != null && !packageName.isEmpty()) it.setPackage(packageName);
+        return it;
+    }
+
+    /** 이 형식을 여는 앱 하나 — [다른 앱 선택] 목록의 한 줄 (v1.0.29). */
+    static final class AppChoice {
+        final String packageName;
+        final String label;
+
+        AppChoice(String packageName, String label) {
+            this.packageName = packageName;
+            this.label = label;
+        }
+    }
+
+    /**
+     * 이 파일을 열 수 있는 설치 앱 목록 — 자기 자신(MDIR)과 중복 패키지는 뺐다 (v1.0.29).
+     * 같은 MIME 을 두 앱이 받으면 둘 다 나오고, 고른 앱의 패키지를 기억할 수 있다.
+     */
+    static java.util.List<AppChoice> viewApps(Context c, String absPath) {
+        java.util.ArrayList<AppChoice> out = new java.util.ArrayList<>();
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            java.util.List<android.content.pm.ResolveInfo> list =
+                    pm.queryIntentActivities(viewIntent(absPath), 0);
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (android.content.pm.ResolveInfo ri : list) {
+                if (ri.activityInfo == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                if (pkg == null || pkg.equals(c.getPackageName()) || !seen.add(pkg)) continue;
+                CharSequence lab = ri.loadLabel(pm);
+                String name = lab == null ? pkg : lab.toString().trim();
+                if (name.isEmpty()) name = pkg;
+                out.add(new AppChoice(pkg, name));
+            }
+        } catch (RuntimeException ignored) {
+            // 물어볼 수 없으면 빈 목록 — 부른 쪽이 '앱이 없다' 로 안내한다
+        }
+        return out;
+    }
+
     /** .apk — 안드로이드 패키지 설치기로 넘긴다. */
     static Intent installIntent(String absPath) {
         Uri u = uriFor(absPath);

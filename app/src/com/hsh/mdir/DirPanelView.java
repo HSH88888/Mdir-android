@@ -40,6 +40,12 @@ class DirPanelView extends View {
 
         /** 아이콘 보기에서 핀치로 열 수가 바뀌었다 — 설정에 저장한다 (v1.0.9). */
         void onPanelIconCols(DirPanelView v, int cols);
+
+        /**
+         * 파일·폴더를 **길게 눌렀다** (v1.0.29) — 롱탭 메뉴를 띄운다(열기·복사·삭제·공유…).
+         * `index` 는 그 항목의 목록 자리다. 키보드를 [없음] 으로 꺼 두어도 모든 조작이 된다.
+         */
+        void onPanelLongPress(DirPanelView v, int index);
     }
 
     /** 글자 크기 한계 (sp). */
@@ -115,6 +121,24 @@ class DirPanelView extends View {
     private float lastY;
     private boolean dragging;
     private boolean dragged;
+    /** v1.0.29 — 길게 누르기 (롱탭 메뉴). */
+    private final Runnable longPress = new Runnable() {
+        @Override
+        public void run() {
+            if (!dragging || pinching || dragged) return;
+            if (listener == null || panel == null) return;
+            int idx = indexAt(longPressX, longPressY);
+            if (idx < 0) return;
+            longFired = true;
+            panel.cursor = idx;
+            invalidate();
+            listener.onPanelLongPress(DirPanelView.this, idx);
+        }
+    };
+    private float longPressX;
+    private float longPressY;
+    /** 길게 누르기가 이미 불렸는가 — 손을 뗄 때 탭으로 또 열지 않게. */
+    private boolean longFired;
 
     DirPanelView(Context c) {
         this(c, 13.5f);
@@ -832,6 +856,43 @@ class DirPanelView extends View {
         return (float) Math.hypot(dx, dy);
     }
 
+    /**
+     * 화면 좌표 (x, y) 가 몇 번째 항목인가 (v1.0.29) — 롱탭 메뉴가 그 항목을 집는다.
+     * 머리줄·빈 자리·범위 밖이면 -1. 탭 처리(ACTION_UP)와 같은 계산을 쓴다.
+     */
+    int indexAt(float x, float y) {
+        if (panel == null) return -1;
+        int n = panel.rows.size();
+        if (n == 0) return -1;
+        if (y < headerH) return -1;
+        int idx;
+        if (icons) {
+            float bodyTop = headerH + 2;
+            int rowRel = (int) Math.floor((y - bodyTop + scroll.off) / Math.max(1f, tileRowH));
+            int row = scroll.top + rowRel;
+            int col = (int) ((x - pad) / Math.max(1f, tileW + tileGap));
+            if (col < 0) col = 0;
+            int colsI = Math.max(1, cols);
+            if (col >= colsI) col = colsI - 1;
+            idx = IconGrid.index(row, col, colsI, n);
+        } else {
+            int rows = Math.max(1, rowsVisible);
+            int row = scroll.rowAt(y, headerH + 2);
+            if (row < 0 || row >= rows) return -1;
+            if (simple) {
+                float colW = (getWidth() - pad * 2f) / Math.max(1, cols);
+                int col = colW <= 0 ? 0 : (int) ((x - pad) / colW);
+                if (col < 0) col = 0;
+                if (col >= cols) col = cols - 1;
+                idx = scroll.top + col * rows + row;
+            } else {
+                idx = scroll.top + row;
+            }
+        }
+        if (idx < 0 || idx >= n) return -1;
+        return idx;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         if (panel == null) return false;
@@ -843,12 +904,19 @@ class DirPanelView extends View {
                 abortFlingOnly();
                 dragging = true;
                 dragged = false;
+                longFired = false;
                 downY = lastY = ev.getY();
                 downX = ev.getX();
+                longPressX = ev.getX();
+                longPressY = ev.getY();
+                // v1.0.29 — 손을 떼지 않고 그 자리에 머물면 롱탭 메뉴.
+                removeCallbacks(longPress);
+                postDelayed(longPress, android.view.ViewConfiguration.getLongPressTimeout());
                 if (listener != null) listener.onPanelActivate(this);
                 return true;
 
             case MotionEvent.ACTION_POINTER_DOWN:
+                removeCallbacks(longPress);
                 if (ev.getPointerCount() >= 2) {
                     pinching = true;
                     dragging = false;
@@ -896,6 +964,7 @@ class DirPanelView extends View {
                             && (Math.abs(y - downY) > touchSlop
                             || Math.abs(ev.getX() - downX) > touchSlop)) {
                         dragged = true;
+                        removeCallbacks(longPress);       // v1.0.29 — 스크롤이면 롱탭 취소
                     }
                     if (dragged) {
                         // 픽셀 단위로 부드럽게 — 손을 떼면 computeScroll 이 관성으로 이어 간다.
@@ -913,6 +982,13 @@ class DirPanelView extends View {
 
             case MotionEvent.ACTION_UP: {
                 dragging = false;
+                removeCallbacks(longPress);
+                if (longFired) {          // v1.0.29 — 롱탭 메뉴가 열렸으면 탭으로 처리하지 않는다
+                    longFired = false;
+                    dragged = false;
+                    pinching = false;
+                    return true;
+                }
                 if (pinching) {
                     pinching = false;
                     dragged = false;
@@ -991,6 +1067,8 @@ class DirPanelView extends View {
                 pinching = false;
                 dragging = false;
                 dragged = false;
+                longFired = false;
+                removeCallbacks(longPress);
                 return true;
 
             default:

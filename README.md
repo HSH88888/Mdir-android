@@ -1,15 +1,15 @@
 # MDIR — 90년대 도스 MDIR III 를 안드로이드로
 
-**457 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
+**469 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
 
 코발트 블루 바탕에 시안 경로·노란 선택, 1dp 직선 박스. 도스 시절 `MDIR III` 의 2패널 화면과
 키보드 조작(Tab 전환 · F5 복사 · F6 이동)을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-### [⬇ MDIR v1.0.28 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
+### [⬇ MDIR v1.0.29 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
 
-`Mdir-v1.0.28.apk` · **467,815 바이트 (약 457 KB)** · arm64-v8a · Android 11(API 30) 이상
+`Mdir-v1.0.29.apk` · **480,103 바이트 (약 469 KB)** · arm64-v8a · Android 11(API 30) 이상
 
-![APK 457 KB](https://img.shields.io/badge/APK-467%2C815%20B%20%C2%B7%20457%20KB-blue)
+![APK 469 KB](https://img.shields.io/badge/APK-480%2C103%20B%20%C2%B7%20469%20KB-blue)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B%20%28API%2030%29-green)
 ![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 ![pure Rust](https://img.shields.io/badge/engine-pure%20Rust-orange)
@@ -18,12 +18,12 @@
 | | |
 |---|---|
 | 패키지 | `com.hsh.mdir` |
-| 버전 | **v1.0.28** (versionCode 29) |
-| APK | **467,815 바이트 (약 457 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
+| 버전 | **v1.0.29** (versionCode 30) |
+| APK | **480,103 바이트 (약 469 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
 | 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
 | 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 — **`INTERNET` 권한은 요청하지 않음** |
-| 서명 | SHA-256 `c2815caf6b87e22091c2e287049cd13d924d943e802a296f346846043eebff47` |
+| 서명 | SHA-256 `11ee4644d6c1db56c48e3b9b9fb796ab156920f70e78c78de39a60c47b2d259f` (v1.0.29 — 아래 ⚠️) |
 
 ## 스크린샷
 
@@ -32,7 +32,7 @@
 | <img src="docs/screenshots/01-recent-files.jpg" width="260"> | <img src="docs/screenshots/02-photo-icons.jpg" width="260"> | <img src="docs/screenshots/03-file-info.jpg" width="260"> |
 
 실제 기기에서 찍은 화면입니다. 촬영 시점 버전이 제목줄에 적혀 있어(v1.0.12 · v1.0.17)
-최신 v1.0.28 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
+최신 v1.0.29 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
 
 ## 왜 만들었나
 
@@ -48,47 +48,51 @@
 | 영역 | 내용 |
 |---|---|
 | **2패널** | `1칸` / `상·하` / `좌·우` 배치, `Tab` 패널 전환, 반전 커서 막대와 `▲▼` |
-| **파일 조작** | 복사(F5) · 이동(F6) · 삭제(F8) · 이름 변경(F2) · 새 폴더(F7), `Space` 다중 선택, 덮어쓰기/건너뛰기 확인, 시스템 경로 보호, 자기 하위 폴더로 복사 금지 |
+| **파일 조작** | 복사(F5) · 이동(F6) · 삭제(F8) · 이름 변경(F2) · 새 폴더(F7), **복사·잘라내기 → 다른 폴더에 붙여넣기(클립보드)**, **길게 눌러 메뉴**, **공유(ACTION_SEND)**, `Space` 다중 선택, 덮어쓰기/건너뛰기 확인, 시스템 경로 보호, 자기 하위 폴더로 복사 금지 |
 | **ZIP** | 목록 보기 · 여기 풀기 · 반대 패널로 풀기 · 선택 항목 묶기 (한글 이름, zip-slip 차단) |
-| **내장 보기(F3)** | UTF-8 줄 번호 라인뷰 · 이미지 · 바이너리 16바이트 헥사 덤프 |
+| **내장 보기(F3)** | UTF-8 줄 번호 라인뷰 · 이미지 · 바이너리 16바이트 헥사 덤프 · **모든 확장자에서 [MDIR 보기] ↔ [다른 앱] 선택(패키지까지 기억)** |
 | **찾기** | F9 재귀 검색(`*`, `?`), `[🎤]` 로 말해서 찾기 |
 | **아이콘 보기** | 2~8열 격자에 실제 썸네일, 두 손가락 핀치로 열 수 조절 |
 | **미디어** | 사진·음악·영상 목록(`MediaStore`, 최대 10만 개), 사진 뷰어(화면 전체·회전·자동 넘김), 내장 동영상 플레이어(화면을 돌려도 보던 자리에서 이어 보기) |
 | **[파일 정보]** | 오른쪽 세로 패널 — 사진·영상을 **자르지 않고** 창에 가장 크게(정방향/90° 중 넓은 쪽, Rust 계산) 사진 높이에 딱 맞춰 그리고 정보 글자를 바로 밑에 잇는다, 영상은 그 자리에서 바로 재생(`▶` 탭), 경계선을 끌어 폭 조절(두 번 탭 = 기본 폭, 끄는 동안 화면 떨림 없음) |
 | **폴더 용량** | 폴더에 커서를 세우면 그 아래 전체를 세어 `파일 12개 · 폴더 3개` / `총 1.25 GB` (Rust 재귀 계산 · 커서가 떠나면 즉시 중단) |
 | **저장소** | 내장 저장소 · SD카드 · USB OTG · `[최근 파일]`(MediaStore 에서 즉시) · `[최근폴더]`(파일이 최근에 바뀐 폴더부터 — 탭하면 그 폴더로) |
-| **화면 다듬기** | 파랑/블랙 테마, 글자 9~27pt, 툴바 단추를 손가락으로 끌어 순서 바꾸기 · 버튼 설정, 접이식 폰·노트북 모드용 도킹 키보드 |
+| **화면 다듬기** | 파랑/블랙 테마, 글자 9~27pt, 툴바 단추를 손가락으로 끌어 순서 바꾸기 · 버튼 설정, **키보드 4종**(없음 · 한손 3×4 박스 · 두 줄 · 쿼티) |
 | **한글 파일명** | 겹모음(ㅘ) · 겹받침(값) · 받침 넘김(갑사)까지 조합 처리, 목록·검색·이름 변경·ZIP |
 
 ## 설치
 
-1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.28.apk` 를 받습니다.
+1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.29.apk` 를 받습니다.
 2. 폰에서 그 파일을 열고, 처음이면 **출처를 알 수 없는 앱 설치**를 한 번 허용합니다.
 3. 저장소 전체 접근 권한을 켜라는 노란 줄이 뜨면 `[모든 파일 권한 켜기]` 를 눌러 설정에서 허용합니다.
-4. v1.0.0~v1.0.11 이 깔려 있으면 그대로 덮어 설치됩니다(같은 서명 키, 아래 ⚠️ 참고).
+4. **v1.0.3 ~ v1.0.23** 이 깔려 있으면 그대로 덮어 설치됩니다 — v1.0.29 는 그 버전들과 같은 키입니다(아래 ⚠️).
 
-- **⚠️ v1.0.24 부터의 서명 키** — 이 빌드는 저장소에 남아 있던 `app/mdir.keystore`(CN=MDIR, O=HSH88888)로 서명했습니다.
-  v1.0.12~v1.0.23 을 서명한 키가 작업 환경에 남아 있지 않아, **그 버전이 깔린 기기에서는 앱을 지운 뒤**
-  설치해야 합니다(설정·툴바 순서는 초기화됩니다). v1.0.24 는 공개 릴리스가 없었고, v1.0.25 부터는 같은 키라 앞으로는 덮어 설치됩니다.
+- **⚠️ 서명 키 안내 (2026-12-15 기준 사실 그대로)** — v1.0.29 는 `Mdir-signing-keystore.p12`
+  (CN=MDIR, O=HSH, SHA-256 `11ee4644…2d259f`)로 서명했습니다. v1.0.3 ~ v1.0.23 과 같은 키입니다.
+  v1.0.25 ~ v1.0.28 빌드는 다른 키(`c2815caf…3eebff47`)로 서명돼 있었는데 **그 키 파일이 작업 환경에 남아 있지 않아**
+  같은 키로 이어 갈 수 없었습니다. 그래서 **v1.0.25 ~ v1.0.28 이 깔린 기기에서는 앱을 지운 뒤 설치**해야 합니다
+  (설정·툴바 순서는 초기화됩니다). 앞으로의 버전은 v1.0.29 키로 이어집니다.
 - 32비트(armeabi-v7a) 기기에서는 설치되지 않습니다.
 - Play 스토어에 없는 앱이라 Play 프로텍트가 한 번 더 확인할 수 있습니다(정상 동작).
 
 ## English
 
-**MDIR** is a **453 KB**, ad-free Android file manager that brings back the two-panel DOS look and
+**MDIR** is a **469 KB**, ad-free Android file manager that brings back the two-panel DOS look and
 keyboard workflow of the 1990s Korean file manager *MDIR III*. The file engine is pure Rust
 (`libmdir.so`, zero external crates in the engine; a single `jni` crate is the bridge); the UI is plain Android Java — **no third-party SDKs,
 no ads, no analytics, and the app does not even request the `INTERNET` permission**.
 
 - Two panels (single / stacked / side-by-side), `Tab` to switch, DOS-style inverted cursor
+- Copy / cut → **paste in another folder** (clipboard), long-press menu on any file, `ACTION_SEND` share
 - Copy · move · delete · rename · new folder (F5/F6/F8/F2/F7), multi-select with `Space`
 - ZIP browse / extract / create, built-in text · image · hex viewer (F3), recursive search (F9), voice search
 - Icon grid (2–8 columns) with real thumbnails, photo · music · video lists from `MediaStore`,
   built-in photo viewer and video player, SD card and USB OTG
 - Folder info panel: file count, folder count and total size of the selected folder
   (recursive Rust scan, cancelled the moment the cursor moves; symlinks are never followed)
-- Blue/black themes, 9–27 pt text, draggable fully re-orderable toolbar, dockable keyboard for
-  foldables and laptop mode, Korean filename handling (compound vowels/finals)
+- Blue/black themes, 9–27 pt text, draggable fully re-orderable toolbar,
+  **4 keyboards** (none · one-hand 3×4 box · two-row · QWERTY), Korean filename handling (compound vowels/finals)
+- Open **any** file type with either the built-in viewer or a chosen app — the app (package) is remembered per extension
 
 **Download:** [latest release](https://github.com/HSH88888/Mdir-android/releases/latest) —
 `arm64-v8a`, Android 11 (API 30)+. Sideload: allow “install unknown apps” once.
@@ -96,6 +100,96 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 ---
 
 ## 변경 기록
+
+### v1.0.29 에서 바뀐 것 — 키보드 4종 · `[연결]` 창 버그 · 모든 확장자 · 붙여넣기 · 롱탭 · 새 이름
+
+#### 1. `[키보드]` 하나로 네 가지 — `[없음]` `[박스]` `[두 줄]` `[쿼티]`
+
+```
+┌ 내장 ┐┌ 외장 ┐┌ 최근파일 ┐┌ 최근폴더 ┐┌ 다운로드 ┐ …
+[테마][키보드][붙여넣기][버튼 설정][순서 변경]         ← 키보드를 누르면 바로 아래에
+            ┌없음┬박스┬두 줄┬쿼티┐
+```
+
+- **[노트북] 단추를 없앴습니다.** `[키보드]` 는 늘 `키보드` 라는 글자만 쓰고, 켜져 있으면(모드 1~3)
+  노란 바탕입니다. 누르면 **단추 바로 아래**에 `[없음] [박스] [두 줄] [쿼티]` 네 칸이 가로로 뜨고,
+  고르면 그 자리에서 바뀌며 닫힙니다(바깥 누름·뒤로 가기로도 닫힘 · `showKeyPicker`/`setKeyboardMode`).
+- `keyboardMode` — `0 = 없음`(도스 기능키 줄) · `1 = 박스` · `2 = 두 줄`(예전 도킹 키보드) · `3 = 쿼티`(6행 풀 키보드).
+  고른 모드는 `keymode` 로 저장되고, 예전 `keys`(ON/OFF) 값은 읽을 때 옮깁니다(true → 두 줄, false → 없음).
+- **`[박스]` 키보드**는 새로 만든 오른쪽 아래 한손 3×4 베이지 기계식 키패드입니다 (`BoxKeyboard` · `BoxLayout`):
+
+```
+[음성] [▲] [상위..]
+[◀]  [Enter] [▶]
+[보기] [▼] [복사]
+[이름] [선택] [삭제]
+```
+
+  키 하나 42dp·간격 3dp, 판 전체 약 138dp 라 오른손 엄지만으로 방향·열기·복사·삭제를 짚습니다.
+  토큰은 두 줄 키보드와 같은 이름(`VOICE`·`UP`·`F3`·`F8` …)이라 `onPadKey` 가 그대로 받습니다.
+
+#### 2. `[연결]` 창이 닫히지 않고 화면이 새까매지던 버그 + **모든 확장자** 연결
+
+- `[연결]` 창에 **`[닫기]`** 단추를 더했습니다. 예전에는 기억한 연결이 하나라도 있으면 닫기 단추가 없어서,
+  뒤로 가기·바깥 누름(`index = -1`)이 **`모두 재설정` 가지로 빠져 연결을 전부 지운 뒤 창을 다시 띄웠습니다.**
+  이제 `index < 0` 과 `[닫기]` 는 **아무것도 지우지 않고 그냥 닫습니다**(`linkDialog`).
+- `DosDialog` 가 새 창을 띄우기 전에 **같은 판에 남아 있는 창을 먼저 닫습니다**(`closeOpenOn`).
+  반투명 검정 막(`0x99000000`)이 한 겹씩 쌓여 화면이 새까맣게 되던 증상이 사라집니다.
+  창 바깥(어두운 막)을 누르면 닫히고, 창 안쪽 탭은 바깥 누름으로 새지 않습니다.
+- 파일 작업 창·`[연결]`·도움말·`[외장]`·F5/F6/F7/F8/F9·ZIP·정렬 창을 **`stage`(목록 칸) 대신
+  `overlayHost()`(화면 전체)** 에 얹어 키보드·`[파일정보]` 에 잘리지 않습니다.
+- **모든 확장자 연결** — 사진·동영상뿐 아니라 글(`.txt` `.md` `.json` `.log` `.yml` …)과
+  `.pdf` `.hwp` `.mp3` 같은 파일도 열 때 `[MDIR 보기] ↔ [다른 앱 선택]` 을 묻습니다.
+  다른 앱을 고르면 **설치된 앱 목록**에서 고르고 **패키지명까지 기억**합니다(`ExtLink.APP_PKG`, `3:com.foo.bar`).
+  `[연결]` 창에서 확장자별 연결을 모두 보고, 하나씩 해제하거나 모두 재설정할 수 있습니다.
+
+#### 3. 동영상 `[종료]` 단추와 목록 `[다음 ▶]`
+
+- 동영상 제어 바 맨 끝에 **`[종료]`** 를 더했습니다(단추 11 → 12칸, `PlayerBars.CLOSE`).
+  사진 크게 보기의 `[종료]` 와 같은 뜻이고, 좁은 화면에서도 줄 수를 다시 세므로 잘리지 않습니다.
+- `영상`·`영상파일`·`최근파일`·`최근폴더`·`검색` 목록에서 동영상을 열어도 **그 목록의 모든 영상**을 모아
+  `[◀ 이전]`/`[다음 ▶]` 가 됩니다 — 예전에는 `!searchMode && !scanMode()` 인 폴더 목록에서만 모았습니다.
+
+#### 4. 복사·잘라내기 → **붙여넣기**, 길게 누르기 메뉴, 공유
+
+- `F5 복사` / `F6 이동` 창에 **[복사만 해 두기] / [잘라내기만 해 두기]** 를 더했습니다.
+  반대편으로 바로 보내지 않고 **클립보드에 담아** 두었다가, 옮길 폴더로 가서 `[붙여넣기 (N개)]` 로 넣습니다
+  (`Clip` — 잘라내기로 담으면 이동, 성공하면 클립보드를 비웁니다. 복사는 여러 번 쓸 수 있게 남깁니다).
+  **1칸 모드에서도** 복사 → 다른 폴더 → 붙여넣기가 됩니다.
+- 툴바 `[∨]` 안에 **[붙여넣기]** 단추(담긴 개수가 글자에 나옴)를 두었습니다.
+- **파일·폴더를 길게 누르면 메뉴**가 뜹니다(`DirPanelView.indexAt` → `onPanelLongPress`):
+  `열기 / 연결 프로그램 / 복사 / 잘라내기 / 붙여넣기 / 이름 바꾸기 / 삭제 / 공유 / 선택 / 새 폴더 / 닫기`.
+  **키보드를 `[없음]` 으로 꺼 두어도** 모든 조작이 됩니다. `..` 줄에서는 열기·붙여넣기·새 폴더만 나옵니다.
+- **외부 앱 공유** — `ACTION_SEND` / `ACTION_SEND_MULTIPLE` + `content://` URI 로 카카오톡·메시지·메일 등에 보냅니다.
+- 자기 자신이나 그 안의 폴더에는 붙여넣지 않습니다(`Clip.allowed`).
+
+#### 5. 보기 줄 순서와 단추 크기
+
+- 보기 줄 기본 차례: **`자세히` `간단` `아이콘` `아·-` `아·+` `가·-` `가·+`** — 크기 단추 넷을 아이콘 뒤로 모으고
+  글자에 가운뎃점(`·`)을 넣어 두 글자 단추로 키웠습니다.
+- 단추가 커진 만큼 좁은 화면에서는 한 줄이 늘어날 수 있습니다 — 갤럭시 S25 세로(405dp)에서 2줄 → **3줄**입니다
+  (`ToolBarTest` 가 이 값을 그대로 검사합니다).
+
+#### 6. 1열 이름·순서
+
+- `최근 파일` → **`최근파일`**, `파일 정보` → **`파일정보`** (붙여 쓰기).
+- 1열 기본 차례: **`내장` `외장` `최근파일` `최근폴더` `다운로드` `사진` `문서` `연결` `파일정보`**.
+- 저장해 둔 `bar_order`·`barhidden`·`bar_zone_counts` 에 옛 이름(`최근 파일`·`파일 정보`·`가-`·`아+`)이 있어도
+  `ToolBar.canonical` 이 **새 이름으로 옮기고**, 없어진 `[노트북]` 은 버리며, 새 단추 `[붙여넣기]` 는
+  `[키보드]` 바로 뒤에 들어옵니다. 단추 수는 32 그대로라 기본 칸 수 `[9, 16, 7]` 도 그대로입니다.
+
+#### 시험
+
+| 시험 | 결과 |
+|---|---|
+| JVM `tools/unittest` | **1,585개 / 28종** (`Clip` 30 · `BoxLayout` 34 신규 · `ExtLink` 42 → 61 · `BarPrefs` 165 → 185 · `ToolBar` 221 → 224 · `PlayerBars` 26 → 29) |
+| JNI `tools/jnitest` | **126개** (version `1.0.29` 포함) |
+| Rust `cargo test` (엔진) | **101개** — `mdir-core` 는 버전 문자열만 올렸다 |
+
+- `versionCode 30 · versionName 1.0.29`, APK **480,103 바이트 (469 KB)**,
+  SHA-256 `8ea9339a3707a7af04448ec099ea96b0dcceb92cba5f8e6308c6f0dcd82c3b7f`,
+  서명 인증서 SHA-256 `11ee4644…2d259f` (v1.0.3 ~ v1.0.23 과 같은 키 — 위 ⚠️ 참고).
+- 시안: `tools/preview_129.py` → `downloads/mdir-1.0.29-preview.png` (키보드 4종 선택·박스 키보드·롱탭 메뉴).
 
 ### v1.0.28 에서 바뀐 것 — `[파일 정보]` 영상은 무음으로 시작·스피커 단추, 경계선 손잡이 눈금 13줄
 

@@ -695,6 +695,8 @@ class VideoPlayer {
                     PlayerState.volumeLabel(volumeNow()[0], volumeNow()[1]), true, 12.5f);
             drawKey(c, keyR[PlayerBars.BRIGHT],
                     PlayerState.brightLabel(brightness()), true, 12.5f);
+            // v1.0.29 — 맨 끝 [종료] — 사진 뷰어와 같은 눈에 띄는 단추.
+            drawKey(c, keyR[PlayerBars.CLOSE], "종료", true, 13f);
 
             // 오류 안내 — [다른 앱으로 열기]
             if (error != null) {
@@ -943,6 +945,10 @@ class VideoPlayer {
             }
             if (keyR[PlayerBars.LOCK].contains(x, y)) {
                 setLocked(true);
+                return;
+            }
+            if (keyR[PlayerBars.CLOSE].contains(x, y)) {      // v1.0.29 — [종료]
+                if (listener != null) listener.onClose(index, pathNow());
                 return;
             }
             // 시크바를 그냥 콕 눌렀을 때 — 그 자리로 이동

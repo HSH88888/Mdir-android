@@ -75,8 +75,8 @@ public class BarPrefsTest {
                 java.util.Arrays.toString(BarPrefs.GROUPS[0]));
         check("[글자] 는 목록에서 뺐다", !BarPrefs.isHideable("글자"), "");
         check("[음성] 은 목록에서 뺐다 (키보드 [음성 명령])", !BarPrefs.isHideable("음성"), "");
-        check("보기 묶음 = 자세히 간단 아이콘 가- 가+ 아- 아+", same(BarPrefs.GROUPS[4],
-                "보기", "자세히", "간단", "아이콘", "가-", "가+", "아-", "아+"),
+        check("보기 묶음 = 자세히 간단 아이콘 아·- 아·+ 가·- 가·+ (v1.0.29)", same(BarPrefs.GROUPS[4],
+                "보기", "자세히", "간단", "아이콘", "아·-", "아·+", "가·-", "가·+"),
                 java.util.Arrays.toString(BarPrefs.GROUPS[4]));
 
         System.out.println("[저장 문자열]");
@@ -180,14 +180,16 @@ public class BarPrefsTest {
         check("구역 합 9 + 16 + 7 = 32", ToolBar.zone(ToolBar.ZONE_TOP).length
                 + ToolBar.zone(ToolBar.ZONE_MORE).length + ToolBar.zone(ToolBar.ZONE_BOTTOM).length == 32, "");
         // 예전(한 줄기) 저장값이 구역을 넘어 뒤섬여 있어도 1열 → 접히는 부분 → 보기 줄로 바로 선다
-        String[] mixed = {"아+", "노트북", "내장"};
+        String[] mixed = {"아·+", "노트북", "내장"};
         String[] fixed = BarPrefs.normalizeOrder(mixed);
         check("뒤섬인 저장값 — 1열이 먼저 (내장)", fixed[0].equals("내장"), fixed[0]);
-        check("뒤섬인 저장값 — 1열 나머지는 기본 차례", fixed[1].equals("외장") && fixed[8].equals("파일 정보"),
+        check("뒤섬인 저장값 — 1열 나머지는 기본 차례", fixed[1].equals("외장") && fixed[8].equals("파일정보"),
                 fixed[1] + "…" + fixed[8]);
-        check("뒤섬인 저장값 — 노트북은 접히는 부분 첫 칸", fixed[ToolBar.zoneStart(ToolBar.ZONE_MORE)].equals("노트북"),
+        // v1.0.29 — [노트북] 은 없어진 단추라 저장값에서 버려지고, 접히는 부분은 기본 첫 칸(사진파일)이 된다.
+        check("뒤섬인 저장값 — 없어진 [노트북] 은 버린다", !has(fixed, "노트북")
+                && fixed[ToolBar.zoneStart(ToolBar.ZONE_MORE)].equals("사진파일"),
                 fixed[ToolBar.zoneStart(ToolBar.ZONE_MORE)]);
-        check("뒤섬인 저장값 — 아+ 는 보기 줄 첫 칸", fixed[ToolBar.zoneStart(ToolBar.ZONE_BOTTOM)].equals("아+"),
+        check("뒤섬인 저장값 — 아+ 는 보기 줄 첫 칸", fixed[ToolBar.zoneStart(ToolBar.ZONE_BOTTOM)].equals("아·+"),
                 fixed[ToolBar.zoneStart(ToolBar.ZONE_BOTTOM)]);
         check("뒤섬인 저장값도 32칸", fixed.length == 32, "" + fixed.length);
         check("구역 안 차례는 지킨다 (사진·문서 순서)",
@@ -210,11 +212,11 @@ public class BarPrefsTest {
         String[] a = def.clone();
         boolean okA = BarPrefs.moveTo(a, 5, 0);
         check("moveTo 뒤→앞 — 된다", okA, "");
-        check("moveTo 뒤→앞 — 최근 파일이 첫 칸", a[0].equals("최근 파일"), a[0]);
-        check("moveTo 뒤→앞 — 내장·외장·다운로드가 한 칸씩 밀린다",
-                a[1].equals("내장") && a[2].equals("외장") && a[3].equals("다운로드"),
+        check("moveTo 뒤→앞 — 사진이 첫 칸 (def 의 5번째)", a[0].equals("사진"), a[0]);
+        check("moveTo 뒤→앞 — 내장·외장·최근파일이 한 칸씩 밀린다",
+                a[1].equals("내장") && a[2].equals("외장") && a[3].equals("최근파일"),
                 a[1] + "," + a[2] + "," + a[3]);
-        check("moveTo 뒤→앞 — 길이·나머지 그대로", a.length == 32 && a[4].equals("사진") && a[5].equals("문서"),
+        check("moveTo 뒤→앞 — 길이·나머지 그대로", a.length == 32 && a[4].equals("최근폴더") && a[5].equals("다운로드"),
                 "" + a.length);
 
         // 앞으로 — 집은 칸을 꺼내 사이를 왼쪽으로 밀고 목표 자리에 끼운다
@@ -222,14 +224,14 @@ public class BarPrefsTest {
         boolean okB = BarPrefs.moveTo(b, 0, 3);
         check("moveTo 앞→뒤 — 된다", okB, "");
         check("moveTo 앞→뒤 — 내장이 네 번째 칸", b[3].equals("내장"), b[3]);
-        check("moveTo 앞→뒤 — 외장·다운로드·사진이 한 칸씩 올라온다",
-                b[0].equals("외장") && b[1].equals("다운로드") && b[2].equals("사진"),
+        check("moveTo 앞→뒤 — 외장·최근파일·최근폴더가 한 칸씩 올라온다",
+                b[0].equals("외장") && b[1].equals("최근파일") && b[2].equals("최근폴더"),
                 b[0] + "," + b[1] + "," + b[2]);
 
         // 삽입 이동은 한 칸 이웃도 바로 처리한다 (맞바꿈과 같은 결과)
         String[] c = def.clone();
         BarPrefs.moveTo(c, 1, 2);
-        check("moveTo 이웃 한 칸 — 외장·다운로드가 바뀐다", c[1].equals("다운로드") && c[2].equals("외장"),
+        check("moveTo 이웃 한 칸 — 외장·최근파일이 바뀐다", c[1].equals("최근파일") && c[2].equals("외장"),
                 c[1] + "," + c[2]);
 
         // 경계 — 같은 구역 끝↔끝, 자리 같음, 범위 밖
@@ -290,7 +292,7 @@ public class BarPrefsTest {
         check("1열→접히는 부분 — 새 자리 8", i1 == 8, "" + i1);
         check("1열→접히는 부분 — 칸 수 8 · 17 · 7", sameInts(c1, 8, 17, 7), java.util.Arrays.toString(c1));
         check("1열→접히는 부분 — 접히는 부분 첫 칸이 내장", o1[8].equals("내장"), o1[8]);
-        check("1열→접히는 부분 — 1열 끝은 파일 정보", o1[7].equals("파일 정보"), o1[7]);
+        check("1열→접히는 부분 — 1열 끝은 파일 정보", o1[7].equals("파일정보"), o1[7]);
         check("1열→접히는 부분 — 그 뒤가 사진파일", o1[9].equals("사진파일"), o1[9]);
         check("1열→접히는 부분 — 단추 32개 그대로", o1.length == 32 && noDupes(o1), "" + o1.length);
 
@@ -300,7 +302,7 @@ public class BarPrefsTest {
         check("접히는 부분→1열 끝 — 새 자리 8", i2 == 8, "" + i2);
         check("접히는 부분→1열 끝 — 칸 수 10 · 15 · 7", sameInts(c2, 10, 15, 7), java.util.Arrays.toString(c2));
         check("접히는 부분→1열 끝 — 1열 끝이 사진파일, 파일 정보는 한 칸 밀린다",
-                o2[8].equals("사진파일") && o2[9].equals("파일 정보"), o2[8] + "/" + o2[9]);
+                o2[8].equals("사진파일") && o2[9].equals("파일정보"), o2[8] + "/" + o2[9]);
 
         String[] o3 = def.clone();
         int[] c3 = dc.clone();
@@ -315,16 +317,16 @@ public class BarPrefsTest {
         int i4 = BarPrefs.moveAcrossZones(o4, c4, 2, ToolBar.ZONE_BOTTOM, 3);
         check("1열→보기 줄 가운데 — 새 자리 27", i4 == 27, "" + i4);
         check("1열→보기 줄 가운데 — 칸 수 8 · 16 · 8", sameInts(c4, 8, 16, 8), java.util.Arrays.toString(c4));
-        check("1열→보기 줄 가운데 — 보기의 네 번째 칸", o4[27].equals("다운로드") && o4[26].equals("아이콘")
-                && o4[28].equals("가-"), o4[26] + "/" + o4[27] + "/" + o4[28]);
+        check("1열→보기 줄 가운데 — 보기의 네 번째 칸", o4[27].equals("최근파일") && o4[26].equals("아이콘")
+                && o4[28].equals("아·-"), o4[26] + "/" + o4[27] + "/" + o4[28]);
 
         // 같은 구역 안에서는 칸 수가 그대로다
         String[] s1 = def.clone();
         int[] sc1 = dc.clone();
         int si1 = BarPrefs.moveAcrossZones(s1, sc1, 0, ToolBar.ZONE_TOP, 3);
         check("같은 구역 삽입 — 새 자리 2 (칸을 뺀 뒤 자리)", si1 == 2, "" + si1);
-        check("같은 구역 삽입 — 외장·다운로드가 당겨지고 내장이 셋째", s1[0].equals("외장")
-                && s1[1].equals("다운로드") && s1[2].equals("내장") && s1[3].equals("사진"),
+        check("같은 구역 삽입 — 외장·최근파일이 당겨지고 내장이 셋째", s1[0].equals("외장")
+                && s1[1].equals("최근파일") && s1[2].equals("내장") && s1[3].equals("최근폴더"),
                 s1[0] + "," + s1[1] + "," + s1[2] + "," + s1[3]);
         check("같은 구역 삽입 — 칸 수 그대로", sameInts(sc1, 9, 16, 7), java.util.Arrays.toString(sc1));
 
@@ -358,7 +360,7 @@ public class BarPrefsTest {
         String[] b2 = def.clone();
         int[] bc2 = dc.clone();
         check("음수 자리는 맨 앞으로", BarPrefs.moveAcrossZones(b2, bc2, 5, ToolBar.ZONE_TOP, -3) == 0
-                && b2[0].equals("최근 파일"), b2[0]);
+                && b2[0].equals("사진"), b2[0]);
         check("차례·칸 수가 null 이면 -1", BarPrefs.moveAcrossZones(null, dc, 0, 0, 0) == -1
                 && BarPrefs.moveAcrossZones(def.clone(), null, 0, 0, 0) == -1, "");
 
@@ -375,11 +377,11 @@ public class BarPrefsTest {
                 BarPrefs.decodeOrder("아+>노트북>내장", "")[0].equals("내장"),
                 BarPrefs.decodeOrder("아+>노트북>내장", "")[0]);
         check("칸 수가 있으면 옮긴 자리를 살린다",
-                BarPrefs.decodeOrder("아+>노트북>내장", "8,16,7")[0].equals("아+"),
+                BarPrefs.decodeOrder("아+>노트북>내장", "8,16,7")[0].equals("아·+"),
                 BarPrefs.decodeOrder("아+>노트북>내장", "8,16,7")[0]);
         check("한 줄기 정규화 — 빠진 단추는 앞 단추 뒤에 병합",
-                BarPrefs.normalizeOrder(new String[]{"아+", "노트북", "내장"}, dc).length == 32,
-                "" + BarPrefs.normalizeOrder(new String[]{"아+", "노트북", "내장"}, dc).length);
+                BarPrefs.normalizeOrder(new String[]{"아·+", "노트북", "내장"}, dc).length == 32,
+                "" + BarPrefs.normalizeOrder(new String[]{"아·+", "노트북", "내장"}, dc).length);
 
         // v1.0.26 — 예전 차례(최근폴더가 없던 저장값)에 새 단추가 [최근 파일] 바로 뒤로 들어온다
         StringBuilder oldEnc = new StringBuilder();
@@ -390,10 +392,10 @@ public class BarPrefsTest {
         }
         String[] migrated = BarPrefs.decodeOrder(oldEnc.toString(), "9,16,7");
         check("옛 차례(최근폴더 없음) → 32칸", migrated.length == def.length, "" + migrated.length);
-        check("최근폴더가 최근 파일 바로 뒤", ToolBar.indexIn(migrated, "최근 파일") + 1
+        check("최근폴더가 최근 파일 바로 뒤", ToolBar.indexIn(migrated, "최근파일") + 1
                 == ToolBar.indexIn(migrated, "최근폴더"), java.util.Arrays.toString(migrated));
         check("옛 차례는 1열 9칸 안에 그대로 (파일 정보가 아홉째)",
-                ToolBar.zoneLocal(dc, ToolBar.indexIn(migrated, "파일 정보")) == 8, "");
+                ToolBar.zoneLocal(dc, ToolBar.indexIn(migrated, "파일정보")) == 8, "");
 
         // 상태줄
         check("상태줄 — 기본이면 기본이라고", BarPrefs.orderSummary(def, dc).contains("기본"),

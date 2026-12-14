@@ -41,7 +41,8 @@ public class PlayerBarsTest {
         check("칸 수 4", PlayerBars.columns(380f, 1f) == 4, "" + PlayerBars.columns(380f, 1f));
         check("줄 수 3", PlayerBars.rows(380f, 1f) == 3, "" + PlayerBars.rows(380f, 1f));
         int[] per = PlayerBars.perRow(380f, 1f);
-        check("줄마다 4·4·3칸", per.length == 3 && per[0] == 4 && per[1] == 4 && per[2] == 3,
+        // v1.0.29 — [종료] 가 더해져 단추가 12개가 됐다 (4칸씩 4·4·4).
+        check("줄마다 4·4·4칸", per.length == 3 && per[0] == 4 && per[1] == 4 && per[2] == 4,
                 per[0] + "," + per[1] + "," + per[2]);
 
         System.out.println("[펼친·가로 화면 673dp — 6칸씩 2줄]");
@@ -62,8 +63,8 @@ public class PlayerBarsTest {
         float keysTop = h - bh + PlayerBars.keysTop(0f, dp);
         float[][] k = PlayerBars.keys(0f, w, keysTop, dp);
 
-        System.out.println("[단추 자리 — 11개, 모두 손가락 크기, 겹침 없음]");
-        check("자리 11개", k.length == PlayerBars.COUNT, "" + k.length);
+        System.out.println("[단추 자리 — 12개([종료] 포함), 모두 손가락 크기, 겹침 없음]");
+        check("자리 12개", k.length == PlayerBars.COUNT && k.length == 12, "" + k.length);
         boolean tall = true;
         boolean inside = true;
         for (float[] r : k) {
@@ -85,6 +86,10 @@ public class PlayerBarsTest {
                 && k[PlayerBars.BACK10][1] < k[PlayerBars.ROT][1], "");
         check("마지막 줄 아래가 화면 안",
                 k[PlayerBars.BRIGHT][1] + k[PlayerBars.BRIGHT][3] <= h + 0.01f, "");
+        // v1.0.29 — 맨 끝 [종료] 는 마지막 줄 맨 오른쪽
+        check("[종료] 가 맨 끝 칸", PlayerBars.CLOSE == PlayerBars.COUNT - 1, "" + PlayerBars.CLOSE);
+        check("[종료] 는 밝기와 같은 줄·오른쪽", near(k[PlayerBars.CLOSE][1], k[PlayerBars.BRIGHT][1])
+                && k[PlayerBars.CLOSE][0] > k[PlayerBars.BRIGHT][0], "");
 
         System.out.println("[잘리지 않는 폭]");
         float minW = 999f;

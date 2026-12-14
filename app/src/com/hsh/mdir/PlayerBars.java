@@ -12,7 +12,10 @@ package com.hsh.mdir;
  *   ━━━━━●━━━━━━━━━━━━━━━━
  *   [◀ 이전] [⏸ 일시정지] [다음 ▶] [잠금]
  *   [-10초] [+10초] [배속 1.0x] [비율 맞춤]
- *   [회전 0°] [소리 8/15] [밝기 60%]
+ *   [회전 0°] [소리 8/15] [밝기 60%] [종료]
+ *
+ * v1.0.29 — 단추를 11 → **12칸**으로 늘려 맨 끝에 **[종료]** 를 넣었다(사진 뷰어의 [종료] 와 같은 뜻).
+ * 칸 수·줄 수는 폭에서 다시 세므로(4칸씩 3줄 / 6칸씩 2줄) 좁은 화면에서도 잘리지 않는다.
  *
  * 자리 계산은 안드로이드에 기대지 않는다 — JVM 단위 시험(`PlayerBarsTest`)이
  * 높이·겹침·바깥으로 나감을 그대로 검사한다.
@@ -50,7 +53,9 @@ class PlayerBars {
     static final int ROT = 8;
     static final int VOL = 9;
     static final int BRIGHT = 10;
-    static final int COUNT = 11;
+    /** v1.0.29 — 맨 끝 **[종료]** (사진 뷰어처럼 눈에 띄는 큰 단추). */
+    static final int CLOSE = 11;
+    static final int COUNT = 12;
 
     private PlayerBars() {
     }

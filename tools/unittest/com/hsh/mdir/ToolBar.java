@@ -66,6 +66,17 @@ package com.hsh.mdir;
  *   · 저장해 둔 차례에 없던 단추는 {@link BarPrefs#normalizeOrder} 가 **기본 앞 단추 뒤**에
  *     끼워 넣으므로, 예전에 [순서 변경]으로 차례를 바꿔 둔 기기에도 [최근 파일] 옆에 나온다.
  *
+ * v1.0.29 툴바 — 사용자가 정한 이름·차례·키보드 (2026-12-15):
+ *   · **[노트북] 단추를 없앴다** — [키보드] 하나로 4가지를 고른다(없음·박스·두 줄·쿼티, `MainActivity.keyboardMode`).
+ *   · 1열 이름을 붙여 쓴다: `최근 파일` → **최근파일**, `파일 정보` → **파일정보**.
+ *     1열 차례도 사용자가 정한 대로 **내장 외장 최근파일 최근폴더 다운로드 사진 문서 연결 파일정보**.
+ *   · 보기 줄 차례: **자세히 간단 아이콘 아·- 아·+ 가·- 가·+** — 크기 단추 넷을 아이콘 뒤에 모으고
+ *     글자에 가운뎃점(`·`)을 넣어 두 글자 단추로 키웠다.
+ *   · **[붙여넣기]** 를 [키보드] 바로 뒤(접히는 부분)에 더했다 — 클립보드에 담아 둔 항목을
+ *     지금 폴더에 붙여 넣는다(`MainActivity.pasteClip`).
+ *   · 단추 수는 32 그대로다(노트북 −1, 붙여넣기 +1) — 구역 칸 수 기본값 `[9, 16, 7]` 도 그대로.
+ *   · 예전에 저장한 차례·숨김에 남은 옛 이름은 {@link #canonical} 이 새 이름으로 옮긴다.
+ *
  * v1.0.12 툴바 — 사진·음악·영상 기능을 더했다.
  *   · 늘 보이는 1·3줄은 v1.0.11 그대로 둔다(그가 맞춰 둔 2줄 배치를 건드리지 않으려고).
  *   · [∨] 안에 미디어 8칸(사진파일·사진폴더·음악·음악파일·음악폴더·영상·영상파일·영상폴더)을
@@ -83,17 +94,23 @@ final class ToolBar {
      */
     static final String ORDER = "순서 변경";
 
-    /** 1줄 — 저장소·폴더 이동 + 사진 바로 가기 + [연결] + [파일 정보] 토글 (늘 보임).
-     *  v1.0.18 — [연결] 을 보기 줄에서 여기, `최근 파일` 바로 뒤로 올렸다. */
-    static final String[] TOP = {"내장", "외장", "다운로드", "사진", "문서", "최근 파일", "최근폴더", "연결", "파일 정보"};
+    /** v1.0.29 — 클립보드에 담아 둔 항목을 지금 폴더에 붙여 넣는다. MORE 보다 먼저 선언한다. */
+    static final String PASTE = "붙여넣기";
+
+    /** 1열 — 저장소·폴더 이동 + 사진 바로 가기 + [연결] + [파일정보] 토글 (늘 보임).
+     *  v1.0.29 — 사용자가 정한 차례·이름: 내장 외장 **최근파일 최근폴더** 다운로드 사진 문서 연결 **파일정보**. */
+    static final String[] TOP = {"내장", "외장", "최근파일", "최근폴더", "다운로드", "사진", "문서", "연결", "파일정보"};
 
     /** [∨] 안 1줄 — 미디어 바로 가기와 파일·폴더 목록 (v1.0.12). */
     static final String[] MEDIA = {"사진파일", "사진폴더", "음악", "음악파일", "음악폴더", "영상", "영상파일", "영상폴더"};
 
-    /** [∨] 내림 버튼으로 넣고 빼는 줄들 — 미디어, 그리고 배치·환경 + [버튼 설정] + [순서 변경]. */
+    /**
+     * [∨] 내림 버튼으로 넣고 빼는 줄들 — 미디어, 그리고 배치·환경 + [붙여넣기] + [버튼 설정] + [순서 변경].
+     * v1.0.29 — [노트북] 을 빼고 그 자리에 [붙여넣기] 를 넣었다(클립보드 → 지금 폴더).
+     */
     static final String[][] MORE = {
             MEDIA,
-            {"1칸", "상·하", "좌·우", "테마", "키보드", "노트북", SETUP, ORDER},
+            {"1칸", "상·하", "좌·우", "테마", "키보드", PASTE, SETUP, ORDER},
     };
 
     /** 항목마다의 최소 폭 (dp) — 한글 두 자짜리 단추도 눌리게 34dp.
@@ -101,8 +118,49 @@ final class ToolBar {
     static final int MIN_WIDTH_DP = 34;
 
     /** 3줄 — 보기. 이것도 늘 보인다(사용자가 가장 많이 쓴다).
-     *  v1.0.18 — [글자] 표시와 [🎤] 음성, [연결] 을 뺐다. [아이콘] 옆에 [가-][가+][아-][아+] 를 모았다. */
-    static final String[] BOTTOM = {"자세히", "간단", "아이콘", "가-", "가+", "아-", "아+"};
+     *  v1.0.29 — 사용자가 정한 차례: 자세히 간단 아이콘 **아·- 아·+ 가·- 가·+** (가운뎃점). */
+    static final String[] BOTTOM = {"자세히", "간단", "아이콘", "아·-", "아·+", "가·-", "가·+"};
+
+    // ────────────────────────────────────── 옛 이름 → 새 이름 (v1.0.29)
+
+    /**
+     * v1.0.29 이전 저장값에 남아 있는 단추 이름과 그 새 이름.
+     * `null` 은 **없어진 단추**라 저장값에서 버린다([노트북] — [키보드] 4종이 대신한다).
+     *
+     * 1열: `최근 파일` → `최근파일`, `파일 정보` → `파일정보` (사용자가 붙여 쓰기로 했다)
+     * 보기: `아-` → `아·-`, `아+` → `아·+`, `가-` → `가·-`, `가+` → `가·+` (가운뎃점)
+     */
+    static final String[][] LEGACY = {
+            {"최근 파일", "최근파일"},
+            {"파일 정보", "파일정보"},
+            {"아-", "아·-"},
+            {"아+", "아·+"},
+            {"가-", "가·-"},
+            {"가+", "가·+"},
+            {"노트북", null},
+    };
+
+    /**
+     * 옛 이름을 새 이름으로 옮긴다 (v1.0.29). 없어진 단추면 `null`.
+     * 그대로 쓰는 이름이면 받은 값을 그대로 돌려준다(공백은 다듬는다).
+     */
+    static String canonical(String name) {
+        if (name == null) return null;
+        String s = name.trim();
+        for (String[] pair : LEGACY) {
+            if (pair[0].equals(s)) return pair[1];
+        }
+        return s;
+    }
+
+    /** 이 이름이 v1.0.29 이전 이름인가 (저장값을 옮겼는지 시험에 쓴다). */
+    static boolean isLegacy(String name) {
+        if (name == null) return false;
+        for (String[] pair : LEGACY) {
+            if (pair[0].equals(name.trim())) return true;
+        }
+        return false;
+    }
 
     /** 항목 사이 간격 (dp) — MainActivity.barLp 의 rightMargin 과 같다. */
     static final float GAP_DP = 3f;
@@ -282,6 +340,12 @@ final class ToolBar {
         return zoneOf(item) >= 0;
     }
 
+    /** 옛 이름까지 받아들이는 단추인가 — 저장값을 읽을 때 쓴다 (v1.0.29). */
+    static boolean accepts(String item) {
+        String c = canonical(item);
+        return c != null && zoneOf(c) >= 0;
+    }
+
     /**
      * 흐름에 놓이는 항목 순서 — 늘 보이는 1줄·3줄, 펼쳤으면 그 사이에 가운데 줄.
      * (폭에 따라 실제 줄 나눔은 {@link #rowOfItems} 가 정한다.)
@@ -358,7 +422,7 @@ final class ToolBar {
         java.util.LinkedHashSet<String> user = new java.util.LinkedHashSet<>();
         for (String s : customOrder) {
             if (s == null) continue;
-            String name = s.trim();
+            String name = canonical(s);                 // v1.0.29 — 옛 이름을 새 이름으로
             if (isBarItem(name)) user.add(name);
         }
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
@@ -395,7 +459,7 @@ final class ToolBar {
         java.util.LinkedHashSet<String> user = new java.util.LinkedHashSet<>();
         for (String s : customOrder) {
             if (s == null) continue;
-            String name = s.trim();
+            String name = canonical(s);                 // v1.0.29 — 옛 이름을 새 이름으로
             if (isBarItem(name)) user.add(name);
         }
         java.util.ArrayList<String> all = new java.util.ArrayList<>(user);

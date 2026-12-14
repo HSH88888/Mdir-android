@@ -56,15 +56,16 @@ public class ToolBarTest {
 
     public static void main(String[] args) {
         System.out.println("[항목 순서 — 한 줄기] (v1.0.18 배치)");
-        check("1줄 — 최근 파일 뒤에 최근폴더, 그 뒤에 연결", same(ToolBar.TOP, "내장", "외장", "다운로드", "사진",
-                "문서", "최근 파일", "최근폴더", "연결", "파일 정보"), java.util.Arrays.toString(ToolBar.TOP));
-        check("최근폴더는 최근 파일 바로 뒤 (v1.0.26)", ToolBar.indexIn(ToolBar.TOP, "최근 파일") + 1
+        check("1줄 — 내장 외장 최근파일 최근폴더 다운로드 사진 문서 연결 파일정보 (v1.0.29)", same(ToolBar.TOP,
+                "내장", "외장", "최근파일", "최근폴더", "다운로드", "사진", "문서", "연결", "파일정보"),
+                java.util.Arrays.toString(ToolBar.TOP));
+        check("최근폴더는 최근파일 바로 뒤 (v1.0.29)", ToolBar.indexIn(ToolBar.TOP, "최근파일") + 1
                 == ToolBar.indexIn(ToolBar.TOP, "최근폴더"), java.util.Arrays.toString(ToolBar.TOP));
-        check("1줄 두 번째 칸이 외장", "외장".equals(ToolBar.TOP[1]), ToolBar.TOP[1]);
-        check("1줄 끝이 파일 정보", "파일 정보".equals(ToolBar.TOP[ToolBar.TOP.length - 1]),
+        check("1줄 첫 칸이 내장", "내장".equals(ToolBar.TOP[0]), ToolBar.TOP[0]);
+        check("1줄 끝이 파일정보 (붙여 씀)", "파일정보".equals(ToolBar.TOP[ToolBar.TOP.length - 1]),
                 ToolBar.TOP[ToolBar.TOP.length - 1]);
-        check("보기 줄 — 자세히 간단 아이콘 가- 가+ 아- 아+", same(ToolBar.BOTTOM, "자세히", "간단",
-                "아이콘", "가-", "가+", "아-", "아+"), java.util.Arrays.toString(ToolBar.BOTTOM));
+        check("보기 줄 — 자세히 간단 아이콘 아·- 아·+ 가·- 가·+ (v1.0.29)", same(ToolBar.BOTTOM, "자세히", "간단",
+                "아이콘", "아·-", "아·+", "가·-", "가·+"), java.util.Arrays.toString(ToolBar.BOTTOM));
         check("[글자] 표시가 없다", !ToolBar.inFolded("글자") && !ToolBar.inDropdown("글자"),
                 "" + ToolBar.rowOf("글자"));
         check("툴바에 [음성] 이 없다 (키보드로 옮김)", !ToolBar.inFolded("음성") && !ToolBar.inDropdown("음성"),
@@ -72,8 +73,13 @@ public class ToolBarTest {
         check("내림 두 줄", ToolBar.MORE.length == 2, "" + ToolBar.MORE.length);
         check("내림 1줄 = 미디어 8가지", same(ToolBar.MEDIA, "사진파일", "사진폴더", "음악",
                 "음악파일", "음악폴더", "영상", "영상파일", "영상폴더"), java.util.Arrays.toString(ToolBar.MEDIA));
-        check("내림 2줄 = 배치·환경 6가지 + [버튼 설정] + [순서 변경]", same(ToolBar.MORE[1], "1칸", "상·하", "좌·우",
-                "테마", "키보드", "노트북", "버튼 설정", "순서 변경"), java.util.Arrays.toString(ToolBar.MORE[1]));
+        check("내림 2줄 = 배치·환경 + [붙여넣기] + [버튼 설정] + [순서 변경] (노트북 없음, v1.0.29)",
+                same(ToolBar.MORE[1], "1칸", "상·하", "좌·우", "테마", "키보드", ToolBar.PASTE,
+                        "버튼 설정", "순서 변경"), java.util.Arrays.toString(ToolBar.MORE[1]));
+        check("[노트북] 단추가 없다 (v1.0.29)", !ToolBar.isBarItem("노트북")
+                && ToolBar.zoneOf("노트북") < 0, java.util.Arrays.toString(ToolBar.defaultOrder()));
+        check("[붙여넣기] 는 [키보드] 바로 뒤", ToolBar.indexIn(ToolBar.MORE[1], "키보드") + 1
+                == ToolBar.indexIn(ToolBar.MORE[1], ToolBar.PASTE), java.util.Arrays.toString(ToolBar.MORE[1]));
         check("내림 묶음에 둘 다 있다", ToolBar.inDropdown(ToolBar.SETUP) && ToolBar.inDropdown(ToolBar.ORDER), "");
         check("[순서 변경] 은 [버튼 설정] 바로 옆", ToolBar.MORE[1][ToolBar.MORE[1].length - 2].equals(ToolBar.SETUP)
                 && ToolBar.MORE[1][ToolBar.MORE[1].length - 1].equals(ToolBar.ORDER),
@@ -85,35 +91,35 @@ public class ToolBarTest {
         String[] folded = ToolBar.flowItems(false);
         check("접힘 = 1줄(9) + 보기 줄(7) = 16칸", folded.length == 16, "" + folded.length);
         check("접힘 첫 칸은 내장", folded[0].equals("내장"), folded[0]);
-        check("접힘 6칸(내장…) 뒤가 최근폴더", folded[6].equals("최근폴더"), folded[6]);
-        check("접힘 8칸째가 파일 정보", folded[8].equals("파일 정보"), folded[8]);
-        check("접힘 — 파일 정보 뒤가 자세히 (보기 줄 시작)", folded[9].equals("자세히"), folded[9]);
+        check("접힘 3칸째가 최근폴더 (내장·외장·최근파일 뒤)", folded[3].equals("최근폴더"), folded[3]);
+        check("접힘 8칸째가 파일정보", folded[8].equals("파일정보"), folded[8]);
+        check("접힘 — 파일정보 뒤가 자세히 (보기 줄 시작)", folded[9].equals("자세히"), folded[9]);
         check("접힘 — 간단 뒤가 아이콘", folded[10].equals("간단") && folded[11].equals("아이콘"),
                 folded[10] + "/" + folded[11]);
-        check("접힘 — 아이콘 바로 뒤가 가-·가+", folded[12].equals("가-") && folded[13].equals("가+"),
+        check("접힘 — 아이콘 바로 뒤가 아·-·아·+", folded[12].equals("아·-") && folded[13].equals("아·+"),
                 folded[12] + "/" + folded[13]);
-        check("접힘 — 가+ 뒤가 아-·아+", folded[14].equals("아-") && folded[15].equals("아+"),
+        check("접힘 — 아·+ 뒤가 가·-·가·+", folded[14].equals("가·-") && folded[15].equals("가·+"),
                 folded[14] + "/" + folded[15]);
-        check("접힘 끝 칸은 아+", folded[15].equals("아+"), folded[15]);
-        check("접힘에 배치·환경 없음", !ToolBar.inFolded("노트북"), "");
+        check("접힘 끝 칸은 가·+", folded[15].equals("가·+"), folded[15]);
+        check("접힘에 배치·환경 없음", !ToolBar.inFolded("키보드") && !ToolBar.inFolded(ToolBar.PASTE), "");
         check("접힘이 미디어 목록 없음", !ToolBar.inFolded("사진파일"), "");
         check("접힘에 사진 바로 가기", ToolBar.inFolded("사진"), "");
         check("접힘이 [버튼 설정] 없음 (∨ 안)", !ToolBar.inFolded(ToolBar.SETUP), "");
 
         String[] open = ToolBar.flowItems(true);
         check("펼침 = 16 + 내림 16 = 32칸", open.length == 32, "" + open.length);
-        check("펼침 — 파일 정보 뒤가 사진파일", open[8].equals("파일 정보") && open[9].equals("사진파일"),
+        check("펼침 — 파일정보 뒤가 사진파일", open[8].equals("파일정보") && open[9].equals("사진파일"),
                 open[8] + "/" + open[9]);
         check("펼침 — 영상폴더 뒤가 1칸", open[16].equals("영상폴더") && open[17].equals("1칸"),
                 open[16] + "/" + open[17]);
-        check("펼침 — 노트북 뒤가 [버튼 설정]", open[22].equals("노트북") && open[23].equals("버튼 설정"),
-                open[22] + "/" + open[23]);
+        check("펼침 — 마지막 배치·환경은 [붙여넣기], 그 뒤가 [버튼 설정]",
+                open[22].equals(ToolBar.PASTE) && open[23].equals("버튼 설정"), open[22] + "/" + open[23]);
         check("펼침 — [버튼 설정] 뒤가 [순서 변경]", open[23].equals("버튼 설정") && open[24].equals("순서 변경"),
                 open[23] + "/" + open[24]);
         check("펼침 — [순서 변경] 뒤가 자세히", open[25].equals("자세히"), open[25]);
-        check("펼침 — 아이콘 뒤가 가-", open[27].equals("아이콘") && open[28].equals("가-"),
+        check("펼침 — 아이콘 뒤가 아·-", open[27].equals("아이콘") && open[28].equals("아·-"),
                 open[27] + "/" + open[28]);
-        check("펼침 — 맨 끝이 아+", open[open.length - 1].equals("아+"), open[open.length - 1]);
+        check("펼침 — 맨 끝이 가·+", open[open.length - 1].equals("가·+"), open[open.length - 1]);
         check("[연결] 은 늘 보인다 (접힘)", ToolBar.inFolded("연결"), "");
         check("[연결] 은 내림 영역에 없다", !ToolBar.inDropdown("연결"), "");
         check("줄번호 0 — 연결", ToolBar.rowOf("연결") == ToolBar.ROW_TOP, "" + ToolBar.rowOf("연결"));
@@ -127,7 +133,7 @@ public class ToolBarTest {
             check("늘 보임 — " + s, ToolBar.inFolded(s), s);
             check("내림 영역에 없음 — " + s, !ToolBar.inDropdown(s), s);
         }
-        for (String s : new String[]{"1칸", "상·하", "좌·우", "테마", "키보드", "노트북",
+        for (String s : new String[]{"1칸", "상·하", "좌·우", "테마", "키보드", ToolBar.PASTE,
                 "사진파일", "사진폴더", "음악", "음악파일", "음악폴더", "영상", "영상파일", "영상폴더",
                 ToolBar.SETUP, ToolBar.ORDER}) {
             check("내림 영역에 있음 — " + s, ToolBar.inDropdown(s), s);
@@ -164,9 +170,11 @@ public class ToolBarTest {
         int folded405 = ToolBar.rowsIn(ToolBar.rowOfItems(foldedW, 3f, 405f, 37f));
         int open374 = ToolBar.rowsIn(ToolBar.rowOfItems(openW, 3f, 374f, 37f));
         int open667 = ToolBar.rowsIn(ToolBar.rowOfItems(openW, 3f, 667f, 37f));
-        check("접힘 405dp(갤럭시 S25 세로) — 2줄", folded405 == 2, "" + folded405);
-        check("접힘 374dp(접힌 폴드) — 3줄 (1열이 9칸이 되어 v1.0.25 의 2줄에서 한 줄 늘었다)", folded374 == 3, "" + folded374);
-        check("펼침 374dp — 5줄 (∨ 를 펼치면 좁은 화면은 5줄)", open374 == 5, "" + open374);
+        // v1.0.29 — 보기 줄 단추를 키우라고 가운뎃점을 넣어 두 글자로 만들었더니(아·- 가·+),
+        // 405dp 에서 2줄 → 3줄로 한 줄 늘었다. 단추가 커진 만큼 생긴 자리다(폭 계산은 그대로).
+        check("접힘 405dp(갤럭시 S25 세로) — 3줄 (단추를 키워 v1.0.28 의 2줄에서 한 줄 늘었다)", folded405 == 3, "" + folded405);
+        check("접힘 374dp(접힌 폴드) — 3줄", folded374 == 3, "" + folded374);
+        check("펼침 374dp — 6줄 (∨ 를 펼치면 좁은 화면은 6줄)", open374 == 6, "" + open374);
         check("펼침 667dp — 3줄", open667 == 3, "" + open667);
         check("넓을수록 줄이 줄어든다", open667 < open374, open667 + " vs " + open374);
 
@@ -219,8 +227,8 @@ public class ToolBarTest {
         System.out.println("[사용자 지정 순서 — v1.0.19]");
         String[] def = ToolBar.defaultOrder();
         check("기본 순서 = 모든 단추 32개", def.length == 32, "" + def.length);
-        check("기본 순서 첫 칸 = 내장, 끝 칸 = 아+", def[0].equals("내장")
-                && def[def.length - 1].equals("아+"), def[0] + "…" + def[def.length - 1]);
+        check("기본 순서 첫 칸 = 내장, 끝 칸 = 가·+", def[0].equals("내장")
+                && def[def.length - 1].equals("가·+"), def[0] + "…" + def[def.length - 1]);
         check("기본 순서에 [버튼 설정]·[순서 변경]", ToolBar.indexIn(def, ToolBar.SETUP) >= 0
                 && ToolBar.indexIn(def, ToolBar.ORDER) >= 0, "");
         check("모르는 이름은 맨 뒤", ToolBar.indexIn(def, "없는버튼") == Integer.MAX_VALUE, "");
@@ -233,40 +241,40 @@ public class ToolBarTest {
         check("move 한 번은 한 칸만", BarPrefs.move(def, 1, -1)[0].equals("외장"),
                 BarPrefs.move(def, 1, -1)[0]);
         String[] fi = new String[def.length];
-        fi[0] = "파일 정보";
+        fi[0] = "파일정보";
         int k = 1;
         for (String s : def) {
-            if (!s.equals("파일 정보")) fi[k++] = s;
+            if (!s.equals("파일정보")) fi[k++] = s;
         }
         String[] foldedCustom = ToolBar.flowItems(false, null, fi);
-        check("접힘 — 사용자 차례대로 [파일 정보] 가 맨 앞", foldedCustom[0].equals("파일 정보"), foldedCustom[0]);
+        check("접힘 — 사용자 차례대로 [파일 정보] 가 맨 앞", foldedCustom[0].equals("파일정보"), foldedCustom[0]);
         check("접힘 — 두 번째가 내장", foldedCustom[1].equals("내장"), foldedCustom[1]);
         check("접힘 — 칸 수는 그대로 16", foldedCustom.length == 16, "" + foldedCustom.length);
         check("접힘 — [∨] 안 항목은 안 나온다", !has(foldedCustom, "노트북")
                 && !has(foldedCustom, ToolBar.SETUP) && !has(foldedCustom, ToolBar.ORDER), "");
         String[] openCustom = ToolBar.flowItems(true, null, fi);
-        check("펼침 — 사용자 차례대로 [파일 정보] 가 맨 앞", openCustom[0].equals("파일 정보"), openCustom[0]);
+        check("펼침 — 사용자 차례대로 [파일 정보] 가 맨 앞", openCustom[0].equals("파일정보"), openCustom[0]);
         check("펼침 — 32칸 그대로", openCustom.length == 32, "" + openCustom.length);
 
         // [아+] 를 맨 앞으로 — v1.0.20 부터는 구역을 넘지 못하므로 보기 줄 맨 앞이 된다
         String[] plus = new String[def.length];
-        plus[0] = "아+";
+        plus[0] = "아·+";
         k = 1;
         for (String s : def) {
-            if (!s.equals("아+")) plus[k++] = s;
+            if (!s.equals("아·+")) plus[k++] = s;
         }
         check("접힘 — 1열은 그대로 내장이 맨 앞", ToolBar.flowItems(false, null, plus)[0].equals("내장"),
                 ToolBar.flowItems(false, null, plus)[0]);
-        check("접힘 — [아+] 는 보기 줄 맨 앞(10칸째)", ToolBar.flowItems(false, null, plus)[9].equals("아+"),
+        check("접힘 — [아+] 는 보기 줄 맨 앞(10칸째)", ToolBar.flowItems(false, null, plus)[9].equals("아·+"),
                 ToolBar.flowItems(false, null, plus)[9]);
         check("접힘 — [아+] 뒤가 자세히", ToolBar.flowItems(false, null, plus)[10].equals("자세히"),
                 ToolBar.flowItems(false, null, plus)[10]);
-        check("펼침 — [아+] 는 보기 줄 맨 앞(26칸째)", ToolBar.flowItems(true, null, plus)[25].equals("아+"),
+        check("펼침 — [아+] 는 보기 줄 맨 앞(26칸째)", ToolBar.flowItems(true, null, plus)[25].equals("아·+"),
                 ToolBar.flowItems(true, null, plus)[25]);
 
         // 숨김과 순서를 함께 쓴다
         String[] hiddenCustom = ToolBar.flowItems(false, BarPrefs.decode("사진"), fi);
-        check("숨김 + 순서 — [파일 정보] 먼저, 사진은 없다", hiddenCustom[0].equals("파일 정보")
+        check("숨김 + 순서 — [파일 정보] 먼저, 사진은 없다", hiddenCustom[0].equals("파일정보")
                 && !has(hiddenCustom, "사진"), java.util.Arrays.toString(hiddenCustom));
         check("숨김 + 순서 — 15칸", hiddenCustom.length == 15, "" + hiddenCustom.length);
 
@@ -300,8 +308,8 @@ public class ToolBarTest {
                 ToolBar.zoneLabel(ToolBar.ZONE_BOTTOM));
         check("zoneOf — 내장 0 · 테마 1 · 아+ 2", ToolBar.zoneOf("내장") == ToolBar.ZONE_TOP
                 && ToolBar.zoneOf("테마") == ToolBar.ZONE_MORE
-                && ToolBar.zoneOf("아+") == ToolBar.ZONE_BOTTOM,
-                ToolBar.zoneOf("내장") + "/" + ToolBar.zoneOf("테마") + "/" + ToolBar.zoneOf("아+"));
+                && ToolBar.zoneOf("아·+") == ToolBar.ZONE_BOTTOM,
+                ToolBar.zoneOf("내장") + "/" + ToolBar.zoneOf("테마") + "/" + ToolBar.zoneOf("아·+"));
         check("zoneOf — 없는 이름·null 은 -1", ToolBar.zoneOf("없는버튼") == -1
                 && ToolBar.zoneOf(null) == -1, "");
         check("구역 시작 — 0 / 9 / 25", ToolBar.zoneStart(0) == 0 && ToolBar.zoneStart(1) == 9
@@ -333,10 +341,10 @@ public class ToolBarTest {
         k = 0;
         for (int i = def.length - 1; i >= 0; i--) rev[k++] = def[i];
         String[] revFlow = ToolBar.flowItems(true, null, rev);
-        check("거꾸로 저장해도 1열이 먼저", revFlow[0].equals("파일 정보") && revFlow[8].equals("내장"),
+        check("거꾸로 저장해도 1열이 먼저", revFlow[0].equals("파일정보") && revFlow[8].equals("내장"),
                 revFlow[0] + "…" + revFlow[8]);
         check("거꾸로 저장해도 접히는 부분이 그다음", revFlow[9].equals(ToolBar.ORDER), revFlow[9]);
-        check("거꾸로 저장해도 보기 줄이 끝", revFlow[25].equals("아+") && revFlow[31].equals("자세히"),
+        check("거꾸로 저장해도 보기 줄이 끝", revFlow[25].equals("가·+") && revFlow[31].equals("자세히"),
                 revFlow[25] + "/" + revFlow[31]);
 
         System.out.println("[구역 칸 수로 흐르는 툴바 — v1.0.22]");
@@ -381,11 +389,11 @@ public class ToolBarTest {
                 "" + foldO.length);
         check("접힘 — 첫 칸은 외장", foldO[0].equals("외장"), foldO[0]);
         check("접힘 — 파일 정보 뒤가 바로 자세히 (접히는 부분이 빠졌다)",
-                foldO[7].equals("파일 정보") && foldO[8].equals("자세히"),
+                foldO[7].equals("파일정보") && foldO[8].equals("자세히"),
                 foldO[7] + "/" + foldO[8]);
         String[] openO = ToolBar.flowItems(true, null, o, oc);
         check("펼침 — 32칸 그대로", openO.length == 32, "" + openO.length);
-        check("펼침 — 파일 정보 뒤가 내장 (접히는 부분 첫 칸)", openO[7].equals("파일 정보")
+        check("펼침 — 파일 정보 뒤가 내장 (접히는 부분 첫 칸)", openO[7].equals("파일정보")
                 && openO[8].equals("내장"), openO[7] + "/" + openO[8]);
         check("펼침 — 내장 뒤가 사진파일", openO[9].equals("사진파일"), openO[9]);
 
@@ -396,7 +404,7 @@ public class ToolBarTest {
         String[] fold2 = ToolBar.flowItems(false, null, o2, c2);
         check("보기 줄→1열 — 접힘이 16칸 (1열 10 + 보기 6)", fold2.length == 16, "" + fold2.length);
         check("보기 줄→1열 — 첫 칸이 자세히", fold2[0].equals("자세히"), fold2[0]);
-        check("보기 줄→1열 — 보기 줄 끝은 아+", fold2[15].equals("아+"), fold2[15]);
+        check("보기 줄→1열 — 보기 줄 끝은 가·+", fold2[15].equals("가·+"), fold2[15]);
 
         // 0칸 구역은 접혀도 아무것도 빼지 않는다
         check("접히는 부분 0칸이면 접힘이 32칸", ToolBar.flowItems(false, null, def,
@@ -416,9 +424,8 @@ public class ToolBarTest {
 
         // 숨김과 칸 수를 함께 쓴다
         String[] hid = ToolBar.flowItems(false, BarPrefs.decode("외장"), def, c);
-        check("숨김 + 칸 수 — 15칸, 첫 칸 내장·둘째 다운로드", hid.length == 15 && hid[0].equals("내장")
-                && hid[1].equals("다운로드"),
-                "" + hid.length);
+        check("숨김 + 칸 수 — 15칸, 첫 칸 내장·둘째 최근파일 (외장을 숨김)", hid.length == 15
+                && hid[0].equals("내장") && hid[1].equals("최근파일"), "" + hid.length);
 
 
         System.out.println();

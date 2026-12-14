@@ -36,6 +36,24 @@ class DosDialog {
     /** 풀 키보드가 떠 있는 동안 true — 시스템 키보드를 올리지 않는다. */
     static boolean IME_OFF = false;
 
+    /**
+     * 지금 떠 있는 창들 (v1.0.29) — 새 창을 띄우기 전에 같은 판에 남은 창을 먼저 닫는다.
+     * 남겨 두면 반투명 검정 막(`0x99000000`)이 한 겹씩 겹쳐 화면이 새까맣게 된다.
+     */
+    private static final java.util.ArrayList<DosDialog> OPEN = new java.util.ArrayList<>();
+
+    /** 같은 판에 이미 떠 있는 창을 모두 닫는다 — 검정 막 겹침 방지. */
+    private static void closeOpenOn(FrameLayout root) {
+        if (root == null) return;
+        DosDialog[] now;
+        synchronized (OPEN) {
+            now = OPEN.toArray(new DosDialog[0]);
+        }
+        for (DosDialog d : now) {
+            if (d != null && d.root == root) d.dismiss();
+        }
+    }
+
     private final Activity activity;
     private final FrameLayout root;
     private View overlay;
@@ -51,7 +69,9 @@ class DosDialog {
 
     static DosDialog show(Activity a, FrameLayout root, String title, String[] lines,
                           String inputDefault, String[] buttons, final OnResult cb) {
+        closeOpenOn(root);                       // v1.0.29 — 남은 창의 검정 막이 겹치지 않게
         DosDialog d = new DosDialog(a, root);
+        d.cb = cb;
         d.build(title, lines, inputDefault, buttons, cb, null, false);
         return d;
     }
@@ -64,6 +84,7 @@ class DosDialog {
     static DosDialog showCheck(Activity a, FrameLayout root, String title, String[] lines,
                                String checkText, boolean checkDefault,
                                String[] buttons, final OnResultCheck cb) {
+        closeOpenOn(root);                       // v1.0.29 — 남은 창의 검정 막이 겹치지 않게
         DosDialog d = new DosDialog(a, root);
         d.build(title, lines, null, buttons, new OnResult() {
                     @Override
@@ -77,6 +98,8 @@ class DosDialog {
 
     /** showCheck 로 만든 창의 결과를 받는 곳 — build 의 단추 클릭이 이걸 부른다. */
     private OnResultCheck cbCheck;
+    /** 창 바깥을 눌렀을 때(index = -1) 알려 줄 곳 (v1.0.29). */
+    private OnResult cb;
 
     /** 확인칸이 있는 창인가 (시험·안내용). */
     boolean hasCheck() {
@@ -104,6 +127,23 @@ class DosDialog {
             }
             overlay = null;
         }
+        synchronized (OPEN) {
+            OPEN.remove(this);
+        }
+    }
+
+    /**
+     * 창 바깥(어두운 막)을 누르면 닫는다 (v1.0.29) — 뒤로 가기와 같은 뜻이다.
+     * 결과를 기다리는 곳에는 `index = -1` 로 알린다(부른 쪽이 '그냥 닫기' 로 받는다).
+     */
+    private void tapOutside() {
+        OnResultCheck check = cbCheck;
+        OnResult call = cb;
+        cbCheck = null;
+        cb = null;
+        dismiss();
+        if (check != null) check.onChoose(-1, null, isChecked());
+        else if (call != null) call.onChoose(-1, null);
     }
 
     // ─────────────────────────────── 베이지 키보드에서 오는 입력
@@ -184,9 +224,18 @@ class DosDialog {
         FrameLayout layer = new FrameLayout(activity);
         layer.setBackgroundColor(0x99000000);
         layer.setClickable(true);
+        // v1.0.29 — 바깥(어두운 막)을 누르면 그냥 닫는다.
+        layer.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                tapOutside();
+            }
+        });
 
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
+        // 창 안쪽을 눌렀을 때 바깥 누름으로 새지 않게 막는다.
+        box.setClickable(true);
         box.setBackground(Dos.box(activity, Dos.CYAN, Dos.BG, 1f));
         int pad = Dos.dp(activity, 8);
         box.setPadding(pad, pad, pad, pad);
@@ -298,6 +347,9 @@ class DosDialog {
         root.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay = layer;
+        synchronized (OPEN) {
+            OPEN.add(this);
+        }
 
         if (input != null) {
             input.requestFocus();

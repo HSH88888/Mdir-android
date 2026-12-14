@@ -97,8 +97,58 @@ public class ExtLinkTest {
         check("점으로 시작", "".equals(ExtLink.extOf(".mp4")), ExtLink.extOf(".mp4"));
         check("확장자 없음", "".equals(ExtLink.extOf("README")), ExtLink.extOf("README"));
 
+        System.out.println("[v1.0.29 — 모든 확장자 · 고른 앱(패키지)까지 기억]");
+        ExtLink all = ExtLink.decode("");
+        all.put("txt", ExtLink.MDIR);
+        all.putApp("pdf", "com.sec.android.app.samsungapps");
+        check("txt = MDIR 보기", all.get("txt") == ExtLink.MDIR, "" + all.get("txt"));
+        check("pdf = 다른 앱(패키지 기억)", all.get("pdf") == ExtLink.APP_PKG, "" + all.get("pdf"));
+        check("패키지 이름", "com.sec.android.app.samsungapps".equals(all.packageOf("pdf")),
+                "" + all.packageOf("pdf"));
+        check("저장 문자열에 패키지", "txt=1;pdf=3:com.sec.android.app.samsungapps".equals(all.encode()),
+                all.encode());
+        ExtLink re = ExtLink.decode(all.encode());
+        check("되읽기 — 패키지까지 살아 있다", re.get("pdf") == ExtLink.APP_PKG
+                && "com.sec.android.app.samsungapps".equals(re.packageOf("pdf")), re.encode());
+        check("되읽기 — 개수", re.size() == 2, "" + re.size());
+        check("글자에 패키지", re.label("pdf").contains("com.sec.android.app.samsungapps"), re.label("pdf"));
+        check("패키지 없는 3 은 버린다", ExtLink.decode("pdf=3").get("pdf") == ExtLink.NONE, "");
+        check("putApp — 빈 패키지는 '다른 앱'", appOnly().get("hwp") == ExtLink.APP, "");
+        check("글 — MDIR 보기", "MDIR 보기".equals(ExtLink.labelFor(ExtLink.MDIR, "/a/b.txt")),
+                ExtLink.labelFor(ExtLink.MDIR, "/a/b.txt"));
+        check("글 — 단추 글자", "[MDIR 보기]".equals(ExtLink.buttonLabelFor("/a/b.md")),
+                ExtLink.buttonLabelFor("/a/b.md"));
+        check("사진 — 단추 글자 그대로", "[MDIR 사진 뷰어]".equals(ExtLink.buttonLabelFor("/a/b.jpg")), "");
+        check("동영상 — 단추 글자 그대로", "[MDIR 동영상 플레이어]".equals(ExtLink.buttonLabelFor("/a/b.mp4")), "");
+
+        check("MDIR 이 보여 줄 수 있다 — txt", ExtLink.mdirViewable("/a/b.txt"), "");
+        check("MDIR 이 보여 줄 수 있다 — md·json·yml·log",
+                ExtLink.mdirViewable("a.md") && ExtLink.mdirViewable("a.json")
+                        && ExtLink.mdirViewable("a.yml") && ExtLink.mdirViewable("a.log"), "");
+        check("MDIR 이 보여 줄 수 있다 — 사진·동영상", ExtLink.mdirViewable("a.jpg")
+                && ExtLink.mdirViewable("a.mp4"), "");
+        check("MDIR 이 못 연다 — pdf·hwp·mp3", !ExtLink.mdirViewable("a.pdf")
+                && !ExtLink.mdirViewable("a.hwp") && !ExtLink.mdirViewable("a.mp3"), "");
+        check("확장자 없음은 못 연다", !ExtLink.mdirViewable("README"), "");
+        check("모두 지우면 패키지도 지운다", clearAllKeepsNothing(), "");
+
         System.out.println();
         System.out.println("ExtLink: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);
+    }
+
+    /** hwp 를 빈 패키지로 기억 — '다른 앱' 으로 떨어진다. */
+    static ExtLink appOnly() {
+        ExtLink e = ExtLink.decode("");
+        e.putApp("hwp", "  ");
+        return e;
+    }
+
+    /** 지운 뒤 저장 문자열에 패키지가 남지 않는가. */
+    static boolean clearAllKeepsNothing() {
+        ExtLink e = ExtLink.decode("");
+        e.putApp("pdf", "com.a.b");
+        e.clearAll();
+        return e.isEmpty() && "".equals(e.encode()) && e.packageOf("pdf") == null;
     }
 }

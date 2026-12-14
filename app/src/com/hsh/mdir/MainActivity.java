@@ -21,6 +21,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -37,6 +38,23 @@ import java.util.concurrent.Callable;
 
 /**
  * MDIR v1.0.28 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.29 — 사용자가 한 번에 정한 6가지 (2026-12-15):
+ *   · **[키보드] 4종** — [노트북] 단추를 없애고, [키보드] 를 누르면 바로 아래에
+ *     [없음] [박스] [두 줄] [쿼티] 네 칸이 뜬다(`showKeyPicker`·`setKeyboardMode`).
+ *     박스는 새 한손 3×4 키패드(`BoxKeyboard`·`BoxLayout`), 쿼티는 6행 `FullKeyboard`.
+ *   · **[연결] 창 버그** — 닫기 단추를 더하고, 닫기·바깥 누름·뒤로 가기(`index < 0`)로 닫을 때
+ *     연결을 전부 지우고 창을 다시 띄우던 것을 **그냥 닫기**로 고쳤다. 창은 모두 `overlayHost()`
+ *     에 얹고, `DosDialog` 가 새 창을 띄우기 전에 남은 창을 닫아 검정 막이 겹치지 않는다.
+ *   · **모든 확장자 연결** — 사진·동영상뿐 아니라 글(.txt .md .json …)과 .pdf .hwp .mp3 까지
+ *     [MDIR 보기] ↔ [다른 앱 선택] 을 묻고, 다른 앱은 **패키지명까지 기억**한다(`ExtLink.APP_PKG`).
+ *   · **동영상 [종료]** — 제어 바 맨 끝에 큰 [종료] 단추(`PlayerBars.CLOSE`).
+ *     `영상`·`영상파일`·`최근파일`·`검색` 목록에서도 그 목록의 모든 영상으로 ◀ ▶ 가 된다.
+ *   · **복사/잘라내기 → 붙여넣기·롱탭 메뉴·공유** — `Clip` 클립보드, 툴바 [붙여넣기],
+ *     파일 길게 누르기 메뉴(열기·연결·복사·잘라내기·붙여넣기·이름·삭제·공유·선택·새 폴더),
+ *     ACTION_SEND 공유. 키보드를 [없음] 으로 꺼 두어도 모든 조작이 된다.
+ *   · **이름·차례** — 1열 `최근파일`·`파일정보`, 보기 줄 `자세히 간단 아이콘 아·- 아·+ 가·- 가·+`.
+ *     저장된 옛 이름은 `ToolBar.canonical` 이 새 이름으로 옮긴다.
  *
  * v1.0.28 — [파일 정보] 영상 소리·경계선 손잡이 (사용자 요청 2건, 2026-12-14):
  *   · 인라인 영상(`InfoVideo`)이 **처음엔 늘 무음**(`setVolume(0, 0)`), 영상 오른쪽 아래에 **반투명
@@ -156,8 +174,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 패널 배치 — 사용자가 아직 고르지 않았다(화면 폭을 따른다). */
     static final int LAYOUT_AUTO = -1;
     /** 상·하 2패널 */
-    static final int LAYOUT_V = 0;
-    /** 좌·우 2패널 */
+    static final int LAYOUT_V = 0;    /** 좌·우 2패널 */
     static final int LAYOUT_H = 1;
     /** 1칸 크게 (활성 패널이 넓게) */
     static final int LAYOUT_BIG = 2;
@@ -166,7 +183,26 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.28";
+    static final String VERSION_NAME = "v1.0.29";
+
+    // ── v1.0.29 키보드 4종 ([키보드] 단추 → [없음] [박스] [두 줄] [쿼티])
+    /** 키보드 숨기기 (도스 기능키 줄). */
+    static final int KEY_NONE = 0;
+    /** 오른쪽 아래 한손 3×4 베이지 키패드 ({@link BoxKeyboard}). */
+    static final int KEY_BOX = 1;
+    /** 2줄 도킹 베이지 키보드 ({@link KeyDock}) — 기본. */
+    static final int KEY_TWO = 2;
+    /** 6행 풀 키보드 ({@link FullKeyboard}). */
+    static final int KEY_QWERTY = 3;
+    /** 저장 열쇠 이름. */
+    static final String PREF_KEYMODE = "keymode";
+    /** 키보드 이름 — 선택 팝업·안내 문구. */
+    static String keyModeName(int mode) {
+        if (mode == KEY_BOX) return "박스";
+        if (mode == KEY_TWO) return "두 줄";
+        if (mode == KEY_QWERTY) return "쿼티";
+        return "없음";
+    }
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -235,11 +271,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     // ── v1.0.2 상태
     private boolean blackTheme = false;
-    /** 2줄 도킹 베이지 키보드 — v1.0.3 부터 기본값 ON. */
-    private boolean keyboardOn = true;
-    private boolean laptopManual = false;
+    /**
+     * v1.0.29 — 키보드 4종 (사용자가 [키보드] 단추로 고른다).
+     * `0 = 없음`(도스 기능키 줄) · `1 = 박스`(한손 3×4) · `2 = 두 줄`(KeyDock) · `3 = 쿼티`(FullKeyboard).
+     * 예전의 `keys`(ON/OFF) 저장값은 읽을 때 옴긴다 — true → 2, false → 0.
+     */
+    private int keyboardMode = KEY_TWO;
+    /** 반접힘(폴드8) — 예전 [노트북] 단추가 수동으로 켜던 것을 이제는 각도 센서만 본다. */
     private boolean halfFold = false;
     private boolean koreanInput = false;
+    /** [키보드] 4종 선택 팝업 (떠 있지 않으면 null). */
+    private View keyPicker;
+    /** v1.0.29 — 복사·잘라내기 해 둔 경로들 (클립보드). */
+    private final Clip clip = new Clip();
     private SensorManager sensorMgr;
     private Sensor hingeSensor;
 
@@ -355,8 +399,12 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         sortDesc = p.getBoolean("desc", false);
         showHidden = p.getBoolean("hidden", false);
         blackTheme = p.getBoolean("black", false);
-        keyboardOn = p.getBoolean("keys", true);
-        laptopManual = p.getBoolean("laptop", false);
+        // v1.0.29 — 키보드 4종. 예전 `keys`(ON/OFF) 저장값이 있으면 옴긴다.
+        int km = p.getInt(PREF_KEYMODE, -1);
+        if (km < KEY_NONE || km > KEY_QWERTY) {
+            km = p.getBoolean("keys", true) ? KEY_TWO : KEY_NONE;
+        }
+        keyboardMode = km;
         // v1.0.12 — 처음 깐 화면은 1칸(LAYOUT_BIG). 사용자가 상·하·좌·우를 고르면 그대로 저장·유지된다.
         layoutPref = p.getInt("layout", LAYOUT_BIG);
         if (layoutPref < LAYOUT_AUTO || layoutPref > LAYOUT_BIG) layoutPref = LAYOUT_BIG;
@@ -389,8 +437,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("desc", sortDesc)
                 .putBoolean("hidden", showHidden)
                 .putBoolean("black", blackTheme)
-                .putBoolean("keys", keyboardOn)
-                .putBoolean("laptop", laptopManual)
+                .putInt(PREF_KEYMODE, keyboardMode)
                 .putInt("layout", layoutPref)
                 .putFloat("fontsp", fontSp)
                 .putBoolean("simple", simpleView)
@@ -423,9 +470,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return true;
     }
 
-    /** 노트북 모드인가 — 손으로 켰거나, 폴드가 70°~145° 로 반쯤 접혔거나. */
+    /** 노트북 모드인가 — 폴드가 70°~145° 로 반쯤 접혔을 때(자동). */
     private boolean laptopMode() {
-        return laptopManual || halfFold;
+        return halfFold;
     }
 
     // ──────────────────────────────────── 배치 (1칸 크게 / 상·하 / 좌·우)
@@ -478,7 +525,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             if (now != halfFold) {
                 halfFold = now;
                 buildUi();
-                setMsg(halfFold ? "반접힘 감지 — 노트북 모드 (아래 절반은 풀 키보드)"
+                setMsg(halfFold ? "반접힘 감지 — 아래 절반은 풀 키보드(퀘티)"
                         : "펼쳐짐 — 일반 화면으로 돌아왔습니다");
             }
         }
@@ -537,6 +584,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         win.setStatusBarColor(Dos.BG);
         win.setNavigationBarColor(Dos.BG);
 
+        closeKeyPicker();                 // v1.0.29 — 화면을 다시 그리면 고르기 팝업도 닫는다
         boolean laptop = laptopMode();
         layout = resolveLayout();
         wide = horizontalSplit(layout, getResources().getConfiguration());
@@ -614,8 +662,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             col.addView(infoView, lp(-1, Dos.dp(this, InfoText.heightDp(fontSp)), 0));
         }
 
-        if (laptop) {
-            // 위 절반 2패널 / 아래 절반 6행 풀 키보드
+        if (qwertyKeyboard()) {
+            // 쿼티(6행) — 위 패널들 / 아래 6행 풀 키보드 (예전 노트북 모드 자리 그대로)
             DosDialog.IME_OFF = true;
             fullKb = new FullKeyboard(this);
             fullKb.setKorean(koreanInput);
@@ -626,7 +674,22 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 }
             });
             col.addView(fullKb, lp(-1, 0, 1));
-        } else if (keyboardOn) {
+        } else if (keyboardMode == KEY_BOX) {
+            // v1.0.29 — 박스: 오른쪽 아래 한손 3×4 베이지 기계식 키패드
+            DosDialog.IME_OFF = false;
+            fullKb = null;
+            BoxKeyboard box = new BoxKeyboard(this);
+            box.setListener(new BoxKeyboard.Listener() {
+                @Override
+                public void onBoxKey(String token) {
+                    onPadKey(token);
+                }
+            });
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.END);
+            row.addView(box, new LinearLayout.LayoutParams(-2, -2));
+            col.addView(row, lp(-1, -2, 0));
+        } else if (keyboardMode == KEY_TWO) {
             // 패널을 가리지 않게 패널 아래 영역에 2줄 키보드를 도킹한다.
             // 2줄 키보드에는 글쇠가 없으므로 이름 입력은 시스템 키보드를 그대로 쓴다.
             DosDialog.IME_OFF = false;
@@ -823,6 +886,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return box;
     }
 
+    /** 풀 키보드(쿼티)를 보여 줄 차례인가 — 고른 모드가 쿼티이거나, 반접힘이고 키보드가 꺼져 있지 않으면. */
+    private boolean qwertyKeyboard() {
+        return keyboardMode == KEY_QWERTY || (laptopMode() && keyboardMode != KEY_NONE);
+    }
+
     /**
      * 오른쪽 세로 [파일 정보] 패널 (v1.0.6) — 펼친 폴드·가로 화면에서 목록 오른쪽에 붙는다.
      *
@@ -964,16 +1032,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
      * 툴바 항목 하나 — 이름은 {@link ToolBar} 의 배열이 정한다(ToolBarTest 가 같은 배열을 검사한다).
      * 모르는 이름이면 null (그 줄에서 빠진다).
      */
-    private View barItem(String item) {
-        if ("가-".equals(item)) {
-            return Dos.barKey(this, "가-", new Runnable() {
+    private View barItem(String rawItem) {
+        // v1.0.29 — 저장된 옛 이름(`최근 파일`·`가-` 등)이 와도 새 이름으로 받는다.
+        final String item = rawItem == null ? null : ToolBar.canonical(rawItem);
+        if (item == null) return null;
+        if ("가·-".equals(item)) {
+            return Dos.barKey(this, "가·-", new Runnable() {
                 public void run() {
                     zoomStep(-1);
                 }
             });
         }
-        if ("가+".equals(item)) {
-            return Dos.barKey(this, "가+", new Runnable() {
+        if ("가·+".equals(item)) {
+            return Dos.barKey(this, "가·+", new Runnable() {
                 public void run() {
                     zoomStep(1);
                 }
@@ -1006,9 +1077,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             });
             return iconLabel;
         }
-        if ("아-".equals(item) || "아+".equals(item)) {
-            // v1.0.14 — 아이콘 타일 크기 즉석 조절. 아- = 크게(열 줄임), 아+ = 작게(열 늘림).
-            final int dir = "아+".equals(item) ? 1 : -1;
+        if ("아·-".equals(item) || "아·+".equals(item)) {
+            // v1.0.14 — 아이콘 타일 크기 즉석 조절. 아·- = 크게(열 줄임), 아·+ = 작게(열 늘림).
+            final int dir = "아·+".equals(item) ? 1 : -1;
             return Dos.barKey(this, item, new Runnable() {
                 public void run() {
                     stepIconCols(dir);
@@ -1103,8 +1174,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 }
             });
         }
-        if ("최근 파일".equals(item)) {
-            return Dos.barKey(this, "최근 파일", new Runnable() {
+        if ("최근파일".equals(item)) {
+            return Dos.barKey(this, "최근파일", new Runnable() {
                 public void run() {
                     doRecent();
                 }
@@ -1118,8 +1189,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 }
             });
         }
-        if ("파일 정보".equals(item)) {
-            return Dos.barToggle(this, "파일 정보", showInfo, new Runnable() {
+        if ("파일정보".equals(item)) {
+            return Dos.barToggle(this, "파일정보", showInfo, new Runnable() {
                 public void run() {
                     toggleInfo();
                 }
@@ -1154,16 +1225,22 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             });
         }
         if ("키보드".equals(item)) {
-            return Dos.barToggle(this, "키보드 " + (keyboardOn ? "ON" : "OFF"), keyboardOn, new Runnable() {
-                public void run() {
-                    toggleKeyboard();
+            // v1.0.29 — 늘 "키보드" 글자만 쓰고, 켜져 있으면(모드 1~3) 노란 바탕.
+            //  누르면 바로 아래에 [없음] [박스] [두 줄] [쿼티] 네 칸이 뜬다.
+            final TextView kb = Dos.barToggle(this, "키보드", keyboardMode != KEY_NONE, null);
+            kb.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showKeyPicker(kb);
                 }
             });
+            return kb;
         }
-        if ("노트북".equals(item)) {
-            return Dos.barToggle(this, "노트북 " + (laptopMode() ? "ON" : "OFF"), laptopMode(), new Runnable() {
+        if (ToolBar.PASTE.equals(item)) {
+            // v1.0.29 — 클립보드에 담아 둔 항목을 지금 폴더에 붙여 넣는다.
+            return Dos.barKey(this, clip.buttonLabel(), new Runnable() {
                 public void run() {
-                    toggleLaptop();
+                    pasteClip();
                 }
             });
         }
@@ -1176,7 +1253,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         savePrefs();
         buildUi();
         setMsg(barOpen
-                ? "펼쳤습니다 — [1칸 상·하 좌·우 테마 키보드 노트북]을 더해 화면 폭에 맞춰 줄을 맞춥니다"
+                ? "펼쳤습니다 — [1칸 상·하 좌·우 테마 키보드 붙여넣기]를 더해 화면 폭에 맞춰 줄을 맞춥니다"
                 : "접었습니다 — 배치·환경 항목을 빼고 보기 항목만 남겼습니다 (줄이 줄어 목록이 넓어짐)");
     }
 
@@ -1324,14 +1401,20 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /**
      * [연결] — 확장자별로 기억한 '늘 이렇게 열기'를 보여 주고 다시 정한다.
      * 확장자 단추를 누르면 그 하나만 지우고(다시 물어보게), [모두 재설정] 은 전부 지운다.
+     *
+     * v1.0.29 — 창을 고친 것:
+     *   · **닫기 단추**를 뺈 끝에 두었다. 닫기·바깥 누름·뒤로 가기(`index < 0`)는
+     *     `clearAll()` 로 빠지지 않고 **그냥 닫힌다**(예전에는 닫으려다 연결을 전부 지워 버렸다).
+     *   · 창을 `stage` 가 아닌 전체 화면 `overlayHost()` 에 얹어 키보드·[파일정보] 에 잘리지 않게 했다.
      */
     private void linkDialog() {
         if (extLink.isEmpty()) {
-            dialog = DosDialog.show(this, stage, "[연결] — 확장자별 열기 프로그램",
+            dialog = DosDialog.show(this, dialogHost(), "[연결] — 확장자별 열기 프로그램",
                     new String[]{
                             "아직 기억해 둔 연결이 없습니다.",
-                            "목록에서 사진·동영상을 열면 [MDIR 뷰어/플레이어] 와 [다른 앱으로 열기] 를 묻습니다.",
-                            "그때 '이 확장자를 늘 이렇게 열기'를 체크하면 그 선택을 기억합니다.",
+                            "목록에서 파일을 열면 [MDIR 보기] 와 [다른 앱] 을 묻습니다 —",
+                            "사진·동영상·글(.txt .md .json …) 부터 .pdf .hwp .mp3 까지 모두 해당합니다.",
+                            "그때 '이 확장자를 늘 이렇게 열기'를 체크하면 그 선택(과 고른 앱)을 기억합니다.",
                             "기억한 연결은 이 창에서 하나씩, 또는 모두 지울 수 있습니다.",
                     }, null, new String[]{"닫기"}, new DosDialog.OnResult() {
                         @Override
@@ -1344,30 +1427,48 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         final java.util.List<String> exts = extLink.sortedExts();
         String[] lines = extLink.summaryLines();
-        String[] buttons = new String[exts.size() + 1];
+        String[] buttons = new String[exts.size() + 2];
         for (int i = 0; i < exts.size(); i++) {
             buttons[i] = "." + exts.get(i) + " 해제";
         }
         buttons[exts.size()] = "모두 재설정";
-        dialog = DosDialog.show(this, stage, "[연결] — 확장자별 열기 프로그램", lines, null, buttons,
+        buttons[exts.size() + 1] = "닫기";
+        dialog = DosDialog.show(this, dialogHost(), "[연결] — 확장자별 열기 프로그램", lines, null, buttons,
                 new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
                         dialog = null;
                         hangul.reset();
-                        if (index >= 0 && index < exts.size()) {
+                        if (index < 0) return;                  // 바깥 누름 — 그냥 닫기
+                        if (index < exts.size()) {
                             String e = exts.get(index);
                             extLink.clear(e);
                             savePrefs();
                             setMsg("." + e + " 연결을 지웠습니다 — 다음에 열 때 다시 묻습니다");
-                        } else {
+                            buildUi();
+                            linkDialog();
+                            return;
+                        }
+                        if (index == exts.size()) {
                             int n = extLink.clearAll();
                             savePrefs();
-                            setMsg("연결 " + n + "개를 모두 지웠습니다 — 사진·동영상을 열 때 다시 묻습니다");
+                            setMsg("연결 " + n + "개를 모두 지웠습니다 — 다음에 열 때 다시 묻습니다");
+                            buildUi();
+                            linkDialog();
+                            return;
                         }
-                        linkDialog();
+                        // [닫기] — 아무것도 지우지 않는다
+                        setMsg("[연결] — 확장자별 연결 " + exts.size() + "개를 그대로 두었습니다");
                     }
                 });
+    }
+
+    /**
+     * 창을 얹는 판 (v1.0.29) — 목록 칸(`stage`)이 아니라 화면 전체를 덮는 겹침 판.
+     * `stage` 에 얹으면 높이 82% 가 툴바·[파일정보]·키보드에 가려 위아래가 잘린다.
+     */
+    private FrameLayout dialogHost() {
+        return overlayHost();
     }
 
     /** [파일 정보] 켜고 끄기 — 켜면 넓은 화면은 오른쪽 세로 패널, 좁은 화면은 아래 상자. */
@@ -1393,22 +1494,111 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 : "테마: 파랑 — MDIR 코발트 블루(#0000AA)");
     }
 
-    private void toggleKeyboard() {
-        keyboardOn = !keyboardOn;
-        savePrefs();
-        buildUi();
-        setMsg(keyboardOn
-                ? "2줄 베이지 키보드를 화면 아래에 도킹했습니다 (Tab·Space·F2~F9·ZIP)"
-                : "도킹 키보드를 껐습니다 — 도스 기능키 줄을 씁니다");
+    // ────────────────────────────────────── v1.0.29 [키보드] 4종 선택
+
+    /**
+     * [키보드] 를 눌렀을 때 단추 **바로 아래**에 뜨는 네 칸 — [없음] [박스] [두 줄] [쿼티].
+     *
+     * `overlayHost()` 에 얹어 툴바 줄에 갇히지 않게 하고, 단추의 화면 자리를 읽어 바로 밑에 맞춘다
+     * (화면 오른쪽 끝에 걸리면 왼쪽으로 당긴다). 바깥을 누르거나 뒤로 가면 그냥 닫힌다.
+     * 고르면 그 자리에서 키보드가 바뀌고(`setKeyboardMode`) 팝업은 사라진다.
+     */
+    private void showKeyPicker(View anchor) {
+        closeKeyPicker();
+        if (anchor == null || overlayHost == null) return;
+
+        final FrameLayout layer = new FrameLayout(this);
+        layer.setClickable(true);
+        layer.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                closeKeyPicker();
+            }
+        });
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setBackground(Dos.box(this, Dos.YELLOW, Dos.BG, 1f));
+        int pad = Dos.dp(this, 3);
+        row.setPadding(pad, pad, pad, pad);
+        row.setClickable(true);
+        final String[] names = {"없음", "박스", "두 줄", "쿼티"};
+        for (int i = 0; i < names.length; i++) {
+            final int mode = i;
+            boolean on = keyboardMode == i;
+            TextView b = Dos.label(this, names[i], on ? Dos.BLACK : Dos.YELLOW, 12.5f);
+            b.setBackground(on ? Dos.solid(Dos.YELLOW) : Dos.box(this, Dos.YELLOW, Dos.BG, 1f));
+            b.setGravity(Gravity.CENTER);
+            b.setSingleLine(true);
+            b.setPadding(Dos.dp(this, 10), Dos.dp(this, 8), Dos.dp(this, 10), Dos.dp(this, 8));
+            b.setMinimumWidth(Dos.dp(this, 52));
+            b.setMinimumHeight(Dos.dp(this, 36));
+            b.setClickable(true);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    closeKeyPicker();
+                    setKeyboardMode(mode);
+                }
+            });
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+            if (i > 0) blp.leftMargin = Dos.dp(this, 3);
+            row.addView(b, blp);
+        }
+
+        int[] loc = new int[2];
+        anchor.getLocationOnScreen(loc);
+        int[] host = new int[2];
+        overlayHost.getLocationOnScreen(host);
+        int x = loc[0] - host[0];
+        int y = loc[1] - host[1] + anchor.getHeight() + Dos.dp(this, 2);
+        row.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int w = row.getMeasuredWidth();
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        if (x + w > screenW - Dos.dp(this, 3)) x = Math.max(Dos.dp(this, 3), screenW - w - Dos.dp(this, 3));
+        if (x < Dos.dp(this, 3)) x = Dos.dp(this, 3);
+        if (y < 0) y = Dos.dp(this, 3);
+
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(-2, -2);
+        rlp.leftMargin = x;
+        rlp.topMargin = y;
+        layer.addView(row, rlp);
+        overlayHost.addView(layer, new FrameLayout.LayoutParams(-1, -1));
+        keyPicker = layer;
     }
 
-    private void toggleLaptop() {
-        laptopManual = !laptopManual;
+    /** [키보드] 고르기 팝업을 닫는다 (없으면 그냥 지나간다). */
+    private void closeKeyPicker() {
+        if (keyPicker != null) {
+            ViewParent parent = keyPicker.getParent();
+            if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(keyPicker);
+            keyPicker = null;
+        }
+    }
+
+    /** 고른 키보드로 바꿔 두고 화면을 다시 그린다 — 고른 모드는 저장된다. */
+    private void setKeyboardMode(int mode) {
+        if (mode < KEY_NONE || mode > KEY_QWERTY) return;
+        boolean same = mode == keyboardMode;
+        keyboardMode = mode;
         savePrefs();
         buildUi();
-        setMsg(laptopMode()
-                ? "노트북 모드 — 위 절반 2패널, 아래 절반 6행 풀 키보드"
-                : (halfFold ? "반접힘 감지 중이라 노트북 모드는 그대로입니다" : "노트북 모드를 껐습니다"));
+        if (same) {
+            setMsg("키보드 — " + keyModeName(mode) + " 그대로입니다");
+            return;
+        }
+        String how;
+        if (mode == KEY_NONE) {
+            how = "도킹 키보드를 껐습니다 — 도스 기능키 줄을 씁니다 (길게 누르면 메뉴)";
+        } else if (mode == KEY_BOX) {
+            how = "박스 키보드 — 오른쪽 아래 한손 3×4 (음성·▲·상위 / ◀·Enter·▶ / 보기·▼·복사 / 이름·선택·삭제)";
+        } else if (mode == KEY_TWO) {
+            how = "두 줄 베이지 키보드를 화면 아래에 도킹했습니다 (Tab·Space·F2~F9·ZIP)";
+        } else {
+            how = "쿼티 키보드 — 6행 풀 키보드 (F1 도움말·한/영·글쇠)";
+        }
+        setMsg("키보드 — " + keyModeName(mode) + ". " + how);
     }
 
     private android.widget.LinearLayout.LayoutParams keyLp() {
@@ -1513,7 +1703,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (ready.size() > 1) {
             String[] labels = new String[ready.size()];
             for (int i = 0; i < ready.size(); i++) labels[i] = ready.get(i).shortLabel();
-            dialog = DosDialog.show(this, stage, "외장 메모리 — 어느 볼륨을 열까요?",
+            dialog = DosDialog.show(this, dialogHost(), "외장 메모리 — 어느 볼륨을 열까요?",
                     new String[]{"지금 바로 열 수 있는 외장 볼륨이 " + ready.size() + "개 있습니다."},
                     null, labels, new DosDialog.OnResult() {
                         @Override
@@ -1552,7 +1742,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                     "맨 위 폴더를 골라 주세요.",
             };
         }
-        dialog = DosDialog.show(this, stage, "외장 메모리 — 접근 권한이 필요합니다", lines, null,
+        dialog = DosDialog.show(this, dialogHost(), "외장 메모리 — 접근 권한이 필요합니다", lines, null,
                 new String[]{"폴더 선택", "모든 파일 권한", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -2488,10 +2678,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     }
 
     /**
-     * 목록에서 파일을 열 때(한 번 더 탭·Enter) — 형식에 맞는 곳으로 보낸다 (v1.0.9).
+     * 목록에서 파일을 열 때(한 번 더 탭·Enter) — 형식에 맞는 곳으로 보낸다 (v1.0.9 · v1.0.29).
      * .apk → 패키지 설치기, .zip → 내장 ZIP 창,
-     * **사진 → [MDIR 사진 뷰어] ↔ [다른 앱으로 열기] 선택**, **동영상 → [MDIR 동영상 플레이어] ↔ [다른 앱]** 선택,
-     * 나머지 → ACTION_VIEW + content:// URI.
+     * 그 밖의 **모든 파일** → 기억해 둔 연결대로. 사진·동영상·글은 [MDIR 보기] 를 고를 수 있고,
+     * .pdf·.hwp·.mp3 처럼 MDIR 이 열지 못하는 형식은 **설치된 앱 중에서 골라** 그 앱까지 기억한다.
      */
     private void openFile(String path) {
         switch (OpenRule.kindOf(path)) {
@@ -2502,32 +2692,33 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 installApk(path);
                 return;
             default:
-                if (MediaRule.isMedia(path)) {
-                    openMedia(path);
-                    return;
-                }
-                openWithApp(path);
+                openFileChoice(path, false);
         }
     }
 
-    // ────────────────────────────────────── 사진·동영상 열기 (v1.0.9)
+    // ────────────────────────────────────── 연 파일 열기 (v1.0.9 · v1.0.29)
 
     /**
-     * 사진·동영상을 열 때 — 기억해 둔 연결이 있으면 그대로, 없으면 도스 선택 창을 띄운다.
-     * 선택 창의 '이 확장자를 늘 이렇게 열기'를 체크하면 확장자별로 기억한다([연결] 에서 다시 정함).
+     * 파일을 열 때 — 확장자에 기억해 둔 연결이 있으면 그대로, 없으면 도스 선택 창을 띄운다.
+     *
+     * 선택 창: **[MDIR 보기] ↔ [다른 앱 선택]** + `이 확장자(.)ext 를 늘 이렇게 열기` 체크.
+     *   · MDIR 이 보여 줄 수 있는 형식(사진·동영상·글)만 [MDIR 보기] 단추가 나온다.
+     *   · [다른 앱 선택] 은 그 MIME 을 여는 앱이 여럿이면 **앱 목록**을 띄우고, 고른 앱의
+     *     패키지명까지 기억한다(`ExtLink.APP_PKG`) — 다음부터는 그 앱으로 바로 열린다.
+     *
+     * @param forceAsk 기억해 둔 연결을 건너뛰고 **반드시 물어본다** (롱탭 [연결 프로그램])
      */
-    private void openMedia(String path) {
+    private void openFileChoice(String path, boolean forceAsk) {
         if (path == null) return;
         final boolean video = MediaRule.isVideo(path);
-        String ext = ExtLink.extOf(path);
+        final String ext = ExtLink.extOf(path);
         if (!path.startsWith("/")) {
             // 폴더 접근(SAF) 목록의 content:// — MDIR 뷰어는 파일로 바로 읽지 못한다.
-            setMsg("폴더 접근 모드의 항목은 MDIR " + (video ? "플레이어" : "뷰어")
-                    + "로 열 수 없습니다 — 다른 앱으로 엽니다");
+            setMsg("폴더 접근 모드의 항목은 MDIR 로 열 수 없습니다 — 다른 앱으로 엽니다");
             openWithApp(path);
             return;
         }
-        int saved = extLink.get(ext);
+        int saved = forceAsk ? ExtLink.NONE : extLink.get(ext);
         if (saved == ExtLink.MDIR) {
             openInMdir(path, video);
             return;
@@ -2536,24 +2727,27 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             openWithApp(path);
             return;
         }
-        final String[] buttons = {
-                ExtLink.buttonLabel(video),
-                "[다른 앱으로 열기]",
-                "취소",
-        };
-        String[] lines = video
+        if (saved == ExtLink.APP_PKG) {
+            openWithPackage(path, extLink.packageOf(ext));
+            return;
+        }
+        final boolean viewable = ExtLink.showsMdirButton(path);
+        final String[] buttons = viewable
+                ? new String[]{ExtLink.buttonLabelFor(path), "[다른 앱 선택]", "취소"}
+                : new String[]{"[다른 앱 선택]", "취소"};
+        String[] lines = viewable
                 ? new String[]{
-                        "동영상: " + nameOf(path),
-                        "MDIR 동영상 플레이어 — 재생·시크바·배속·비율·회전·소리·밝기, 같은 폴더 이전/다음",
-                        "다른 앱으로 열기 — 기기에 설치된 동영상 앱으로 넘깁니다",
+                        (video ? "동영상: " : (MediaRule.isImage(path) ? "사진: " : "파일: ")) + nameOf(path),
+                        "[MDIR 보기] — 앱 안에서 바로 (" + (video ? "재생" : "줄·헥사·그림") + "), 같은 폴더 이전/다음",
+                        "[다른 앱 선택] — 기기에 설치된 앱 중에서 고릅니다 (앱까지 기억 가능)",
                 }
                 : new String[]{
-                        "사진: " + nameOf(path),
-                        "MDIR 사진 뷰어 — 확대·회전·전체화면·자동 넘김, 같은 폴더 이전/다음",
-                        "다른 앱으로 열기 — 기기에 설치된 사진 앱으로 넘깁니다",
+                        "파일: " + nameOf(path),
+                        "MDIR 이 열지 못하는 형식입니다 — 이 형식을 여는 앱을 골라 주세요.",
+                        "여러 개면 고른 앱의 패키지명까지 기억해 다음부터 그 앱으로 엽니다.",
                 };
-        dialog = DosDialog.showCheck(this, stage,
-                video ? "[MDIR 동영상 플레이어] — 어떻게 열까요" : "[MDIR 사진 뷰어] — 어떻게 열까요",
+        dialog = DosDialog.showCheck(this, dialogHost(),
+                "[연결] — 어떻게 열까요",
                 lines,
                 "이 확장자(." + (ext.isEmpty() ? "?" : ext) + ")를 늘 이렇게 열기  — [연결] 에서 다시 정할 수 있습니다",
                 false, buttons, new DosDialog.OnResultCheck() {
@@ -2561,32 +2755,111 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                     public void onChoose(int index, String input, boolean remember) {
                         dialog = null;
                         hangul.reset();
-                        int choice = ExtLink.choiceOfButton(index);
-                        if (choice == ExtLink.NONE) {
+                        if (index < 0) return;
+                        boolean mdir = viewable && index == 0;
+                        boolean other = viewable ? index == 1 : index == 0;
+                        if (!mdir && !other) {
                             setMsg("열기를 취소했습니다");
                             return;
                         }
-                        if (remember) {
-                            String e = ExtLink.extOf(path);
-                            extLink.put(e, choice);
-                            savePrefs();
-                            setMsg("." + e + " → " + ExtLink.label(choice, video) + " (기억함 · [연결] 에서 변경)");
+                        if (mdir) {
+                            if (remember) rememberChoice(ext, ExtLink.MDIR, path);
+                            openInMdir(path, video);
+                            return;
                         }
-                        if (choice == ExtLink.MDIR) openInMdir(path, video);
-                        else openWithApp(path);
+                        if (remember) rememberChoice(ext, ExtLink.APP, path);
+                        pickApp(path, remember);
                     }
                 });
     }
 
-    /** 고른 사진·동영상을 MDIR 안에서 연다. */
-    private void openInMdir(String path, boolean video) {
-        if (video) openVideo(path);
-        else showImagePopup(path, nameOf(path));
+    /** 고른 연결을 확장자에 기억시킨다. */
+    private void rememberChoice(String ext, int choice, String path) {
+        if (ext.isEmpty()) return;
+        extLink.put(ext, choice);
+        savePrefs();
+        setMsg("." + ext + " → " + ExtLink.labelFor(choice, path) + " (기억함 · [연결] 에서 변경)");
     }
 
     /**
-     * 내장 동영상 플레이어 — 같은 폴더의 동영상만 원래 목록 순서대로 모아 이전/다음을 만든다.
-     * 폴더 접근(SAF)·검색·최근 목록은 한 편만(그 파일만) 연다.
+     * [다른 앱 선택] — 이 형식을 여는 설치 앱 목록을 띄운다 (v1.0.29).
+     * 앱이 하나뿐이면 바로 열고, 여럿이면 골라서 **패키지명까지 기억**한다.
+     */
+    private void pickApp(final String path, final boolean remember) {
+        final java.util.List<FileOpen.AppChoice> apps = FileOpen.viewApps(this, path);
+        if (apps.isEmpty()) {
+            setMsg("이 형식(" + OpenRule.mimeOf(path) + ")을 여는 앱이 없습니다 — 내장 보기로 엽니다");
+            viewFile(path);
+            return;
+        }
+        if (apps.size() == 1) {
+            if (remember) rememberApp(path, apps.get(0).packageName);
+            openWithPackage(path, apps.get(0).packageName);
+            return;
+        }
+        int n = Math.min(apps.size(), 6);
+        String[] buttons = new String[n + 1];
+        for (int i = 0; i < n; i++) buttons[i] = apps.get(i).label;
+        buttons[n] = "취소";
+        dialog = DosDialog.show(this, dialogHost(), "[다른 앱 선택] — " + OpenRule.mimeOf(path),
+                new String[]{"이 형식을 여는 앱이 " + apps.size() + "개 있습니다.",
+                        "고른 앱을 기억해 두면 다음부터 바로 그 앱으로 엽니다."}, null, buttons,
+                new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                        hangul.reset();
+                        if (index < 0 || index >= apps.size()) {
+                            setMsg("열기를 취소했습니다");
+                            return;
+                        }
+                        FileOpen.AppChoice a = apps.get(index);
+                        if (remember) rememberApp(path, a.packageName);
+                        openWithPackage(path, a.packageName);
+                    }
+                });
+    }
+
+    /** 고른 앱의 패키지명까지 확장자에 기억시킨다. */
+    private void rememberApp(String path, String pkg) {
+        String ext = ExtLink.extOf(path);
+        if (ext.isEmpty()) return;
+        extLink.putApp(ext, pkg);
+        savePrefs();
+        setMsg("." + ext + " → 다른 앱 · " + pkg + " (기억함 · [연결] 에서 변경)");
+    }
+
+    /** 기억해 둔 패키지의 앱으로 연다 — 그 앱이 없어졌으면 다른 앱 고르기로 돌아간다. */
+    private void openWithPackage(String path, String pkg) {
+        if (pkg == null || pkg.isEmpty()) {
+            openWithApp(path);
+            return;
+        }
+        try {
+            startActivity(FileOpen.viewIntentFor(path, pkg));
+            setMsg("앱으로 여는 중 — " + pkg + "  (F3 = 내장 보기)");
+        } catch (ActivityNotFoundException e) {
+            setMsg("기억해 둔 앱(" + pkg + ")이 없습니다 — 다시 골라 주세요");
+            pickApp(path, true);
+        } catch (RuntimeException e) {
+            setMsg("앱으로 열지 못했습니다 — 내장 보기로 엽니다");
+            viewFile(path);
+        }
+    }
+
+    /** 고른 파일을 MDIR 안에서 연다. */
+    private void openInMdir(String path, boolean video) {
+        if (video) openVideo(path);
+        else if (MediaRule.isImage(path)) showImagePopup(path, nameOf(path));
+        else viewFile(path);                      // v1.0.29 — 글·기타는 내장 보기
+    }
+
+    /**
+     * 내장 동영상 플레이어 — 지금 목록의 동영상을 원래 순서대로 모아 이전/다음을 만든다.
+     *
+     * v1.0.29 — `영상`·`영상파일`·`최근파일`·`최근폴더`·`검색` 목록에서도 이전/다음이 되게 제한을 풀었다.
+     * (예전에는 `!searchMode && !scanMode()` 인 폴더 목록에서만 모아서, 그 밖에서는 한 편만 열렸다)
+     * 폴더 접근(SAF) 모드는 `content://` 라 내장 재생기를 쓰지 않는다.
      */
     private void openVideo(String path) {
         if (!path.startsWith("/")) {
@@ -2597,7 +2870,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         String[] videos = new String[]{path};
         int at = 0;
         Panel p = panels[active];
-        if (!p.safMode() && !p.searchMode && !p.scanMode()) {
+        if (!p.safMode()) {
             int n = p.rows.size();
             String[] paths = new String[n];
             boolean[] dirs = new boolean[n];
@@ -2697,7 +2970,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         if (!FileOpen.unknownSourcesAllowed(this)) {
             pendingInstall = path;
             setMsg("APK 설치 — 설정에서 '출처를 알 수 없는 앱 설치'를 켜 주세요");
-            dialog = DosDialog.show(this, stage, "APK 설치 — 먼저 허용",
+            dialog = DosDialog.show(this, dialogHost(), "APK 설치 — 먼저 허용",
                     new String[]{
                             "이 기기에서는 MDIR 에게 '출처를 알 수 없는 앱 설치'를 허용해야 합니다.",
                             "설정에서 MDIR 스위치를 켜고 뒤로 오면 설치를 바로 이어 갑니다.",
@@ -3116,7 +3389,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         final int idx = active;
         final String label = MediaScan.label(kind);
-        final DosDialog busy = DosDialog.show(this, stage, MediaScan.title(kind, folders),
+        final DosDialog busy = DosDialog.show(this, dialogHost(), MediaScan.title(kind, folders),
                 new String[]{
                         "MediaStore 에서 " + label + (folders ? " 파일이 든 폴더" : " 파일") + "을 찾는 중...",
                         ROOT_PATH,
@@ -3323,7 +3596,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     /** 음성 인식이 없거나 아무 말도 못 들었을 때 — 같은 문장을 글로 받는다. */
     private void askBrainText() {
-        dialog = DosDialog.show(this, stage, "[🎤] 말로 찾기·실행",
+        dialog = DosDialog.show(this, dialogHost(), "[🎤] 말로 찾기·실행",
                 new String[]{
                         "찾고 싶은 것을 한 문장으로 적어 주세요.",
                         "예: 사진 파일만 검색해줘 / 동영상 파일만 재생해줘 /",
@@ -3385,7 +3658,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 두뇌가 고른 조건으로 찾는다 — 뒤에서 훑고, 다 찾으면 화면에 담는다. */
     private void runBrainSearch(final BrainPlan plan) {
         final int idx = active;
-        final DosDialog busy = DosDialog.show(this, stage, "[🎤] " + plan.describe(),
+        final DosDialog busy = DosDialog.show(this, dialogHost(), "[🎤] " + plan.describe(),
                 new String[]{"찾는 중... (사진·영상·음악은 MediaStore, 나머지는 저장소를 직접 훑습니다)"}, null, null, null);
         new Thread(new Runnable() {
             public void run() {
@@ -3872,7 +4145,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
-    /** F1 도움말 — MDIR 설명과 사용법을 도스 창으로 띄운다 (v1.0.9 · v1.0.18 부터 노트북 6행 키보드). */
+    /** F1 도움말 — MDIR 설명과 사용법을 도스 창으로 띄운다 (v1.0.9 · v1.0.18 부터 풀 키보드, v1.0.29 키보드 4종). */
     private void help() {
         String[] lines = {
                 "",
@@ -3881,28 +4154,42 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "",
                 "▌ 손가락",
                 "  · 한 번 탭 = 커서 이동, 커서가 있는 줄을 한 번 더 탭 = 폴더 진입 / 파일 열기",
+                "  · **파일을 길게 누르기 = 메뉴** (열기·연결 프로그램·복사·잘라내기·붙여넣기·이름·삭제·공유·선택·새 폴더)",
                 "  · 위아래로 밀기 = 목록 스크롤 (손을 떼면 관성으로 쭉)",
                 "  · 두 손가락 벌리기/오므리기 = 글자 크기 (아이콘 보기에서는 열 수)",
                 "",
                 "▌ 상단 버튼",
-                "  [내장][외장][다운로드][사진][음악][영상][문서][최근 파일][최근폴더] — 자리를 바로 열기",
+                "  [내장][외장][최근파일][최근폴더][다운로드][사진][문서][연결][파일정보] — 자리를 바로 열기",
                 "  [최근폴더] — 파일이 최근에 추가·수정된 폴더부터 (탭하면 그 폴더로 들어갑니다)",
-                "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기",
-                "  [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜 (넓으면 오른쪽 패널)",
+                "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기 (닫기 단추 있음)",
+                "  [파일정보] — 커서 항목의 아이콘·경로·크기·날짜 (넓으면 오른쪽 패널)",
                 "  [∨] 안 [사진파일][사진폴더][음악파일][음악폴더][영상파일][영상폴더] —",
                 "    저장소 전체에서 그 종류 파일만 / 그 종류가 든 폴더만 최신순 (뒤에서 훑어 화면이 멈추지 않음)",
                 "  [버튼 설정] — 툴바 단추를 체크상자로 켜고 끄기 (앱을 다시 켜도 유지)",
-                "  [1칸][상·하][좌·우] — 패널 배치   [테마] 파랑↔블랙   [키보드] 도킹 키보드",
-                "  [노트북] 폴드8 반접힘 6행 키보드",
-                "  [자세히][간단] — 목록 모양   [가-][가+] — 글자 크기 (지금 크기는 맨 아래 상태줄)",
+                "  [1칸][상·하][좌·우] — 패널 배치   [테마] 파랑↔블랙",
+                "  [키보드] — 누르면 바로 아래에 [없음] [박스] [두 줄] [쿼티] 네 칸이 띠고, 고르면 바로 바뀝니다",
+                "    · 없음 = 키보드 숨김  · 박스 = 오른쪽 아래 한손 3×4  · 두 줄 = 베이지 키보드  · 쿼티 = 6행 풀 키보드",
+                "  [붙여넣기] — 클립보드에 담아 둔 항목을 지금 폴더에 (담긴 개수가 글자에 나옴)",
+                "  [자세히][간단] — 목록 모양   [가·-][가·+] — 글자 크기 (지금 크기는 맨 아래 상태줄)",
                 "  [아이콘] — 바로 아이콘 보기 켜기/끄기 (창 없음)",
-                "  [아-][아+] — 아이콘 타일 크게/작게 (2·3·4·5·6·8열, 목록에서 눌러도 그대로 바뀜)",
+                "  [아·-][아·+] — 아이콘 타일 크게/작게 (2·3·4·5·6·8열, 목록에서 눌러도 그대로 바뀜)",
                 "",
                 "▌ 기능키",
-                "  [음성 명령] (베이지 키보드 1행 2칸) — 말로 파일 찾기·실행",
-                "  F1 도움말 (노트북 6행 키보드)   F2 이름   F3 보기(내장 줄·헥사·그림)   F5 복사   F6 이동",
+                "  [음성 명령] (두 줄 키보드 1행 2칸 · 박스 키보드 왼쪽 위) — 말로 파일 찾기·실행",
+                "  F1 도움말 (쿼티 6행 키보드)   F2 이름   F3 보기(내장 줄·헥사·그림)   F5 복사   F6 이동",
                 "  F7 새폴더   F8 삭제   F9 찾기   F10 정렬   Space 선택   Tab 패널 전환",
                 "  PgUp/PgDn 페이지   Enter 열기   ZIP 묶기   ▲◀▼▶ 커서",
+                "",
+                "▌ 복사·잘라내기 → 붙여넣기 (v1.0.29)",
+                "  · F5 복사 / F6 이동 창에서 [복사 실행][이동 실행] = 반대편 패널로 바로",
+                "  · [복사만 해 두기][잘라내기만 해 두기] = 클립보드에 담기 → 폴더를 옮긴 뒤 [붙여넣기]",
+                "  · 1칸 모드에서도 복사 → 다른 폴더 → 붙여넣기 가 됩니다",
+                "  · [공유] — 카카오톡·메시지·메일 등 다른 앱으로 파일 보내기 (ACTION_SEND)",
+                "",
+                "▌ 파일 열기 — 모든 확장자 (v1.0.29)",
+                "  · 파일을 열면 [MDIR 보기] ↔ [다른 앱 선택] 을 묻습니다 (사진·동영상·글 .txt .md .json …)",
+                "  · .pdf .hwp .mp3 처럼 MDIR 이 못 여는 형식은 설치된 앱 중에서 골라 **패키지명까지 기억**합니다",
+                "  · '이 확장자를 늘 이렇게 열기'를 체크하면 다음부터 묻지 않고 바로 엽니다 ([연결] 에서 초기화)",
                 "",
                 "▌ 사진 — [MDIR 사진 뷰어]",
                 "  · 사진을 열면 [MDIR 사진 뷰어] ↔ [다른 앱으로 열기] 를 먼저 묻습니다",
@@ -3915,11 +4202,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "▌ 동영상 — [MDIR 동영상 플레이어]",
                 "  · 한 번 탭 = 제어 바 (3초 뒤 자동 숨김)   재생/일시정지 · 시크바 · -10초/+10초",
                 "  · [배속] 0.5~2.0x   [비율] 맞춤/꽉 채우기/4:3/16:9   [회전] 90°씩",
-                "  · [소리][밝기] 한 칸씩   [잠금] 잠그면 잠금 해제 단추만 남습니다   [✕] 닫기",
-                "  · 같은 폴더의 다른 동영상으로 ◀ ▶ / 좌우 밀기   재생 오류 시 [다른 앱으로 열기]",
+                "  · [소리][밝기] 한 칸씩   [잠금] 잠그면 잠금 해제 단추만 남습니다   [종료]·[✕] 닫기",
+                "  · 같은 폴더·영상 목록·최근 목록·검색 결과의 동영상으로 ◀ ▶ / 좌우 밀기 (v1.0.29)",
                 "",
-                "▌ [파일 정보] 안에서 바로 재생 (v1.0.24b · v1.0.28)",
-                "  · 영상 썸네일을 탭하면 그 자리에서 재생 — 처음엔 무음입니다",
+                "▌ [파일 정보] 안에서 바로 재생 (v1.0.24b · v1.0.28)",                "  · 영상 썸네일을 탭하면 그 자리에서 재생 — 처음엔 무음입니다",
                 "  · 영상 오른쪽 아래 [스피커] 단추 = 무음 ↔ 소리   영상 탭 = 재생/일시정지",
                 "  · 다른 파일로 옮기거나 창을 닫으면 멈추고, 다음 영상도 다시 무음으로 시작합니다",
                 "",
@@ -3929,7 +4215,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "",
                 "  [닫기] 또는 뒤로 가기로 창을 닫습니다.",
         };
-        dialog = DosDialog.show(this, stage, "F1 — MDIR 사용법", lines, null,
+        dialog = DosDialog.show(this, dialogHost(), "F1 — MDIR 사용법", lines, null,
                 new String[]{"닫기"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -3954,7 +4240,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         // v1.0.7 — 폴더 접근(SAF) 모드에서는 스트림 복사를 하지 않는다.
         //  모든 파일 접근 권한을 켜면 /storage/<볼륨ID> 를 직접 열어 Rust 엔진으로 복사·이동한다.
         if (src.safMode() || dst.safMode()) {
-            dialog = DosDialog.show(this, stage,
+            dialog = DosDialog.show(this, dialogHost(),
                     (copy ? "F5 복사" : "F6 이동") + " — 외장 폴더 접근 모드",
                     new String[]{
                             "외장을 '폴더 접근(SAF)'으로 열어 두었습니다.",
@@ -3988,13 +4274,22 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "   \u2192 " + names + " (" + targets.size() + "개" + (src.marks.isEmpty() ? ", 커서 항목" : ", 선택") + ")",
                 "도착: " + dst.path + "   (반대편 패널)",
                 "같은 이름이 있으면 덮어씁니다.",
+                "",
+                "[클립보드에 담기] — 반대편으로 보내지 않고 담아 두었다가, 옮길 폴더로 가서 [붙여넣기] (v1.0.29)",
         };
         final String[] srcCopy = targets.toArray(new String[0]);
-        dialog = DosDialog.show(this, stage, title, lines, null,
-                new String[]{copy ? "복사 실행" : "이동 실행", "취소"}, new DosDialog.OnResult() {
+        dialog = DosDialog.show(this, dialogHost(), title, lines, null,
+                new String[]{copy ? "복사 실행" : "이동 실행",
+                        Clip.keepLabel(copy, srcCopy.length), "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
                         dialog = null;
+                        if (index == 1) {                      // v1.0.29 — 클립보드에 담기
+                            clip.set(java.util.Arrays.asList(srcCopy), !copy);
+                            rebuildToolBar();
+                            setMsg(Clip.keptMessage(copy, srcCopy.length));
+                            return;
+                        }
                         if (index != 0) {
                             setMsg("취소했습니다");
                             return;
@@ -4011,6 +4306,60 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 });
     }
 
+    // ────────────────────────────────────────────── 클립보드 붙여넣기 (v1.0.29)
+
+    /**
+     * [붙여넣기] — 클립보드에 담아 둔 것을 **지금 패널의 폴더**에 넣는다.
+     * 잘라내기로 담았으면 이동하고, 성공하면 클립보드를 비운다(복사는 그대로 둔다 — 여러 번 쓸 수 있게).
+     * 자기 자신이나 그 안의 폴더에는 넣지 않는다({@link Clip#allowed}).
+     */
+    private void pasteClip() {
+        final Panel p = cur();
+        if (clip.isEmpty()) {
+            setMsg("클립보드가 비었습니다 — F5 복사·F6 이동 창에서 [클립보드에 담기] 를 고르세요");
+            return;
+        }
+        if (p.safMode()) {
+            setMsg("외장 폴더 접근(SAF) 모드에는 붙여넣을 수 없습니다 — 모든 파일 권한을 켜고 다시 해 보세요");
+            return;
+        }
+        final String dest = p.path;
+        if (!clip.allAllowed(dest)) {
+            setMsg("자기 자신이나 그 안의 폴더에는 붙여넣을 수 없습니다 — 다른 폴더에서 눌러 주세요");
+            return;
+        }
+        final String[] paths = clip.paths();
+        final boolean cut = clip.isCut();
+        runBg(cut ? "이동(붙여넣기)" : "복사(붙여넣기)", new Callable<String>() {
+            @Override
+            public String call() {
+                if (cut) return MdirCore.moveItems(paths, dest, true);
+                return MdirCore.copy(paths, dest, true);
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                if (cut) {
+                    clip.clear();
+                    rebuildToolBar();
+                }
+            }
+        });
+    }
+
+    /** 담기 — 롱탭 메뉴의 [복사]/[잘라내기]. */
+    private void keepToClip(boolean cut) {
+        Panel p = cur();
+        ArrayList<String> targets = p.targets();
+        if (targets.isEmpty()) {
+            setMsg(cut ? "잘라낼 항목이 없습니다" : "복사할 항목이 없습니다");
+            return;
+        }
+        clip.set(targets, cut);
+        rebuildToolBar();
+        setMsg(Clip.keptMessage(!cut, targets.size()));
+    }
+
     // ────────────────────────────────────────────── F2 / F7 / F8
 
     private void doRename() {
@@ -4020,7 +4369,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             setMsg("이름을 바꿀 항목이 없습니다");
             return;
         }
-        dialog = DosDialog.show(this, stage, "F2 이름 바꾸기",
+        dialog = DosDialog.show(this, dialogHost(), "F2 이름 바꾸기",
                 new String[]{"현재: " + r.name, (p.safMode() ? "(외장 폴더 접근 모드) " : "") + "새 이름을 입력하세요."},
                 r.name, new String[]{"이름 바꾸기", "취소"}, new DosDialog.OnResult() {
                     @Override
@@ -4051,7 +4400,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         final String dir = p.path;
         final boolean saf = p.safMode();
         final String safParent = saf ? ExtStorage.docUri(p.safTree, p.safDocId) : null;
-        dialog = DosDialog.show(this, stage, "F7 새 폴더",
+        dialog = DosDialog.show(this, dialogHost(), "F7 새 폴더",
                 new String[]{"현재: " + dir + (p.scanMode() ? "  (" + p.scanLabel() + " 목록이 아니라 현재 폴더에 만듭니다)" : "")},
                 "새 폴더", new String[]{"만들기", "취소"}, new DosDialog.OnResult() {
                     @Override
@@ -4098,7 +4447,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                         : "이 작업은 되돌릴 수 없습니다.",
         };
         final String[] srcCopy = targets.toArray(new String[0]);
-        dialog = DosDialog.show(this, stage, "F8 삭제", lines, null,
+        dialog = DosDialog.show(this, dialogHost(), "F8 삭제", lines, null,
                 new String[]{"삭제 실행", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -4149,7 +4498,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             setMsg("외장 폴더 접근(SAF) 모드에서는 [찾기]를 쓸 수 없습니다 — [내장]으로 돌아가거나 모든 파일 권한을 켜세요");
             return;
         }
-        dialog = DosDialog.show(this, stage, "F9 찾기",
+        dialog = DosDialog.show(this, dialogHost(), "F9 찾기",
                 new String[]{
                         "기준 폴더: " + p.path,
                         "이름 일부 또는 *.확장자 로 찾습니다.",
@@ -4180,7 +4529,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
      * `보고서` 처럼 낱말 하나만 친 경우는 예전 그대로 지금 폴더에서 이름 찾기.
      */
     private void runBgSearch(final int idx, final String rootPath, final String pat) {
-        final DosDialog busy = DosDialog.show(this, stage, "F9 찾기",
+        final DosDialog busy = DosDialog.show(this, dialogHost(), "F9 찾기",
                 new String[]{"\"" + pat + "\" 를 찾는 중...", rootPath}, null, null, null);
         new Thread(new Runnable() {
             public void run() {
@@ -4265,7 +4614,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         };
         final String[] srcCopy = targets.toArray(new String[0]);
         final String base = p.path;
-        dialog = DosDialog.show(this, stage, "ZIP 압축", lines, null,
+        dialog = DosDialog.show(this, dialogHost(), "ZIP 압축", lines, null,
                 new String[]{"압축", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -4307,7 +4656,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         ls.add("어디에 풀까요?");
         String[] lines = ls.toArray(new String[0]);
-        dialog = DosDialog.show(this, stage, "ZIP 풀기", lines, null,
+        dialog = DosDialog.show(this, dialogHost(), "ZIP 풀기", lines, null,
                 new String[]{"여기 풀기", "반대 패널", "취소"}, new DosDialog.OnResult() {
                     @Override
                     public void onChoose(int index, String input) {
@@ -4338,7 +4687,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 showHidden ? "숨김 파일 숨기기" : "숨김 파일 보기",
                 "닫기",
         };
-        dialog = DosDialog.show(this, stage, "정렬 / 보기",
+        dialog = DosDialog.show(this, dialogHost(), "정렬 / 보기",
                 new String[]{"현재: " + sortName() + (sortDesc ? " 내림차순" : " 오름차순")
                         + (showHidden ? ", 숨김 파일 표시" : "")},
                 null, items, new DosDialog.OnResult() {
@@ -4395,7 +4744,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     // ────────────────────────────────────────────── 백그라운드 실행
 
     private void runBg(String label, final Callable<String> job) {
-        final DosDialog busy = DosDialog.show(this, stage, label,
+        runBg(label, job, null);
+    }
+
+    /**
+     * 백그라운드 작업 — 끝나면 결과를 보여 주고 목록을 다시 읽는다.
+     * `after` 가 있으면 그 뒤에 한 번 더 부른다 (v1.0.29 — 클립보드 비우기 같은 후처리).
+     */
+    private void runBg(String label, final Callable<String> job, final Runnable after) {
+        final DosDialog busy = DosDialog.show(this, dialogHost(), label,
                 new String[]{"작업 중... 잠시 기다려 주세요."}, null, null, null);
         new Thread(new Runnable() {
             public void run() {
@@ -4415,12 +4772,24 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                             setMsg("실패: " + fErr);
                         } else {
                             showOpResult(fRes);
+                            if (after != null && opOk(fRes)) after.run();
                         }
                         loadBoth();
+                        updateInfo();
                     }
                 });
             }
         }).start();
+    }
+
+    /** Rust 연산 결과 JSON 이 성공인가 — `{"ok":true,...}`. */
+    private static boolean opOk(String json) {
+        if (json == null) return false;
+        try {
+            return new JSONObject(json).optBoolean("ok", false);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void showOpResult(String json) {
@@ -4528,6 +4897,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
 
     @Override
     public void onBackPressed() {
+        // v1.0.29 — [키보드] 4종 선택 팝업이 떠 있으면 그것부터 닫는다.
+        if (keyPicker != null) {
+            closeKeyPicker();
+            return;
+        }
         // v1.0.20 — [버튼 설정]·[순서 변경] 창이 떠 있으면 그것부터 닫는다.
         if (barSetup != null && barSetup.isShowing()) {
             barSetup.dismiss();
@@ -4624,5 +4998,159 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         updateIconLabel();
         setMsg("아이콘 " + iconCols + "열 — 두 손가락으로 열 수를 바꿨습니다");
+    }
+
+    // ────────────────────────────────────────────── 길게 누르기 메뉴 (v1.0.29)
+
+    /**
+     * 파일·폴더를 길게 누르면 롱탭 메뉴를 띄운다.
+     * 키보드를 [없음] 으로 꺼 두어도 열기·복사·잘라내기·붙여넣기·이름·삭제·공유·선택·새 폴더를
+     * 모두 할 수 있게 하는 것이 목적이다 (일반 파일 탐색기의 길게 누르기와 같다).
+     */
+    @Override
+    public void onPanelLongPress(DirPanelView v, int index) {
+        int which = active;
+        for (int i = 0; i < 2; i++) {
+            if (views[i] == v) which = i;
+        }
+        setActive(which);
+        Panel p = panels[which];
+        if (index < 0 || index >= p.rows.size()) return;
+        p.cursor = index;
+        if (views[which] != null) views[which].ensureCursorVisible();
+        updateInfo();
+        final Panel.Row r = p.rows.get(index);
+        final String name = r.parent ? ".. (상위 폴더)" : r.display();
+        if (r.parent) {
+            // `..` 는 열기·붙여넣기·새 폴더만
+            dialog = DosDialog.show(this, dialogHost(), "[길게 누르기] " + name,
+                    new String[]{"현재: " + p.path}, null,
+                    new String[]{"열기", clip.menuLabel(), "새 폴더", "닫기"},
+                    new DosDialog.OnResult() {
+                        @Override
+                        public void onChoose(int index2, String input) {
+                            dialog = null;
+                            if (index2 == 0) openCursor(active);
+                            else if (index2 == 1) pasteClip();
+                            else if (index2 == 2) doMkdir();
+                        }
+                    });
+            return;
+        }
+        String[] lines = new String[]{
+                (r.isDir ? "폴더" : "파일") + ": " + name,
+                (r.isDir ? "" : Dos.size(r.size) + "  ·  " + Dos.date(r.mtime / 1000L)) + (r.isDir ? Dos.date(r.mtime / 1000L) : ""),
+                "키보드를 [없음] 으로 꺼 두어도 여기서 모두 할 수 있습니다.",
+        };
+        String[] buttons = {
+                "열기", "연결 프로그램", "복사", "잘라내기", clip.menuLabel(),
+                "이름 바꾸기", "삭제", "공유", "선택", "새 폴더", "닫기",
+        };
+        dialog = DosDialog.show(this, dialogHost(), "[길게 누르기] " + name, lines, null, buttons,
+                new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index2, String input) {
+                        dialog = null;
+                        hangul.reset();
+                        if (index2 < 0) return;
+                        switch (index2) {
+                            case 0:
+                                openCursor(active);
+                                break;
+                            case 1:
+                                if (r.isDir) {
+                                    setMsg("폴더는 연결 프로그램을 고를 수 없습니다 — 열기를 누르세요");
+                                } else {
+                                    askOpenWith(r.fullPath);
+                                }
+                                break;
+                            case 2:
+                                keepToClip(false);
+                                break;
+                            case 3:
+                                keepToClip(true);
+                                break;
+                            case 4:
+                                pasteClip();
+                                break;
+                            case 5:
+                                doRename();
+                                break;
+                            case 6:
+                                doDelete();
+                                break;
+                            case 7:
+                                shareItems();
+                                break;
+                            case 8:
+                                cur().toggleMark();
+                                if (views[active] != null) {
+                                    views[active].invalidate();
+                                }
+                                updateInfo();
+                                setMsg(cur().isMarked(r) ? "선택했습니다 — 반대편에서 [붙여넣기] 로 옮길 수 있습니다"
+                                        : "선택을 풀었습니다");
+                                break;
+                            case 9:
+                                doMkdir();
+                                break;
+                            default:
+                                break;
+                        }
+                    }
+                });
+    }
+
+    /** [연결 프로그램] — 기억해 둔 것이 있어도 이 파일만 다시 고르게 한다. */
+    private void askOpenWith(String path) {
+        if (path == null || !path.startsWith("/")) {
+            setMsg("이 항목은 다른 앱으로만 열 수 있습니다");
+            openWithApp(path);
+            return;
+        }
+        if (OpenRule.kindOf(path) == OpenRule.OPEN_INSTALL) {
+            installApk(path);
+            return;
+        }
+        if (OpenRule.kindOf(path) == OpenRule.OPEN_ZIP) {
+            zipDialog(path);
+            return;
+        }
+        // 기억해 둔 것은 그대로 두고, 이 파일만 다시 묻는다.
+        openFileChoice(path, true);
+    }
+
+    /**
+     * 외부 앱으로 공유하기 (v1.0.29) — ACTION_SEND / ACTION_SEND_MULTIPLE + content:// URI.
+     * 카카오톡·메시지·메일 등 설치된 공유 앱 목록이 뜬다.
+     */
+    private void shareItems() {
+        Panel p = cur();
+        ArrayList<String> targets = p.targets();
+        if (targets.isEmpty()) {
+            setMsg("공유할 항목이 없습니다");
+            return;
+        }
+        java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+        for (String t : targets) {
+            if (t == null) continue;
+            uris.add(t.startsWith("/") ? FileOpen.uriFor(t) : Uri.parse(t));
+        }
+        if (uris.isEmpty()) {
+            setMsg("공유할 수 없는 항목입니다");
+            return;
+        }
+        boolean many = uris.size() > 1;
+        Intent it = new Intent(many ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
+        it.setType(many ? "*/*" : OpenRule.mimeOf(targets.get(0)));
+        if (many) it.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        else it.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+        it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(it, "공유하기 — " + targets.size() + "개"));
+            setMsg("공유 — " + targets.size() + "개를 보낼 앱을 고르세요");
+        } catch (RuntimeException e) {
+            setMsg("공유할 앱을 열지 못했습니다");
+        }
     }
 }
