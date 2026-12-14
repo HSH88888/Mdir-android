@@ -5,9 +5,9 @@
 코발트 블루 바탕에 시안 경로·노란 선택, 1dp 직선 박스. 도스 시절 `MDIR III` 의 2패널 화면과
 키보드 조작(Tab 전환 · F5 복사 · F6 이동)을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-### [⬇ MDIR v1.0.26 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
+### [⬇ MDIR v1.0.27 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
 
-`Mdir-v1.0.26.apk` · **463,719 바이트 (약 453 KB)** · arm64-v8a · Android 11(API 30) 이상
+`Mdir-v1.0.27.apk` · **463,719 바이트 (약 453 KB)** · arm64-v8a · Android 11(API 30) 이상
 
 ![APK 453 KB](https://img.shields.io/badge/APK-463%2C719%20B%20%C2%B7%20453%20KB-blue)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B%20%28API%2030%29-green)
@@ -18,7 +18,7 @@
 | | |
 |---|---|
 | 패키지 | `com.hsh.mdir` |
-| 버전 | **v1.0.26** (versionCode 27) |
+| 버전 | **v1.0.27** (versionCode 28) |
 | APK | **463,719 바이트 (약 453 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
 | 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
@@ -32,7 +32,7 @@
 | <img src="docs/screenshots/01-recent-files.jpg" width="260"> | <img src="docs/screenshots/02-photo-icons.jpg" width="260"> | <img src="docs/screenshots/03-file-info.jpg" width="260"> |
 
 실제 기기에서 찍은 화면입니다. 촬영 시점 버전이 제목줄에 적혀 있어(v1.0.12 · v1.0.17)
-최신 v1.0.26 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
+최신 v1.0.27 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
 
 ## 왜 만들었나
 
@@ -62,14 +62,14 @@
 
 ## 설치
 
-1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.26.apk` 를 받습니다.
+1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.27.apk` 를 받습니다.
 2. 폰에서 그 파일을 열고, 처음이면 **출처를 알 수 없는 앱 설치**를 한 번 허용합니다.
 3. 저장소 전체 접근 권한을 켜라는 노란 줄이 뜨면 `[모든 파일 권한 켜기]` 를 눌러 설정에서 허용합니다.
 4. v1.0.0~v1.0.11 이 깔려 있으면 그대로 덮어 설치됩니다(같은 서명 키, 아래 ⚠️ 참고).
 
 - **⚠️ v1.0.24 부터의 서명 키** — 이 빌드는 저장소에 남아 있던 `app/mdir.keystore`(CN=MDIR, O=HSH88888)로 서명했습니다.
   v1.0.12~v1.0.23 을 서명한 키가 작업 환경에 남아 있지 않아, **그 버전이 깔린 기기에서는 앱을 지운 뒤**
-  설치해야 합니다(설정·툴바 순서는 초기화됩니다). v1.0.24 는 공개 릴리스가 없었고, v1.0.25·v1.0.26 은 같은 키라 앞으로는 덮어 설치됩니다.
+  설치해야 합니다(설정·툴바 순서는 초기화됩니다). v1.0.24 는 공개 릴리스가 없었고, v1.0.25 부터는 같은 키라 앞으로는 덮어 설치됩니다.
 - 32비트(armeabi-v7a) 기기에서는 설치되지 않습니다.
 - Play 스토어에 없는 앱이라 Play 프로텍트가 한 번 더 확인할 수 있습니다(정상 동작).
 
@@ -96,6 +96,48 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 ---
 
 ## 변경 기록
+
+### v1.0.27 에서 바뀐 것 — 사진 크게 보기의 `[종료]` 와 좌우 탭 20%
+
+#### 1. 아래 2줄 맨 오른쪽에 `[종료]` — 여섯 칸
+
+```
+1줄  [◀ 이전]            [3 / 12]            [다음 ▶]
+2줄  [회전 90°] [고정] [자동맞춤] [자동 5초] [전체] [종료]
+```
+
+- 사진 크게 보기의 아래 2줄 맨 오른쪽에 **`[종료]`** 를 더했습니다 — 상단 `[✕]`·뒤로 가기와
+  똑같이 `close()` 를 불러 창을 닫습니다. 접은 화면에서 사진을 보다가 오른쪽 엄지로 바로 닫습니다.
+- 여섯 칸을 똑같이 나누면 `자동맞춤 ON`·`회전 270°` 같은 긴 글자가 접은 화면에서 잘립니다.
+  그래서 2줄 폭을 **글자 길이에 비례**해 나누게 했습니다(`PhotoBars.row2Weights` — 한글 1em ·
+  숫자·영문 0.6em 로 재고, 단추마다 좌우 여백 0.8em 을 더한다). 긴 글자는 넓게, `전체`·`종료`
+  같은 두 글자는 좁게 나가고, 그래도 모자라면 글자를 9sp 까지 줄이는 기존 규칙이 받쳐 줍니다.
+- `PhotoBars` 자리 계산은 안드로이드에 기대지 않으므로 `PhotoBarsTest` 가 **366dp 창에서 여섯 글자가
+  12.5sp 로 다 들어가는지**, 겹치지 않는지, `[종료]` 가 바 오른쪽 여백에 맞는지를 그대로 검사합니다.
+
+#### 2. 한 번 탭 구역 — 좌우 1/3 에서 **양 끝 20%** 로
+
+- 사진을 한 번 탭했을 때 이전·다음으로 넘어가는 구역을 **좌우 1/3(33%) → 양 끝 20%** 로 줄였습니다.
+  `f < 0.2` 이전 · `f > 0.8` 다음 · 가운데 **60%** 는 바 토글(두 번 탭이면 2.5배 확대)입니다.
+  가운데를 넓혀 넘길 생각이 없는데 사진이 넘어가 버리는 일을 줄였습니다(`PhotoFit.edgeZone`).
+- **손가락으로 좌우 밀어 넘기는 스와이프는 그대로**입니다 — 1배에서 가운데를 밀어도 이전/다음으로
+  넘어갑니다. 바뀐 것은 “한 번 탭”의 구역뿐입니다.
+- 아래 안내 한 줄도 실제 비율에 맞춰 바꿨습니다 —
+  `가운데 탭 = 바 토글 · 양끝 20% = 이전/다음 · 밀어서 넘기기 · 두 번 탭 = 2.5배`
+  (F1 도움말의 사진 절도 같이 고쳤습니다.)
+- 동영상 플레이어는 손대지 않았습니다 — `PhotoFit.third`(1/3)를 그대로 써서 가운데 1/3 = 바 토글,
+  좌우 1/3 = 이전/다음입니다. 사진과 동영상의 규칙이 섞이지 않도록 `PhotoFit` 에 사진용
+  `PHOTO_EDGE = 0.20f` · `edgeZone()` 을 따로 두었습니다.
+
+#### 시험
+
+| 시험 | 결과 |
+|---|---|
+| JVM `tools/unittest` | **1,586개 / 24종** (`PhotoFit` 87 — `edgeZone` 13개 추가 · `PhotoBars` 39 — 여섯 칸·글자 폭 검사로 갱신) |
+| JNI `tools/jnitest` | **126개** (version `1.0.27` 포함) |
+| Rust `cargo test` (엔진) | 변경 없음 — `mdir-core` 는 버전 문자열만 올렸다 |
+
+- `versionCode 28 · versionName 1.0.27`, APK **463,719 바이트 (453 KB)**, 서명 인증서 SHA-256 `c2815caf…3eebff47` (v1.0.25 부터 같은 키).
 
 ### v1.0.26 에서 바뀐 것 — [최근폴더] 와 사진폴더 속도
 
@@ -1098,11 +1140,11 @@ mdir-android/
 │       ├── ExifFix             EXIF 방향(90·180·270°, 반전) 보정 (v1.0.24)
 │       ├── SplitGeom           [파일 정보] 폭 끌기 계산 (Android 의존 없음, v1.0.24)
 │       ├── SplitHandle         목록↔[파일 정보] 경계선 손잡이 — 화면 절대 좌표로 끌기 (v1.0.24 · v1.0.25)
-│       ├── ImagePopup          사진 뷰어 — 넘기기·전체화면·자동 넘김·회전·고정·자동맞춤 (v1.0.10)
-│       ├── PhotoBars           사진 뷰어 아래 2줄 바 자리 계산 (Android 의존 없음, v1.0.10)
+│       ├── ImagePopup          사진 뷰어 — 넘기기·전체화면·자동 넘김·회전·고정·자동맞춤·[종료] (v1.0.10 · v1.0.27)
+│       ├── PhotoBars           사진 뷰어 아래 2줄 바 자리 계산 — 여섯 칸을 글자 길이에 비례해 (Android 의존 없음, v1.0.10 · v1.0.27)
 │       ├── PlayerBars          동영상 제어 바 단추 자리 계산 (Android 의존 없음, v1.0.10)
 │       ├── VideoPlayer         자체 동영상 플레이어 — MediaPlayer + TextureView (v1.0.9, 단추 v1.0.10)
-│       ├── PhotoFit            사진 회전·맞춤·패닝·자동맞춤·자르지 않는 맞춤 대체 계산 (Android 의존 없음, v1.0.10 · v1.0.24)
+│       ├── PhotoFit            사진 회전·맞춤·패닝·자동맞춤·자르지 않는 맞춤 대체 계산 · 탭 구역(사진 양끝 20% / 동영상 1/3) (Android 의존 없음, v1.0.10 · v1.0.24 · v1.0.27)
 │       ├── PlayerState         동영상 배속·비율·회전·시간·이동 계산 (Android 의존 없음, v1.0.9)
 │       ├── IconGrid            아이콘 격자 열 수·타일 크기 (Android 의존 없음, v1.0.9)
 │       ├── ListScroll          목록 스크롤 위치(픽셀·관성·커서 유지) (Android 의존 없음, v1.0.8)
@@ -1167,13 +1209,13 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 
 ```sh
 cd rust && cargo test                  # 엔진 101개 (dirstats 5 · gallery · photo · brain 포함)
-sh tools/unittest/run.sh              # JVM 1,435개 (26종) — 툴바 219 · BarPrefs 180 · 열기 규칙 109 ·
-                                      #   MediaScan 106 · IconGrid 93 · PhotoFit 75 · PlayerState 70 ·
-                                      #   KeyLayout 68 · BrainPlan 56 · 패널 51 · MediaStoreQuery 46 ·
+sh tools/unittest/run.sh              # JVM 1,586개 (24종 · 실패 0) — 툴바 222 · BarPrefs 185 · 열기 규칙 109 ·
+                                      #   MediaScan 106 · IconGrid 93 · PhotoFit 87 · PlayerState 70 ·
+                                      #   KeyLayout 68 · BrainPlan 56 · MediaStoreQuery 52 · 패널 51 ·
                                       #   MediaRule 43 · BarOrderGeom 42 · ExtLink 42 · ListScroll 40 ·
-                                      #   ExtRule 37 · GalleryNav 36 · InfoText 29 · SplitGeom 27 · Slideshow 27 ·
-                                      #   PlayerBars 27 · VideoFit 25 · SimpleColumns 25 · 한글 24 · PhotoBars 23 ·
-                                      #   DirStats 24
+                                      #   PhotoBars 39 · ExtRule 37 · GalleryNav 36 · InfoText 29 · SplitGeom 27 ·
+                                      #   Slideshow 27 · PlayerBars 27 · VideoFit 25 · SimpleColumns 25 ·
+                                      #   한글 24 · DirStats 24
 sh tools/jnitest/run.sh              # JNI 경계 126개 (JVM + libmdir.so, dirStats·gallery·photo·photoInfoFit·brain 포함)
 ```
 

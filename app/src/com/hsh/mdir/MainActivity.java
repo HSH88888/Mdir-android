@@ -36,7 +36,13 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.26 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.27 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.27 — [사진 크게 보기] 쓰기 편하게 (사용자 요청 2건):
+ *   · 2줄 맨 오른쪽에 **[종료]** — 접은 화면에서도 한 손으로 바로 닫는다([✕]·뒤로 가기와 같은 동작).
+ *     여섯 칸이 된 2줄 폭은 글자 길이에 비례해 나뉘므로(`PhotoBars.row2Weights`) 글이 잘리지 않는다.
+ *   · 한 번 탭으로 넘기는 구역을 **좌우 1/3 → 양 끝 20%** 로 줄였다(가운데 60% = 바 토글·두 번 탭 확대).
+ *     손가락으로 밀어 넘기는 스와이프는 가운데에서도 그대로 된다. 동영상 플레이어의 1/3 탭은 그대로다.
  *
  * v1.0.26 — [최근폴더] 와 목록 속도:
  *   · **[최근폴더]** — 상단 1열 `[최근 파일]` 바로 뒤. `MediaStore.Files` 를 `_size > 0`·
@@ -154,7 +160,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.26";
+    static final String VERSION_NAME = "v1.0.27";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -1881,8 +1887,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         overlayHost().addView(imagePopup, new FrameLayout.LayoutParams(-1, -1));
         imagePopup.requestFocus();
         String msg = images.length > 1
-                ? "사진 " + images.length + "장 — 좌우로 밀거나 끝을 탭해 넘기기 · 한 번 탭 = 전체화면 · [자동] = 3·5초"
-                : "사진 크게 보기 — 두 손가락 확대 · 한 번 탭 = 전체화면 · [✕] 또는 뒤로 가기로 닫기";
+                ? "사진 " + images.length + "장 — 좌우로 밀거나 끝 20%를 탭해 넘기기 · 한 번 탭 = 전체화면 · [자동] = 3·5초"
+                : "사진 크게 보기 — 두 손가락 확대 · 한 번 탭 = 전체화면 · [종료]·[✕]·뒤로 가기로 닫기";
         setMsg(msg);
     }
 
@@ -3889,8 +3895,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "  · 사진을 열면 [MDIR 사진 뷰어] ↔ [다른 앱으로 열기] 를 먼저 묻습니다",
                 "    ('이 확장자를 늘 이렇게 열기'를 체크하면 기억 · [연결] 에서 초기화)",
                 "  · 한 번 탭 = 상·하단 바 보이기/숨기기 (전체화면에서도), 두 번 탭 = 2.5배",
-                "  · 왼쪽 1/3 탭 = 이전, 오른쪽 1/3 탭 = 다음, 좌우로 밀어도 넘어갑니다",
-                "  · [회전] 0°→90°→180°→270°   [자동] 꺼짐→3초→5초   [전체] 화면 가득",
+                "  · 양끝 20% 탭 = 이전/다음, 가운데 60% 탭 = 바 보이기/숨기기, 좌우로 밀어도 넘어갑니다",
+                "  · [회전] 0°→90°→180°→270°   [고정] 각도 유지   [자동맞춤] 여백 없이   [자동] 꺼짐→3초→5초",
+                "  · [전체] 화면 가득   [종료]·[✕]·뒤로 가기 = 닫기",
                 "",
                 "▌ 동영상 — [MDIR 동영상 플레이어]",
                 "  · 한 번 탭 = 제어 바 (3초 뒤 자동 숨김)   재생/일시정지 · 시크바 · -10초/+10초",

@@ -22,16 +22,16 @@ import java.util.Map;
 /**
  * 사진 크게 보기 — 한 폴더(또는 검색·최근 목록)의 그림을 차례로 넘겨 보는 뷰어 (v1.0.10).
  *
- *   ┌────────────────────────────────────────────┐
- *   │ 사진 크게 보기 — 003.png              [✕] │  ← 청록 제목줄 · 해상도·용량·배율·위치
- *   ├────────────────────────────────────────────┤
- *   │                                            │
- *   │                  (사진)                    │  ← 좌우로 밀면 이전/다음 · 확대하면 사진 밀기
- *   │                                            │
- *   ├────────────────────────────────────────────┤
- *   │ [◀ 이전]          [3 / 12]         [다음 ▶] │  ← 1줄 · 높이 44dp
- *   │ [회전 90°] [고정] [자동맞춤] [자동 5초] [전체] │  ← 2줄 · 높이 44dp
- *   └────────────────────────────────────────────┘
+ *   ┌──────────────────────────────────────────────────────────┐
+ *   │ 사진 크게 보기 — 003.png                          [✕]    │  ← 청록 제목줄 · 해상도·용량·배율·위치
+ *   ├──────────────────────────────────────────────────────────┤
+ *   │                                                          │
+ *   │                         (사진)                           │  ← 좌우로 밀면 이전/다음 · 확대하면 사진 밀기
+ *   │                                                          │
+ *   ├──────────────────────────────────────────────────────────┤
+ *   │ [◀ 이전]            [3 / 12]            [다음 ▶]         │  ← 1줄 · 높이 44dp
+ *   │ [회전 90°] [고정] [자동맞춤] [자동 5초] [전체] [종료]     │  ← 2줄 · 높이 44dp (v1.0.27 — 종료 추가)
+ *   └──────────────────────────────────────────────────────────┘
  *
  *  · v1.0.10 — 아래 바를 2줄로 나누고 단추를 키보드 단추(38dp)보다 큰 44dp 로 키웠다.
  *    위치 칸은 `2906 / 2906` 같은 가장 긴 글자도 들어가게 잡아 숫자가 잘리지 않는다.
@@ -39,11 +39,14 @@ import java.util.Map;
  *  · [고정] OFF 면 장을 넘길 때 0° 로 돌아가고, ON 이면 지금 각도를 다음 장에도 유지한다
  *  · [자동맞춤] ON 이면 장을 열거나 넘길 때 순수 Rust(`mdir_core::photo`)가 사진·화면 크기를
  *    비교해 고른 각도(0°/90°)로 돌려 여백 없이 꽉 차게 보여 준다 — 수동 [회전] 을 누르면 꺼진다
- *  · 좌우 스와이프(1배일 때) · 사진 좌우 **1/3** 탭 = 이전/다음 · **가운데 1/3** 탭 = 위·아래 바 토글
+ *  · 좌우 스와이프(1배일 때) · 사진 **양 끝 20%** 탭 = 이전/다음 · **가운데 60%** 탭 = 위·아래 바 토글
  *    (일반 화면·전체화면 모두 같다. 가운데 두 번 탭은 2.5배 확대라 한 번 탭과 구분해 잠깐 미룬다)
+ *    v1.0.27 — 예전에는 좌우 1/3 이었는데, 가운데를 넓혀 잘못 넘기는 일을 줄였다.
  *  · 두 번 탭 = 2.5배 ↔ 맞춤 · 두 손가락 = 확대·축소(맞춤~8배) · 확대 중에는 사진을 민다
  *  · [자동] = 꺼짐 → 3초 → 5초 (켜져 있으면 그 간격으로 다음 장, 마지막에서 멈춤, 화면 꺼짐 방지)
- *  · [전체] = 제목줄·아래 바·시스템 바까지 숨김 · [✕] · 뒤로 가기 = 닫기
+ *  · [전체] = 제목줄·아래 바·시스템 바까지 숨김 · [✕] · [종료] · 뒤로 가기 = 닫기
+ *  · v1.0.27 — 2줄 맨 오른쪽에 **[종료]** 를 더했다(여섯 칸). 폭은 글자 길이에 비례해
+ *    나누므로(`PhotoBars.row2Weights`) 접은 화면(374dp)에서도 여섯 글자가 잘리지 않는다.
  *  · v1.0.24 — 창을 화면 전체(상태바·내비게이션 바 안쪽 100%)에 꽉 채우고 하단 2줄 단추를
  *    화면 맨 아래에 붙였다 — 사진 자리(imgArea)가 예전보다 크게 넓어진다.
  *
@@ -135,9 +138,10 @@ class ImagePopup extends View {
     private final RectF autoBox = new RectF();
     private final RectF fullBox = new RectF();
     private final RectF rotateBox = new RectF();
-    /** v1.0.10 — [고정] · [자동맞춤] 단추 자리. */
+    /** v1.0.10 — [고정] · [자동맞춤] 단추 자리. v1.0.27 — [종료] 단추 자리. */
     private final RectF lockBox = new RectF();
     private final RectF fitBox = new RectF();
+    private final RectF exitBox = new RectF();
     private final RectF imgArea = new RectF();
 
     /** 맞춤 배율(px/사진px) 과 지금 배율. */
@@ -382,6 +386,7 @@ class ImagePopup extends View {
             rotateBox.setEmpty();
             lockBox.setEmpty();
             fitBox.setEmpty();
+            exitBox.setEmpty();
             imgArea.set(box);
             return;
         }
@@ -407,8 +412,10 @@ class ImagePopup extends View {
                 box.bottom - foot);
 
         // 아래 2줄 단추 바 (v1.0.10) — 자리는 PhotoBars 가 잰다.
-        //   1줄 [◀ 이전] [3 / 12] [다음 ▶]   2줄 [회전] [고정] [자동맞춤] [자동] [전체]
-        float[][] s = PhotoBars.slots(box.left, box.bottom - foot, box.width(), density());
+        //   1줄 [◀ 이전] [3 / 12] [다음 ▶]   2줄 [회전] [고정] [자동맞춤] [자동] [전체] [종료]
+        //   (v1.0.27 — 2줄 여섯 칸은 지금 글자 길이에 비례해 폭을 나눈다)
+        float[][] s = PhotoBars.slots(box.left, box.bottom - foot, box.width(), density(),
+                row2Labels());
         setRect(prevBox, s[PhotoBars.PREV]);
         setRect(pageBox, s[PhotoBars.PAGE]);
         setRect(nextBox, s[PhotoBars.NEXT]);
@@ -417,6 +424,19 @@ class ImagePopup extends View {
         setRect(fitBox, s[PhotoBars.AUTOFIT]);
         setRect(autoBox, s[PhotoBars.AUTO]);
         setRect(fullBox, s[PhotoBars.FULL]);
+        setRect(exitBox, s[PhotoBars.CLOSE]);
+    }
+
+    /** 2줄에 지금 그릴 글자 여섯 개 — 자리(폭)와 그리기가 같은 값을 쓰게 한 곳에서 만든다. */
+    private String[] row2Labels() {
+        return new String[]{
+                PhotoFit.label(rotation),
+                PhotoFit.lockLabel(lockRot),
+                PhotoFit.autoFitLabel(autoFit),
+                auto.label(),
+                "전체",
+                "종료",
+        };
     }
 
     /** 맞춤 배율을 잡고, 화면 크기가 바뀌었으면 보던 배율을 유지한다. */
@@ -640,8 +660,8 @@ class ImagePopup extends View {
     }
 
     /**
-     * 아래 2줄 단추 바 (v1.0.10) — 1줄 [◀ 이전] [3 / 12] [다음 ▶],
-     * 2줄 [회전] [고정] [자동맞춤] [자동] [전체], 맨 아래 안내 한 줄.
+     * 아래 2줄 단추 바 (v1.0.10 · v1.0.27) — 1줄 [◀ 이전] [3 / 12] [다음 ▶],
+     * 2줄 [회전] [고정] [자동맞춤] [자동] [전체] [종료], 맨 아래 안내 한 줄.
      * 글자는 12.5~15sp 로 키웠고, 칸이 좁으면 글자만 조금 줄여 절대 잘리지 않게 한다.
      */
     private void drawNav(Canvas c) {
@@ -665,19 +685,21 @@ class ImagePopup extends View {
         }
         c.drawText(at, pageBox.centerX(), pageBox.centerY() + pText.getTextSize() * 0.36f, pText);
 
-        navKey(c, rotateBox, PhotoFit.label(rotation), true, false, 12.5f);
-        navKey(c, lockBox, PhotoFit.lockLabel(lockRot), true, lockRot, 12.5f);
-        navKey(c, fitBox, PhotoFit.autoFitLabel(autoFit), true, autoFit, 12.5f);
-        navKey(c, autoBox, auto.label(), true, auto.on(), 12.5f);
-        navKey(c, fullBox, "전체", true, false, 12.5f);
+        String[] row2 = row2Labels();
+        navKey(c, rotateBox, row2[0], true, false, 12.5f);
+        navKey(c, lockBox, row2[1], true, lockRot, 12.5f);
+        navKey(c, fitBox, row2[2], true, autoFit, 12.5f);
+        navKey(c, autoBox, row2[3], true, auto.on(), 12.5f);
+        navKey(c, fullBox, row2[4], true, false, 12.5f);
+        navKey(c, exitBox, row2[5], true, false, 12.5f);   // v1.0.27 — 닫기
 
         // 안내 한 줄
         pText.setTextAlign(Paint.Align.CENTER);
         pText.setTextSize(Dos.sp(getContext(), 9f));
         pText.setColor(Dos.PALE);
         String hint = paths.length > 1
-                ? "가운데 1/3 탭 = 바 토글 · 좌·우 1/3 = 이전/다음 · 밀어서 넘기기 · 두 번 탭 = 2.5배"
-                : "가운데 1/3 탭 = 바 토글 · 두 번 탭 = 2.5배 · 두 손가락 = 확대·축소";
+                ? "가운데 탭 = 바 토글 · 양끝 20% = 이전/다음 · 밀어서 넘기기 · 두 번 탭 = 2.5배"
+                : "가운데 탭 = 바 토글 · 두 번 탭 = 2.5배 · 두 손가락 = 확대·축소";
         c.drawText(fit(hint, box.width() - Dos.dp(getContext(), 12)), box.centerX(),
                 box.bottom - 4f * d, pText);
         pText.setTextAlign(Paint.Align.LEFT);
@@ -837,8 +859,8 @@ class ImagePopup extends View {
     }
 
     /**
-     * 한 번 탭 (v1.0.10) — ① 단추를 먼저 본다 ② 사진 왼쪽/오른쪽 **1/3** 은 이전/다음
-     * ③ 사진 **가운데 1/3** 은 위·아래 바 토글(두 번 탭이면 2.5배) ④ 사진 밖은 바 토글.
+     * 한 번 탭 (v1.0.10 · v1.0.27) — ① 단추를 먼저 본다 ② 사진 **양 끝 20%** 는 이전/다음
+     * ③ 사진 **가운데 60%** 는 위·아래 바 토글(두 번 탭이면 2.5배) ④ 사진 밖은 바 토글.
      * 전체화면에서도 같은 규칙이다. (v1.0.24 — 창이 화면을 꽉 채워 "바깥"은 없어졌다)
      */
     private void tap(float x, float y) {
@@ -881,14 +903,18 @@ class ImagePopup extends View {
                 invalidate();
                 return;
             }
-        }
-        if (imgArea.contains(x, y)) {
-            int step = PhotoFit.third(x, imgArea.left, imgArea.width());
-            if (step != 0) {
-                page(step);             // 가로 1/3 탭 = 이전/다음 (전체화면에서도)
+            if (exitBox.contains(x, y)) {
+                close();                // [종료] — [✕]·뒤로 가기와 같다 (v1.0.27)
                 return;
             }
-            centerTap(x, y);            // 가운데 1/3 — 한 번이면 바 토글
+        }
+        if (imgArea.contains(x, y)) {
+            int step = PhotoFit.edgeZone(x, imgArea.left, imgArea.width());
+            if (step != 0) {
+                page(step);             // 양 끝 20% 탭 = 이전/다음 (전체화면에서도)
+                return;
+            }
+            centerTap(x, y);            // 가운데 60% — 한 번이면 바 토글
             return;
         }
         toggleChrome();                 // 사진 밖(테두리·바 여백) — 바 접기/되살리기

@@ -9,7 +9,8 @@ import java.util.Locale;
  *  · 맞춤: 90°/270° 에서는 사진의 가로·세로가 뒤바뀐 것으로 보고 화면에 맞춘다
  *    (그래서 세로 사진을 90° 돌리면 화면을 가로로 꽉 채운다)
  *  · 확대·패닝: 화면에 그려진 크기(회전 반영)로 미는 한계를 잡는다 — 회전해도 넘치지 않는다
- *  · 3등분 터치: 왼쪽 1/3 = 이전, 가운데 1/3 = 상·하단 바 토글, 오른쪽 1/3 = 다음
+ *  · 한 번 탭 구역 — 사진은 **양 끝 20%** = 이전/다음, 가운데 60% = 상·하단 바 토글(두 번 탭 = 확대)
+ *    (v1.0.27). 동영상 플레이어는 예전 그대로 **1/3** 씩 나눈다({@link #third}).
  *
  * 화면(px)과 손가락 좌표는 모두 화면 기준이다. 회전은 사진을 그릴 때만 canvas 회전으로 얹고,
  * 옮긴 거리(tx·ty)는 화면 기준으로 다뤄 회전 상태에서도 손가락을 그대로 따라간다.
@@ -18,8 +19,14 @@ class PhotoFit {
 
     /** 회전 한 번에 더하는 각도. */
     static final int STEP_DEG = 90;
-    /** 3등분 경계 — 이 비율보다 왼쪽은 이전, 오른쪽은 다음. */
+    /** 3등분 경계 — 이 비율보다 왼쪽은 이전, 오른쪽은 다음. 동영상 플레이어가 쓴다. */
     static final float THIRD = 1f / 3f;
+
+    /**
+     * 사진 뷰어 한 번 탭의 가장자리 구역 (v1.0.27) — 양 끝 이 비율만 이전/다음,
+     * 가운데 60% 는 바 토글·두 번 탭 확대에 남긴다. 손가락으로 밀어 넘기는 것은 그대로다.
+     */
+    static final float PHOTO_EDGE = 0.20f;
 
     private PhotoFit() {
     }
@@ -79,13 +86,26 @@ class PhotoFit {
 
     /**
      * 한 번 탭한 자리 — -1 이전, 0 가운데(바 토글), +1 다음.
-     * left·width 는 사진이 그려지는 영역 기준이고, 경계는 가로 1/3·2/3 다.
+     * left·width 는 사진이 그려지는 영역 기준이고, 경계는 가로 1/3·2/3 다 (동영상 플레이어).
      */
     static int third(float x, float left, float width) {
         if (width <= 0f) return 0;
         float f = (x - left) / width;
         if (f < THIRD) return -1;
         if (f > 1f - THIRD) return 1;
+        return 0;
+    }
+
+    /**
+     * 사진 한 번 탭한 자리 (v1.0.27) — -1 이전, 0 가운데(바 토글), +1 다음.
+     * 경계는 **양 끝 20%**(`0.2` · `0.8`)다 — 가운데 60% 는 바 토글·두 번 탭 확대에 넉넉히 남는다.
+     * 좌우로 밀어 넘기는 스와이프는 이 구역과 상관없이 가운데에서도 그대로 된다.
+     */
+    static int edgeZone(float x, float left, float width) {
+        if (width <= 0f) return 0;
+        float f = (x - left) / width;
+        if (f < PHOTO_EDGE) return -1;
+        if (f > 1f - PHOTO_EDGE) return 1;
         return 0;
     }
 

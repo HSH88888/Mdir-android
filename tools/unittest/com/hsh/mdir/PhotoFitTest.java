@@ -78,7 +78,7 @@ public class PhotoFitTest {
         check("확대 시 가로 한계 40", near(pz[0], -40f), "" + pz[0]);
         check("확대 시 세로 한계 160", near(pz[1], 160f), "" + pz[1]);
 
-        System.out.println("[3등분 터치]");
+        System.out.println("[3등분 터치 — 동영상 플레이어]");
         check("왼쪽 1/3 = 이전", PhotoFit.third(100f, 0f, 900f) == -1, "");
         check("가운데 = 바 토글", PhotoFit.third(450f, 0f, 900f) == 0, "");
         check("오른쪽 1/3 = 다음", PhotoFit.third(800f, 0f, 900f) == 1, "");
@@ -90,6 +90,23 @@ public class PhotoFitTest {
         check("폭 0 이면 가운데", PhotoFit.third(50f, 0f, 0f) == 0, "");
         check("구역 글자", "다음".equals(PhotoFit.thirdLabel(1))
                 && "이전".equals(PhotoFit.thirdLabel(-1)), "");
+
+        // v1.0.27 — 사진 크게 보기 한 번 탭: 양 끝 20% 만 이전/다음, 가운데 60% 는 바 토글
+        System.out.println("[사진 탭 구역 — 양 끝 20% (v1.0.27)]");
+        check("가장자리 비율 0.20", near(PhotoFit.PHOTO_EDGE, 0.2f), "" + PhotoFit.PHOTO_EDGE);
+        check("왼쪽 끝 = 이전", PhotoFit.edgeZone(50f, 0f, 900f) == -1, "");
+        check("오른쪽 끝 = 다음", PhotoFit.edgeZone(850f, 0f, 900f) == 1, "");
+        check("예전 1/3 자리(300f)는 이제 가운데 — 넘기지 않는다",
+                PhotoFit.edgeZone(300f, 0f, 900f) == 0, "");
+        check("예전 오른쪽 1/3 자리(600f)도 가운데", PhotoFit.edgeZone(600f, 0f, 900f) == 0, "");
+        check("경계 0.2 바로 앞(179f) = 이전", PhotoFit.edgeZone(179f, 0f, 900f) == -1, "");
+        check("경계 0.2 바로 뒤(181f) = 가운데", PhotoFit.edgeZone(181f, 0f, 900f) == 0, "");
+        check("경계 0.8 바로 앞(719f) = 가운데", PhotoFit.edgeZone(719f, 0f, 900f) == 0, "");
+        check("경계 0.8 바로 뒤(721f) = 다음", PhotoFit.edgeZone(721f, 0f, 900f) == 1, "");
+        check("창이 여백 있을 때도 상대 위치", PhotoFit.edgeZone(110f, 100f, 900f) == -1, "");
+        check("양끝을 뺀 가운데가 60%",
+                near((1f - PhotoFit.PHOTO_EDGE * 2f), 0.6f), "");
+        check("폭 0 이면 가운데", PhotoFit.edgeZone(50f, 0f, 0f) == 0, "");
 
         System.out.println("[배율 글자]");
         check("1배", "확대 1.0×".equals(PhotoFit.zoomLabel(2f, 2f)), PhotoFit.zoomLabel(2f, 2f));
