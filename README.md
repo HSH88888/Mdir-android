@@ -1,29 +1,29 @@
 # MDIR — 90년대 도스 MDIR III 를 안드로이드로
 
-**465 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
+**473 KB · 광고 없음 · 인터넷은 업데이트 확인 때만 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
 
 코발트 블루 바탕에 시안 경로·노란 선택, 1dp 직선 박스. 도스 시절 `MDIR III` 의 2패널 화면과
 키보드 조작(Tab 전환 · F5 복사 · F6 이동)을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-### [⬇ MDIR v1.0.31 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
+### [⬇ MDIR v1.0.32 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
 
-`Mdir-v1.0.31.apk` · **476,007 바이트 (약 465 KB)** · arm64-v8a · Android 11(API 30) 이상
+`Mdir-v1.0.32.apk` · **484,199 바이트 (약 473 KB)** · arm64-v8a · Android 11(API 30) 이상
 
-![APK 465 KB](https://img.shields.io/badge/APK-476%2C007%20B%20%C2%B7%20465%20KB-blue)
+![APK 473 KB](https://img.shields.io/badge/APK-484%2C199%20B%20%C2%B7%20473%20KB-blue)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B%20%28API%2030%29-green)
 ![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 ![pure Rust](https://img.shields.io/badge/engine-pure%20Rust-orange)
-![no ads](https://img.shields.io/badge/ads%20%C2%B7%20trackers%20%C2%B7%20INTERNET-none-brightgreen)
+![no ads](https://img.shields.io/badge/ads%20%C2%B7%20trackers-none-brightgreen)
 
 | | |
 |---|---|
 | 패키지 | `com.hsh.mdir` |
-| 버전 | **v1.0.31** (versionCode 32) |
-| APK | **476,007 바이트 (약 465 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
+| 버전 | **v1.0.32** (versionCode 33) |
+| APK | **484,199 바이트 (약 473 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
 | 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
-| 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 — **`INTERNET` 권한은 요청하지 않음** |
-| 서명 | SHA-256 `11ee4644d6c1db56c48e3b9b9fb796ab156920f70e78c78de39a60c47b2d259f` (v1.0.29 · v1.0.30 · v1.0.31 — 아래 ⚠️) |
+| 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 · **`INTERNET`은 [업데이트] 단추를 눌렀을 때 GitHub 릴리스 API 한 곳에만** |
+| 서명 | SHA-256 `c2815caf6b87e22091c2e287049cd13d924d943e802a296f346846043eebff47` (v1.0.32 — 아래 ⚠️) |
 
 ## 스크린샷
 
@@ -32,7 +32,7 @@
 | <img src="docs/screenshots/01-recent-files.jpg" width="260"> | <img src="docs/screenshots/02-photo-icons.jpg" width="260"> | <img src="docs/screenshots/03-file-info.jpg" width="260"> |
 
 실제 기기에서 찍은 화면입니다. 촬영 시점 버전이 제목줄에 적혀 있어(v1.0.12 · v1.0.17)
-최신 v1.0.31 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
+최신 v1.0.32 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
 
 ## 왜 만들었나
 
@@ -62,25 +62,30 @@
 
 ## 설치
 
-1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.31.apk` 를 받습니다.
+1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.32.apk` 를 받습니다.
 2. 폰에서 그 파일을 열고, 처음이면 **출처를 알 수 없는 앱 설치**를 한 번 허용합니다.
-3. 저장소 전체 접근 권한을 켜라는 노란 줄이 뜨면 `[모든 파일 권한 켜기]` 를 눌러 설정에서 허용합니다.
-4. **v1.0.3 ~ v1.0.23** 이 깔려 있으면 그대로 덮어 설치됩니다 — v1.0.29 · v1.0.30 · v1.0.31 는 그 버전들과 같은 키입니다(아래 ⚠️).
+3. 저장소 전체 접근 권한을 켜라는 노란 줄이 뜨면 `[모든 파일 권한 켜기]` 를 눌러 설정에서 허용합니다
+   — 또는 **앱 안에서 [업데이트]** 를 누르면 새 버전을 찾아 그 자리에서 내려받고 설치기까지 열어 줍니다.
+4. **v1.0.3 ~ v1.0.23** 과 **v1.0.24 ~ v1.0.28** 이 깔려 있으면 그대로 덮어 설치됩니다(c2815caf 키).
+   **v1.0.29 ~ v1.0.31** 이 깔린 기기는 키가 달라(11ee4644) 덮어 설치되지 않습니다 — **앱을 지운 뒤** 설치해야 합니다(아래 ⚠️).
 
-- **⚠️ 서명 키 안내 (2026-12-15 기준 사실 그대로)** — v1.0.29 · v1.0.30 · v1.0.31 은 `Mdir-signing-keystore.p12`
-  (CN=MDIR, O=HSH, SHA-256 `11ee4644…2d259f`)로 서명했습니다. v1.0.3 ~ v1.0.23 과 같은 키입니다.
-  v1.0.25 ~ v1.0.28 빌드는 다른 키(`c2815caf…3eebff47`)로 서명돼 있었는데 **그 키 파일이 작업 환경에 남아 있지 않아**
-  같은 키로 이어 갈 수 없었습니다. 그래서 **v1.0.25 ~ v1.0.28 이 깔린 기기에서는 앱을 지운 뒤 설치**해야 합니다
-  (설정·툴바 순서는 초기화됩니다). 앞으로의 버전은 v1.0.29 키로 이어집니다.
+- **⚠️ 서명 키 안내 (2026-12-15 기준 사실 그대로 개정)** — 이번 **v1.0.32 는 `app/mdir.keystore`**
+  (`CN=MDIR, O=HSH88888`, SHA-256 `c2815caf…3eebff47`)로 서명했습니다. 이 작업환경에 남아 있는 유일한 MDIR 키이고,
+  **v1.0.24 ~ v1.0.28 과 같은 키**입니다.
+  지난 **v1.0.29 · v1.0.30 · v1.0.31 은 `Mdir-signing-keystore.p12`**(`CN=MDIR, O=HSH, L=Seoul`, SHA-256 `11ee4644…2d259f`)로
+  서명됐는데 **그 키 파일이 이 작업환경에 없습니다**(전체 `*.keystore/*.jks/*.p12` 확인). 그래서 v1.0.31 위에는 덮어 설치되지 않고,
+  **v1.0.31 이 깔린 기기에서는 앱을 지운 뒤 설치**해야 합니다(설정·툴바 순서 초기화).
+  그 키(`Mdir-signing-keystore.p12` + 비밀번호)를 주시면 같은 APK를 그 키로 다시 서명해 릴리스 자산만 바꿔 드립니다 —
+  그러면 v1.0.29 ~ v1.0.31 위에도 그대로 설치됩니다.
 - 32비트(armeabi-v7a) 기기에서는 설치되지 않습니다.
 - Play 스토어에 없는 앱이라 Play 프로텍트가 한 번 더 확인할 수 있습니다(정상 동작).
 
 ## English
 
-**MDIR** is a **465 KB**, ad-free Android file manager that brings back the two-panel DOS look and
+**MDIR** is a **473 KB**, ad-free Android file manager that brings back the two-panel DOS look and
 keyboard workflow of the 1990s Korean file manager *MDIR III*. The file engine is pure Rust
 (`libmdir.so`, zero external crates in the engine; a single `jni` crate is the bridge); the UI is plain Android Java — **no third-party SDKs,
-no ads, no analytics, and the app does not even request the `INTERNET` permission**.
+no ads, no analytics**. The only network call is an update check against GitHub, and only when you press `[업데이트]`.
 
 - Two panels (single / stacked / side-by-side), `Tab` to switch, DOS-style inverted cursor
 - Copy / cut → **paste in another folder** (clipboard), long-press menu on any file, `ACTION_SEND` share
@@ -100,6 +105,65 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 ---
 
 ## 변경 기록
+
+### v1.0.32 에서 바뀐 것 — 제목줄 버전 표시 + `[업데이트]` (앱 안에서 새 버전 확인·설치)
+
+```
+┌───────────────────────────────────────────────────────────┐
+│ MDIR v1.0.32  1칸 크게 (상·하)              [업데이트] 패널 A │
+└───────────────────────────────────────────────────────────┘
+```
+
+#### 1. 제목줄에 버전이 늘 보이고, 옆의 `[업데이트]` 로 새 버전을 확인한다
+
+- 제목줄 오른쪽(`패널 A` 왼쪽 빈 자리)에 **10.5sp 작은 도스 단추 `[업데이트]`** 를 넣었습니다.
+  왼쪽 `MDIR v1.0.32` 와 함께 **지금 버전이 한눈에** 보입니다.
+- 접힌 폴드(**374dp**)에서도 왼쪽 `MDIR v1.0.32  1칸 크게 (상·하)` 와 오른쪽 `[업데이트]` `패널 A` 가
+  **줄을 바꾸지 않고** 한 줄에 들어가도록 글자를 작게(10.5sp), 여백을 5dp로 맞췄습니다.
+  좁은 화면에서는 가운데 설명(`1칸 크게 (상·하)`)만 `…` 로 줄어듭니다.
+
+#### 2. `[업데이트]` — GitHub 최신 릴리스와 숫자로 견주기 (순수 자바 `AppUpdate`)
+
+- 누르면 **백그라운드 스레드**에서 `https://api.github.com/repos/HSH88888/Mdir-android/releases/latest` 를 묻습니다
+  (`HttpURLConnection`, `Accept: application/vnd.github+json`, `User-Agent: Mdir-Android`, 연결·읽기 **타임아웃 각 8초**).
+- 응답에서 `tag_name` · `name` · `body` · `assets` 의 `.apk` `browser_download_url` 을 읽습니다.
+  읽기·버전 견주기는 안드로이드에 기대지 않는 **`AppUpdate.java`** 한 곳에 모았습니다(단위 시험 `AppUpdateTest` 57개).
+- 버전은 **시맨틱 비교**(`v` 때고 숫자끼리: `1.0.10 > 1.0.9`, `1.0 == 1.0.0`, `1.0.32-beta == 1.0.32`).
+- 확인하는 동안 단추는 `[확인 중]`, 끝나면 `[업데이트]` 로 돌아오며 결과는 상태줄과 창으로 알려 줍니다.
+
+| 상황 | 화면 |
+|---|---|
+| 최신 = 지금 | `최신 버전입니다 (v1.0.32)` — 지금 버전·GitHub 최신 버전을 함께 보여 주는 안내 창 |
+| 더 높은 버전 | `업데이트 — v1.0.33` 창 — 지금/새 버전명 + 변경 요약 4줄 + **[설치] [취소]** |
+| 인터넷 없음·오류 | 크래시 없이 안내 창 — 원인과 **직접 받을 주소** |
+
+#### 3. `[설치]` — 내려받아 `MdirProvider` 로 설치기 실행
+
+- `.apk` 를 앱 **캐시 폴더**(`/data/user/0/com.hsh.mdir/cache/update/`)에 내려받습니다 —
+  이 자리는 `MdirProvider` 가 내줄 수 있는 곳(`OpenRule.underAllowedRoot`)이라, 받은 뒤에는
+  목록에서 `.apk` 를 누를 때와 **같은 길**(`installApk`)로 넘깁니다:
+  `ACTION_VIEW` + `application/vnd.android.package-archive` + `FLAG_GRANT_READ_URI_PERMISSION`.
+- `출처를 알 수 없는 앱 설치` 가 꺼져 있으면 **v1.0.5 때 만든 안내·설정 이동·돌아왔을 때 이어 설치**가 그대로 동작합니다.
+- 내려받는 동안 상태줄에 `업데이트 내려받는 중… 40% (190K)` 처럼 백분율이 나오고,
+  예전에 받아 둔 설치 파일은 새로 받기 전에 지웁니다.
+- 내려받기 실패·파일이 빈 경우에도 앱은 멈추지 않고 안내 창만 띄웁니다.
+
+#### 4. `INTERNET` 권한이 처음으로 들어갔습니다
+
+- 이 단추를 위해서만 씁니다 — **누를 때만** GitHub API 한 곳에 접속하고, 그 밖의 요청·광고·분석·추적은 없습니다.
+- 응답은 4MB 를 넘으면 오류로 끊고, 창을 닫으면 아무것도 남지 않습니다.
+
+#### 시험
+
+| 시험 | 결과 |
+|---|---|
+| JVM `tools/unittest` (29종) | **1,647개 전부 통과** — `AppUpdateTest` 57개 포함(버전 견주기·릴리스 JSON·`.apk` 자산 고르기·요약 줄) |
+| JNI `tools/jnitest` | **126개 통과** (엔진 `VERSION` 도 1.0.32 로) |
+| Rust `cargo test` (엔진) | **101개 통과** |
+
+- `versionCode 33 · versionName 1.0.32`, APK **484,199 바이트 (473 KB)**,
+  SHA-256 `8a48fd923250719e6c416ea4bfe062a8dc0fd6ea82c21428343f2909b68e96f9`,
+  서명 인증서 SHA-256 `c2815caf…3eebff47` (**v1.0.31 과 다른 키 — 위 ⚠️ 참고**).
 
 ### v1.0.31 에서 바뀐 것 — 사진 크게 보기 `[회전하기]` · `[◀ 자동 넘김 3초 ▶]`
 

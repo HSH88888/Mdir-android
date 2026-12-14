@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hsh.mdir"
-    android:versionCode="32"
-    android:versionName="1.0.31">
+    android:versionCode="33"
+    android:versionName="1.0.32">
 
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
 
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- v1.0.32 — [업데이트] 단추가 GitHub 최신 릴리스(releases/latest)에 물어볼 때만 쓴다.
+         그 밖에는 어떤 요청도 보내지 않는다(광고·분석·추적 없음). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

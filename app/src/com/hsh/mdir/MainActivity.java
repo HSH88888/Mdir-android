@@ -31,13 +31,30 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.31 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.32 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.32 — 제목줄에 버전·[업데이트] (사용자 요청, 2026-12-15:
+ *   "제가 만드는 모든 앱에는 버전 표시해 주는 게 있었으면 좋겠어"):
+ *   · 제목줄 오른쪽(`패널 A` 왼쪽)에 작은 도스 단추 **[업데이트]** — 왼쪽 `MDIR v1.0.32` 와
+ *     함께 한 눈에 버전이 보인다(접힌 폴드 374dp 폭에서도 줄을 바꾸지 않는다).
+ *   · 누르면 백그라운드에서 `releases/latest` 를 물어 **{@link AppUpdate}** 가 `tag_name`·`body`·
+ *     `.apk` 주소를 읽고 지금 버전과 숫자로 견준다(연결·읽기 타임아웃 각 8초).
+ *   · 최신 이하면 "최신 버전입니다 (v1.0.32)", 더 높으면 새 버전명·변경 요약 + **[설치]/[취소]**.
+ *     [설치] 는 `.apk` 를 앱 캐시 폴더에 받아 `MdirProvider` 로 설치기에 넘긴다(`installApk`).
+ *   · 인터넷이 없거나 응답이 이상하면 크래시 없이 안내 창(직접 받을 주소 포함)을 띄운다.
  *
  * v1.0.31 — 사진 크게 보기의 아래 바 단추 (사용자 요청, 2026-12-15):
  *   · `[자동 꺼짐]` → **[자동 넘김]** — 누르면 **기본 3초**로 켜지고(노란 단추 `자동 넘김 3초`),
@@ -194,8 +211,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 글자 크기 기본값 (sp). */
     static final float FONT_SP_DEFAULT = 13.5f;
 
-    /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.30";
+    /** 화면에 보이는 버전 — 제목줄·[업데이트]·시작 안내 줄에 쓴다. (v1.0.19, v1.0.32 에서 1.0.32) */
+    static final String VERSION_NAME = "v1.0.32";
 
     // ── v1.0.30 키보드 4종 ([키보드] 단추 → [없음] [기본] [두 줄] [쿼티])
     /** 키보드도 도스 기능키 줄도 없이 목록이 100% 를 쓴다. */
@@ -279,6 +296,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     private String pendingInstall;
     /** 그 설정 화면을 열어 두고 돌아오기를 기다리는 중인가. */
     private boolean awaitingInstallReturn;
+    /** v1.0.32 — 제목줄 오른쪽 [업데이트] 단추 (없으면 null). */
+    private TextView updateKey;
+    /** v1.0.32 — 지금 GitHub 에 물어보는 중인가 — 두 번 눌러도 한 번만 나가게. */
+    private boolean updateBusy;
     private int lastPermState = -1;
 
     // ── v1.0.2 상태
@@ -828,6 +849,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         row.setPadding(px, Dos.dp(this, 2), px, Dos.dp(this, 2));
 
         TextView title = Dos.label(this, "MDIR " + VERSION_NAME, Dos.CYAN, 13.5f);
+        title.setSingleLine(true);
         row.addView(title, lp(-2, -2, 0));
 
         String sub;
@@ -840,10 +862,31 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         TextView subT = Dos.label(this, sub, Dos.PALE, 10.5f);
         subT.setPadding(Dos.dp(this, 4), 0, 0, 0);
+        // 접힌 폴드(374dp)에서도 왼쪽 제목과 오른쪽 [업데이트]·[패널 A] 가 줄을 바꾸지 않게 한 줄로 둔다.
+        subT.setSingleLine(true);
+        subT.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(subT, lp(-2, -2, 0));
 
         View spacer = new View(this);
         row.addView(spacer, lp(0, 1, 1f));
+
+        // v1.0.32 — 제목줄 오른쪽 [업데이트] — 누르면 GitHub 최신 릴리스와 견준다.
+        //  (10.5sp 작은 도스 단추 — `패널 A` 와 나란히 들어가도록)
+        updateKey = Dos.label(this, "[업데이트]", Dos.YELLOW, 10.5f);
+        updateKey.setBackground(Dos.box(this, Dos.YELLOW, Dos.BG, 1f));
+        updateKey.setPadding(Dos.dp(this, 5), Dos.dp(this, 1), Dos.dp(this, 5), Dos.dp(this, 1));
+        updateKey.setGravity(Gravity.CENTER);
+        updateKey.setSingleLine(true);
+        updateKey.setClickable(true);
+        updateKey.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkUpdate();
+            }
+        });
+        LinearLayout.LayoutParams upLp = lp(-2, -2, 0);
+        upLp.rightMargin = Dos.dp(this, 5);
+        row.addView(updateKey, upLp);
 
         activeBadge = Dos.label(this, "패널 A", Dos.YELLOW, 12f);
         row.addView(activeBadge, lp(-2, -2, 0));
@@ -3036,6 +3079,259 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         String p = pendingInstall;
         pendingInstall = null;
         startInstall(p);
+    }
+
+    // ────────────────────────────────────── 버전·업데이트 확인 (v1.0.32)
+
+    /**
+     * v1.0.32 — 제목줄 오른쪽 [업데이트]. GitHub 최신 릴리스(`releases/latest`)를 백그라운드에서
+     * 물어 지금 버전({@link #VERSION_NAME})과 숫자로 견준다(Semantic Version).
+     *
+     *   · 최신 이하    → "최신 버전입니다 (v1.0.32)" 안내 창
+     *   · 더 높은 버전 → 새 버전명·변경 요약 일부 + [설치] / [취소]
+     *   · 연결 실패    → 크래시 없이 안내 창(직접 받을 주소까지)
+     *
+     * 실제 접속은 {@link AppUpdate} 가 정한 주소·타임아웃(8초)을 쓰고, 읽기·견주기는 AppUpdate 가 한다.
+     */
+    private void checkUpdate() {
+        if (updateBusy) {
+            setMsg("업데이트 확인 중입니다…");
+            return;
+        }
+        updateBusy = true;
+        if (updateKey != null) updateKey.setText("[확인 중]");
+        setMsg("업데이트 확인 중 — GitHub " + AppUpdate.PAGE);
+        new Thread(new Runnable() {
+            public void run() {
+                String json = null;
+                String err = null;
+                HttpURLConnection conn = null;
+                InputStream in = null;
+                try {
+                    conn = (HttpURLConnection) new URL(AppUpdate.API).openConnection();
+                    conn.setConnectTimeout(AppUpdate.TIMEOUT_MS);
+                    conn.setReadTimeout(AppUpdate.TIMEOUT_MS);
+                    conn.setRequestMethod("GET");
+                    conn.setRequestProperty("Accept", "application/vnd.github+json");
+                    conn.setRequestProperty("User-Agent", "Mdir-Android");
+                    int code = conn.getResponseCode();
+                    if (code == 200) {
+                        in = conn.getInputStream();
+                        json = readText(in);
+                    } else if (code == 404) {
+                        err = "아직 공개된 릴리스가 없습니다";
+                    } else {
+                        err = "GitHub 응답 " + code;
+                    }
+                } catch (IOException e) {
+                    err = "인터넷에 연결하지 못했습니다";
+                } catch (RuntimeException e) {
+                    err = "인터넷에 연결하지 못했습니다";
+                } finally {
+                    if (in != null) {
+                        try {
+                            in.close();
+                        } catch (IOException ignored) {
+                        }
+                    }
+                    if (conn != null) conn.disconnect();
+                }
+                final String body = json;
+                final String fail = err;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        updateBusy = false;
+                        if (updateKey != null) updateKey.setText("[업데이트]");
+                        AppUpdate.Release rel = AppUpdate.parse(body);
+                        if (rel == null) {
+                            String why = fail != null ? fail : "릴리스 정보를 읽지 못했습니다";
+                            setMsg("업데이트 확인 실패 — " + why);
+                            updateProblemDialog("업데이트 확인 실패", why);
+                            return;
+                        }
+                        if (!AppUpdate.isNewer(rel.tag, VERSION_NAME)) {
+                            setMsg("최신 버전입니다 (" + VERSION_NAME + ")");
+                            dialog = DosDialog.show(MainActivity.this, dialogHost(), "업데이트 확인",
+                                    new String[]{
+                                            "지금 버전: " + VERSION_NAME,
+                                            "GitHub 최신 버전: " + rel.tagV(),
+                                            "새 버전이 없습니다.",
+                                    }, null, new String[]{"확인"}, new DosDialog.OnResult() {
+                                        @Override
+                                        public void onChoose(int index, String input) {
+                                            dialog = null;
+                                        }
+                                    });
+                            return;
+                        }
+                        askUpdate(rel);
+                    }
+                });
+            }
+        }, "mdir-update-check").start();
+    }
+
+    /** 새 버전이 있을 때 — 버전명과 변경 요약 일부를 보여 주고 [설치] / [취소] 를 고르게 한다. */
+    private void askUpdate(final AppUpdate.Release rel) {
+        setMsg("새 버전이 있습니다 — " + rel.tagV() + " (지금 " + VERSION_NAME + ")");
+        String[] notes = AppUpdate.noteLines(rel.notes, 4, 44);
+        ArrayList<String> lines = new ArrayList<String>();
+        lines.add("지금 버전: " + VERSION_NAME);
+        lines.add("새 버전: " + rel.tagV() + (rel.name.isEmpty() ? "" : " — " + rel.name));
+        if (notes.length > 0) {
+            lines.add("");
+            for (String n : notes) lines.add("· " + n);
+        }
+        lines.add("");
+        lines.add(rel.apkUrl == null
+                ? "이 릴리스에 APK 파일이 없습니다. 직접 받아 주세요:"
+                : "지금 내려받아 설치기를 열까요?");
+        if (rel.apkUrl == null) lines.add(AppUpdate.PAGE);
+        String[] buttons = rel.apkUrl == null ? new String[]{"확인"} : new String[]{"설치", "취소"};
+        dialog = DosDialog.show(this, dialogHost(), "업데이트 — " + rel.tagV(),
+                lines.toArray(new String[0]), null, buttons, new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                        hangul.reset();
+                        if (rel.apkUrl == null) {
+                            setMsg("릴리스에 APK 파일이 없습니다 — " + AppUpdate.PAGE);
+                            return;
+                        }
+                        if (index == 0) downloadUpdate(rel);
+                        else setMsg("업데이트를 취소했습니다 (지금 " + VERSION_NAME + ")");
+                    }
+                });
+    }
+
+    /**
+     * [설치] — `.apk` 를 앱 **캐시 폴더**(`/data/user/0/com.hsh.mdir/cache/update/`)에 내려받는다.
+     * 이 자리는 {@link MdirProvider} 가 내줄 수 있는 곳(`OpenRule.underAllowedRoot`)이라,
+     * 받은 뒤에는 목록에서 `.apk` 를 누를 때와 같은 {@link #installApk} 길로 그대로 넘긴다
+     * (출처를 알 수 없는 앱 설치 확인·설치기 실행 포함).
+     */
+    private void downloadUpdate(final AppUpdate.Release rel) {
+        if (rel.apkUrl == null) {
+            setMsg("릴리스에 APK 파일이 없습니다 — " + AppUpdate.PAGE);
+            return;
+        }
+        final File dir = new File(getCacheDir(), "update");
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            setMsg("업데이트를 둘 폴더를 만들지 못했습니다");
+            return;
+        }
+        File[] old = dir.listFiles();
+        if (old != null) {
+            for (File f : old) {
+                if (f != null && f.isFile()) f.delete();     // 예전에 받아 둔 설치 파일은 지운다
+            }
+        }
+        final File out = new File(dir, AppUpdate.fileName(rel.apkUrl));
+        setMsg("업데이트 내려받는 중…  " + rel.tagV());
+        new Thread(new Runnable() {
+            public void run() {
+                String err = null;
+                HttpURLConnection conn = null;
+                InputStream in = null;
+                FileOutputStream fos = null;
+                try {
+                    conn = (HttpURLConnection) new URL(rel.apkUrl).openConnection();
+                    conn.setConnectTimeout(AppUpdate.TIMEOUT_MS);
+                    conn.setReadTimeout(AppUpdate.TIMEOUT_MS);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("Accept", "application/octet-stream");
+                    conn.setRequestProperty("User-Agent", "Mdir-Android");
+                    int code = conn.getResponseCode();
+                    if (code != 200) throw new IOException("GitHub 응답 " + code);
+                    long total = conn.getContentLength();          // -1 이면 크기를 모른다
+                    in = new BufferedInputStream(conn.getInputStream(), 16384);
+                    fos = new FileOutputStream(out);
+                    byte[] buf = new byte[16384];
+                    long done = 0;
+                    int shown = -1;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                        done += n;
+                        int pct = total > 0 ? (int) (done * 100L / total) : -1;
+                        if (pct >= 0 && pct >= shown + 10) {
+                            shown = pct;
+                            showDownloadProgress(pct, done);
+                        }
+                    }
+                    fos.flush();
+                } catch (IOException e) {
+                    err = e.getMessage() == null ? "내려받기 실패" : "내려받기 실패 — " + e.getMessage();
+                } catch (RuntimeException e) {
+                    err = "내려받기 실패";
+                } finally {
+                    if (fos != null) {
+                        try {
+                            fos.close();
+                        } catch (IOException ignored) {
+                        }
+                    }
+                    if (in != null) {
+                        try {
+                            in.close();
+                        } catch (IOException ignored) {
+                        }
+                    }
+                    if (conn != null) conn.disconnect();
+                }
+                final String fail = err;
+                final long size = out.length();
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (fail != null || size <= 0) {
+                            out.delete();
+                            String why = fail != null ? fail : "내려받은 파일이 비었습니다";
+                            setMsg(why + " — 직접 받기: " + AppUpdate.PAGE);
+                            updateProblemDialog("업데이트 내려받기 실패", why);
+                            return;
+                        }
+                        setMsg("내려받았습니다 (" + Dos.size(size) + ") — 설치기를 엽니다");
+                        installApk(out.getAbsolutePath());
+                    }
+                });
+            }
+        }, "mdir-update-download").start();
+    }
+
+    /** 내려받는 동안 상태줄에 백분율을 적는다(화면 스레드). */
+    private void showDownloadProgress(final int pct, final long done) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                setMsg("업데이트 내려받는 중… " + pct + "%  (" + Dos.size(done) + ")");
+            }
+        });
+    }
+
+    /** 실패 안내 창 — 원인과 직접 받을 주소를 함께 보여 준다(크래시 대신). */
+    private void updateProblemDialog(String title, String why) {
+        dialog = DosDialog.show(this, dialogHost(), title,
+                new String[]{
+                        why,
+                        "인터넷 연결을 확인한 뒤 [업데이트]를 다시 눌러 주세요.",
+                        "직접 받기: " + AppUpdate.PAGE,
+                }, null, new String[]{"확인"}, new DosDialog.OnResult() {
+                    @Override
+                    public void onChoose(int index, String input) {
+                        dialog = null;
+                    }
+                });
+    }
+
+    /** 응답 본문(UTF-8)을 문자열로 — 릴리스 JSON 은 작다(4MB 를 넘으면 오류). */
+    private static String readText(InputStream in) throws IOException {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            if (bo.size() + n > 4 * 1024 * 1024) throw new IOException("응답이 너무 큽니다");
+            bo.write(buf, 0, n);
+        }
+        return bo.toString("UTF-8");
     }
 
     // ────────────────────────────────────────────── [최근 파일]
