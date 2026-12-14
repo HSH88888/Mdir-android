@@ -71,4 +71,33 @@ class InfoText {
         int h = Math.round(BASE_H_DP * heightScale(fontSp));
         return h < 1 ? 1 : h;
     }
+
+    // ── 가로 정보창 아이콘·줄 간격 (v1.0.33 — 높이를 끌어 키울 수 있게 되었다)
+
+    /** 아이콘 칸 기준 크기 (dp) — 배율 1, 예전 값 그대로. */
+    static final int ICON_DP = 76;
+    /** 높이를 키웠을 때 아이콘 칸이 커질 수 있는 배수 — 사진은 이만큼 큰 미리보기가 된다. */
+    static final float ICON_MAX_SCALE = 1.8f;
+
+    /** 아이콘 칸 기본 크기 (dp) — 글자 배율을 따라간다. */
+    static int iconDp(float fontSp) {
+        int v = Math.round(ICON_DP * heightScale(fontSp));
+        return v < 1 ? 1 : v;
+    }
+
+    /** 아이콘 칸 최대 크기 (dp) — 높이를 끌어 키우면 이 크기까지만 커진다. */
+    static int iconMaxDp(float fontSp) {
+        float s = heightScale(fontSp);
+        if (s < 1f) s = 1f;                 // 기본보다 작아도 키운 상자에서는 기본만큼은 보인다
+        int v = Math.round(ICON_DP * s * ICON_MAX_SCALE);
+        return v < 1 ? 1 : v;
+    }
+
+    /**
+     * 가로 정보창의 줄 간격 상한 (dp) — 높이를 끌어 키워도 네 줄이 화면 끝까지 벌어지지 않게.
+     * (이름 글자 크기의 2.1배 — 기본 높이 92dp 에서 실제로 쓰는 줄 간격과 같다)
+     */
+    static float lineMaxDp(float fontSp) {
+        return Math.round(sp(NAME_SP, fontSp) * 2.1f * 10f) / 10f;
+    }
 }

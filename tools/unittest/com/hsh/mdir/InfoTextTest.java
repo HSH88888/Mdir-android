@@ -71,6 +71,22 @@ public class InfoTextTest {
         check("높이 배율은 글자 배율을 다듬은 값", near(InfoText.heightScale(27f), 1.5f)
                 && near(InfoText.heightScale(9f), 0.85f), "");
 
+        System.out.println("[v1.0.33 — 높이를 키웠을 때 아이콘·줄 간격]");
+        check("아이콘 기준 76dp (배율 1)", InfoText.iconDp(13.5f) == 76, "" + InfoText.iconDp(13.5f));
+        check("글자가 커지면 아이콘도 커진다", InfoText.iconDp(27f) > InfoText.iconDp(13.5f), "");
+        check("27sp 아이콘 114dp (76 × 1.5)", InfoText.iconDp(27f) == 114, "" + InfoText.iconDp(27f));
+        check("아이콘 최대 = 기본 × 1.8",
+                near(InfoText.iconMaxDp(13.5f), 137f) && near(InfoText.ICON_MAX_SCALE, 1.8f),
+                "" + InfoText.iconMaxDp(13.5f));
+        check("최대는 기본보다 크다", InfoText.iconMaxDp(9f) > InfoText.iconDp(9f), "");
+        check("줄 간격 상한 = 이름 글자 × 2.1 (13.5sp → 24.15dp)",
+                near(InfoText.lineMaxDp(13.5f), (float) Math.round(11.5f * 2.1f * 10f) / 10f),
+                "" + InfoText.lineMaxDp(13.5f));
+        check("기본 높이(92dp)의 줄 간격보다 크거나 같다 — 기본 모양이 그대로",
+                InfoText.lineMaxDp(13.5f) >= (92f - 8f) / 4f - 0.01f, "" + InfoText.lineMaxDp(13.5f));
+        check("글자가 커지면 줄 간격 상한도 커진다",
+                InfoText.lineMaxDp(27f) > InfoText.lineMaxDp(13.5f), "");
+
         System.out.println();
         System.out.println("InfoText: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);

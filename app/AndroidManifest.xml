@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hsh.mdir"
-    android:versionCode="33"
-    android:versionName="1.0.32">
+    android:versionCode="34"
+    android:versionName="1.0.33">
 
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
 
@@ -17,6 +17,10 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!-- v1.0.5 — 목록에서 .apk 를 누르면 안드로이드 패키지 설치기로 넘긴다. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- v1.0.33 — 동영상 [소리] 게이지·화면 왼쪽 절반 끌기가 미디어 볼륨을 직접 맞춘다
+         (setStreamVolume/adjustStreamVolume). 설치 때 자동 허용되는 보통(normal) 권한으로,
+         사용자에게 묻는 창이 없다. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- v1.0.7 — USB OTG 메모리. 없어도 되는 기능이라 required=false 로 둔다. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />

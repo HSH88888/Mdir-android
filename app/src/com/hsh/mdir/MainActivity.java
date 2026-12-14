@@ -44,7 +44,19 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.32 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.33 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.33 — 동영상 플레이어 아래 바 개편 + 아래 [파일 정보] 높이 끌기 (사용자 요청, 2026-12-15):
+ *   · 동영상 화면의 **좌우 넘김(좌우 탭=이전/다음, 좌우로 밀어 넘기기)을 없앴다** — 하단 단추가 그 몫을 한다.
+ *   · 아래 바를 사진 뷰어처럼 **두 줄**로: 1줄 `[-10초][◀ 이전][재생][16 / 1965][다음 ▶][+10초]`(좌우 대칭,
+ *     가운데는 읽기 전용 위치 칸), 2줄 `[배속][비율][화면 회전][잠금][소리][밝기][종료]` (`PlayerBars`).
+ *   · `[회전 0°]` → **[화면 회전]**(각도는 누를 때 짧은 안내로), `[잠금]` 은 1줄 → 2줄로.
+ *   · `[배속]`·`[비율]` 을 누르면 바로 위에 **칩 목록**이 떠 한 번에 고르고, 같은 단추를 다시 누르면 순환.
+ *   · `[소리]`·`[밝기]` 단추 **바탕에 값만큼 찬 게이지** — 좌우로 끌거나 왼쪽/오른쪽 탭으로 조절.
+ *   · 화면 **왼쪽 절반을 위아래로 끌면 소리, 오른쪽 절반은 밝기** — 끄는 동안 수치·막대 오버레이,
+ *     잠금 상태에서는 듣지 않는다 (`PlayerGesture`).
+ *   · 아래 [파일 정보] 상자 위에 **높이 조절 손잡이** — 위아래로 끌어 키우고 줄이고, 두 번 탭 = 기본
+ *     (`InfoGeom`·`BottomSplitHandle`, 저장은 `infoBottomDp`). 키운 높이에 맞춰 아이콘·줄 간격을 다시 잡는다.
  *
  * v1.0.32 — 제목줄에 버전·[업데이트] (사용자 요청, 2026-12-15:
  *   "제가 만드는 모든 앱에는 버전 표시해 주는 게 있었으면 좋겠어"):
@@ -211,8 +223,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 글자 크기 기본값 (sp). */
     static final float FONT_SP_DEFAULT = 13.5f;
 
-    /** 화면에 보이는 버전 — 제목줄·[업데이트]·시작 안내 줄에 쓴다. (v1.0.19, v1.0.32 에서 1.0.32) */
-    static final String VERSION_NAME = "v1.0.32";
+    /** 화면에 보이는 버전 — 제목줄·[업데이트]·시작 안내 줄에 쓴다. (v1.0.19 → v1.0.33) */
+    static final String VERSION_NAME = "v1.0.33";
 
     // ── v1.0.30 키보드 4종 ([키보드] 단추 → [없음] [기본] [두 줄] [쿼티])
     /** 키보드도 도스 기능키 줄도 없이 목록이 100% 를 쓴다. */
@@ -289,6 +301,18 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /** 지금 그려진 오른쪽 [파일 정보] 패널과 그 왼쪽 경계선 손잡이 (없으면 null). */
     private View splitSide;
     private SplitHandle splitHandle;
+    /**
+     * v1.0.33 — 아래 [파일 정보] 상자 높이 (dp). 0 이면 아직 고른 적 없음(기본 = `InfoText.heightDp`).
+     * 상자 위 경계선 손잡이를 위아래로 끌어 바꾸고 `infoBottomDp` 로 저장한다.
+     */
+    private int infoBottomDp;
+    /** 지금 그려진 아래 [파일 정보] 경계선 손잡이 (없으면 null). */
+    private View infoHandle;
+    /** 지금 보이는 아래 상자 높이 (dp) — 끌기 시작값과 안내 글자에 쓴다. */
+    private int infoShownDp;
+    /** 끌기 시작할 때의 높이 (dp) — 손잡이가 주는 누적 이동량의 기준. */
+    private int infoDragStartDp;
+    private boolean infoDragStarted;
     /** 끌기 시작할 때의 폭 (dp) — 손잡이가 주는 누적 이동량의 기준. */
     private int dragStartDp;
     private boolean dragStarted;
@@ -457,6 +481,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         showInfo = p.getBoolean("info", false);
         infoSideOpen = p.getBoolean("infoside", true);
         infoSideDp = p.getInt("infosidew", 0);       // v1.0.24 — 끌어서 정한 폭 (0 = 기본)
+        infoBottomDp = p.getInt("infoBottomDp", 0);   // v1.0.33 — 아래 상자 높이 (0 = 기본)
         barHidden = BarPrefs.decode(p.getString("barhidden", ""));
         // v1.0.22 — 차례와 구역 칸 수는 함께 읽는다. 칸 수가 없던 예전 저장값이면
         // 기본 [9, 16, 7] 로 읽고 차례는 예전처럼 구역 차례로 다시 모은다.
@@ -484,6 +509,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 .putBoolean("info", showInfo)
                 .putBoolean("infoside", infoSideOpen)
                 .putInt("infosidew", infoSideDp)
+                .putInt("infoBottomDp", infoBottomDp)
                 .putString("barhidden", BarPrefs.encode(barHidden))
                 .putString(BarPrefs.ORDER_KEY, BarPrefs.encodeOrder(barOrder, barZoneCounts))
                 .putString(BarPrefs.COUNTS_KEY, BarPrefs.encodeCounts(barZoneCounts))
@@ -689,12 +715,20 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         final boolean sideInfo = showInfo
                 && ToolBar.infoSideAllowed(getResources().getConfiguration().screenWidthDp);
         infoView = null;
+        infoHandle = null;
         stage.addView(panelsBox, new FrameLayout.LayoutParams(-1, -1));
         if (!sideInfo && showInfo) {
+            // v1.0.33 — 상자 위에 **높이 조절 손잡이**를 두어 위아래로 끌어 키우고 줄인다(InfoGeom).
+            final float shDp = getResources().getConfiguration().screenHeightDp;
+            final int defDp = InfoText.heightDp(fontSp);
+            infoShownDp = InfoGeom.clampDp(infoBottomDp, shDp, defDp);
+            infoHandle = new BottomSplitHandle(this);
+            ((BottomSplitHandle) infoHandle).setListener(infoHeightListener(shDp, defDp));
+            col.addView(infoHandle, lp(-1, Dos.dp(this, InfoGeom.HANDLE_DP), 0));
             infoView = new FileInfoView(this);
             infoView.setTextSp(fontSp);          // v1.0.17 — 목록 글자 크기를 따라간다
             attachImageTap(infoView);
-            col.addView(infoView, lp(-1, Dos.dp(this, InfoText.heightDp(fontSp)), 0));
+            col.addView(infoView, lp(-1, Dos.dp(this, infoShownDp), 0));
         }
 
         if (qwertyKeyboard()) {
@@ -1075,6 +1109,65 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         splitSide.setLayoutParams(lp);
     }
 
+    // ────────────────—— v1.0.33 아래 [파일 정보] 높이 끌기
+
+    /**
+     * 아래 `[파일 정보]` 상자 위 경계선을 끄는 동안 할 일 — 높이를 실시간으로 바꾸고,
+     * 손을 떼면 저장한다. 두 번 탭하면 기본 높이로 돌아간다({@link InfoGeom}).
+     *
+     * 끄는 동안에는 {@link FileInfoView#setLiveResize}(true) 로 사진을 다시 읽지 않고,
+     * 손을 뗐을 때 한 번만 새 크기에 맞춰 읽는다(세로 패널 끌기와 같은 규칙).
+     */
+    private BottomSplitHandle.Listener infoHeightListener(final float shDp, final int defDp) {
+        return new BottomSplitHandle.Listener() {
+            @Override
+            public void onDrag(float dyPx) {
+                if (!infoDragStarted) {
+                    infoDragStarted = true;
+                    infoDragStartDp = infoShownDp > 0 ? infoShownDp : defDp;
+                    if (infoView != null) infoView.setLiveResize(true);
+                }
+                float density = getResources().getDisplayMetrics().density;
+                applyInfoHeight(InfoGeom.clampDp(
+                        InfoGeom.draggedDp(infoDragStartDp, dyPx, density), shDp, defDp));
+            }
+
+            @Override
+            public void onRelease(float dyPx) {
+                infoDragStarted = false;
+                if (infoView != null) infoView.setLiveResize(false);
+                // 기본 높이와 같으면 0 으로 두어 글자 크기를 따라가게 한다
+                infoBottomDp = InfoGeom.savedDp(infoShownDp, defDp);
+                savePrefs();
+                setMsg(InfoGeom.label(infoShownDp)
+                        + " — 손잡이를 위아래로 끌어 바꿀 수 있고, 두 번 탭하면 기본 높이로 돌아갑니다");
+            }
+
+            @Override
+            public void onReset() {
+                infoDragStarted = false;
+                infoBottomDp = 0;
+                savePrefs();
+                buildUi();
+                setMsg("파일 정보 높이 — 기본 " + defDp + "dp 로 돌아왔습니다");
+            }
+        };
+    }
+
+    /** 아래 상자 높이만 바꾸고 다시 배치한다 (화면 전체를 다시 그리지 않는다 — 끌기 중에 매끄럽게). */
+    private void applyInfoHeight(int dp) {
+        infoShownDp = dp;
+        if (infoView == null) return;
+        android.view.ViewGroup.LayoutParams lp = infoView.getLayoutParams();
+        if (lp == null) return;
+        int px = Dos.dp(this, dp);
+        if (lp.height == px) return;
+        lp.height = px;
+        infoView.setLayoutParams(lp);
+        // 가로 모드 그리기는 높이에 따라 아이콘·줄 간격을 다시 잡는다(FileInfoView.drawHorizontal)
+        infoView.invalidate();
+    }
+
     /**
      * 툴바 항목 하나 — 이름은 {@link ToolBar} 의 배열이 정한다(ToolBarTest 가 같은 배열을 검사한다).
      * 모르는 이름이면 null (그 줄에서 빠진다).
@@ -1333,11 +1426,16 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             if (views[i] != null) views[i].setTextSp(fontSp);
         }
         // v1.0.17 — 아래/오른쪽 [파일 정보] 창도 같은 배율로 글자를 키우고, 가로 창은 높이도 늘린다.
+        // v1.0.33 — 사용자가 경계선을 끌어 정한 높이(`infoBottomDp`)가 있으면 그것을 지키고,
+        //  한 번도 안 꿈었으면(0) 예전처럼 새 글자 크기에 맞춰 높이를 다시 잡는다.
         if (infoView != null) {
             infoView.setTextSp(fontSp);
             android.view.ViewGroup.LayoutParams ilp = infoView.getLayoutParams();
             if (ilp != null && ilp.height > 0) {
-                int ih = Dos.dp(this, InfoText.heightDp(fontSp));
+                infoShownDp = InfoGeom.clampDp(infoBottomDp,
+                        getResources().getConfiguration().screenHeightDp,
+                        InfoText.heightDp(fontSp));
+                int ih = Dos.dp(this, infoShownDp);
                 if (ilp.height != ih) {
                     ilp.height = ih;
                     infoView.setLayoutParams(ilp);
@@ -2955,8 +3053,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             }
         });
         setMsg(videos.length > 1
-                ? "동영상 " + videos.length + "편 — 한 번 탭 = 제어 바 · -10초/+10초 · [배속][비율][회전]"
-                : "동영상 — 한 번 탭 = 제어 바 · -10초/+10초 · [배속][비율][회전] · [✕] 로 닫기");
+                ? "동영상 " + videos.length + "편 — 한 번 탭 = 제어 바 · [◀ 이전]/[다음 ▶] · 왼쪽 절반 위아래 = 소리 · 오른쪽 절반 위아래 = 밝기"
+                : "동영상 — 한 번 탭 = 제어 바 · -10초/+10초 · 왼쪽 절반 위아래 = 소리 · 오른쪽 절반 위아래 = 밝기 · [✕] 로 닫기");
     }
 
     /** 떠 있는 동영상 플레이어를 정리한다 (닫기는 플레이어가 먼저 한다). */
@@ -4501,11 +4599,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "",
                 "▌ 동영상 — [MDIR 동영상 플레이어]",
                 "  · 한 번 탭 = 제어 바 (3초 뒤 자동 숨김)   재생/일시정지 · 시크바 · -10초/+10초",
-                "  · [배속] 0.5~2.0x   [비율] 맞춤/꽉 채우기/4:3/16:9   [회전] 90°씩",
-                "  · [소리][밝기] 한 칸씩   [잠금] 잠그면 잠금 해제 단추만 남습니다   [종료]·[✕] 닫기",
-                "  · 같은 폴더·영상 목록·최근 목록·검색 결과의 동영상으로 ◀ ▶ / 좌우 밀기 (v1.0.29)",
+                "  · 1줄 [-10초][◀ 이전][재생][16 / 1965][다음 ▶][+10초] — 가운데는 위치 표시 (v1.0.33)",
+                "  · 2줄 [배속][비율][화면 회전][잠금][소리][밝기][종료]   [화면 회전] 은 90°씩, 각도는 짧은 안내로",
+                "  · [배속]·[비율] 을 누르면 위에 칩 목록 — 한 번에 고르기, 같은 단추를 다시 누르면 다음 값",
+                "  · [소리]·[밝기] 단추 바탕이 지금 값 게이지 — 좌우로 끌거나 왼쪽/오른쪽을 탭",
+                "  · 화면 왼쪽 절반을 위아래로 끌면 소리, 오른쪽 절반은 밝기 (잠금 중에는 안 됩니다)",
+                "  · [잠금] 잠그면 잠금 해제 단추만 남습니다   [종료]·[✕] 닫기",
+                "  · 같은 폴더·영상 목록·최근 목록·검색 결과의 동영상으로 [◀ 이전]/[다음 ▶] (v1.0.29)",
                 "",
-                "▌ [파일 정보] 안에서 바로 재생 (v1.0.24b · v1.0.28)",                "  · 영상 썸네일을 탭하면 그 자리에서 재생 — 처음엔 무음입니다",
+                "▌ [파일 정보] — 좁은 화면은 아래 상자, 560dp 이상은 오른쪽 세로 패널",
+                "  · 넓은 화면: 패널 왼쪽 경계선을 좌우로 끌어 폭 조절, 두 번 탭 = 기본 폭 (v1.0.24)",
+                "  · 좁은 화면: 상자 위 경계선을 위아래로 끌어 높이 조절, 두 번 탭 = 기본 높이 (v1.0.33)",
+                "▌ [파일 정보] 안에서 바로 재생 (v1.0.24b · v1.0.28)",
+                "  · 영상 썸네일을 탭하면 그 자리에서 재생 — 처음엔 무음입니다",
                 "  · 영상 오른쪽 아래 [스피커] 단추 = 무음 ↔ 소리   영상 탭 = 재생/일시정지",
                 "  · 다른 파일로 옮기거나 창을 닫으면 멈추고, 다음 영상도 다시 무음으로 시작합니다",
                 "",

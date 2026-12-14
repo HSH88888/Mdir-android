@@ -88,9 +88,10 @@ public class VideoFitTest {
                         <= l[VideoFit.AREA_TOP] + l[VideoFit.AREA_H] + 0.01f, "");
         check("가로 화면은 높이에 맞춘다 (영역 높이만큼)", near(l[VideoFit.H], l[VideoFit.AREA_H], 0.01f),
                 l[VideoFit.H] + " vs " + l[VideoFit.AREA_H]);
-        // 폭이 넓으면 아래 바가 3줄 → 2줄로 낮아져 영상 자리가 넓어진다
-        check("넓은 화면에서 아래 바가 낮다", botLand < botPortrait,
-                botLand + " vs " + botPortrait);
+        // v1.0.33 — 아래 바는 폭과 상관없이 늘 두 줄(1줄 뒤로·이전·재생·위치·다음·앞으로 /
+        //  2줄 배속·비율·화면 회전·잠금·소리·밝기·종료)이라 높이가 같다 — 뜻으로 나눴기 때문.
+        check("가로·세로 모두 아래 바 높이 137dp 로 같다", near(botLand, botPortrait, 0.01f)
+                && near(botPortrait / dp, 137f, 0.01f), botLand + " vs " + botPortrait);
 
         System.out.println("[영상 [회전] 90° — 세로 영상은 세로로 꽉 차게]");
         float[] r90 = VideoFit.place(PORTRAIT_W, PORTRAIT_H, top, botPortrait,

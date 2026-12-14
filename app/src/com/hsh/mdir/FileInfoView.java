@@ -633,7 +633,14 @@ class FileInfoView extends View {
         }
     }
 
-    /** 한 줄 상자 — 왼쪽 아이콘, 오른쪽에 이름·경로·종류·크기·수정·권한 네 줄. */
+    /**
+     * 한 줄 상자 — 왼쪽 아이콘, 오른쪽에 이름·경로·종류·크기·수정·권한 네 줄.
+     *
+     * v1.0.33 — 위 경계선을 끌어 높이를 키울 수 있게 되어, 커진 높이에 맞춰 다시 잡는다:
+     *   · 줄 간격은 글자 크기에 맞는 값({@link InfoText#lineMaxDp})까지만 벌리고,
+     *   · 네 줄 덩어리는 상자 **가운데**로 모으며,
+     *   · 아이콘(사진 썸네일)은 키운 만큼 커져 {@link InfoText#iconMaxDp} 까지 찼다운다.
+     */
     private void drawHorizontal(Canvas c) {
         int w = getWidth();
         int h = getHeight();
@@ -645,21 +652,25 @@ class FileInfoView extends View {
         float half = pLine.getStrokeWidth() / 2f;
         c.drawRect(half, half, w - half, h - half, pLine);
 
-        // 아이콘 칸 — 정사각형
-        int box = Math.min(h - pad * 2, Dos.dp(getContext(), 76));
+        // 아이콘 칸 — 기본 76dp, 높이를 키우면 최대 1.8배까지 커진다 (v1.0.33)
+        int room = h - pad * 2;
+        int base = Dos.dp(getContext(), InfoText.iconDp(textSp));
+        int cap = Dos.dp(getContext(), InfoText.iconMaxDp(textSp));
+        int box = Math.min(room, room > base ? cap : base);
         int ix = pad + Dos.dp(getContext(), 2);
         int iy = (h - box) / 2;
         iconBox.set(ix, iy, ix + box, iy + box);
         drawIcon(c, ix, iy, box);
         if (kind == KIND_IMAGE) zoomMark(c);
 
-        // 글자 — 이름 / 경로 / 종류·크기 / 수정·권한
+        // 글자 — 이름 / 경로 / 종류·크기 / 수정·권한 (네 줄을 덩어리로 가운데 정렬)
         float x = ix + box + Dos.dp(getContext(), 8);
         float maxW = w - x - pad - Dos.dp(getContext(), 2);
-        float lineH = (h - pad * 2) / 4f;
-        // 기준선은 이름(이 창에서 가장 큰 글자)의 글꼴 높이로 잡는다 (v1.0.17).
         pText.setTextSize(Dos.sp(getContext(), InfoText.sp(InfoText.NAME_SP, textSp)));
-        float baseline = iy + (lineH - (pText.descent() + pText.ascent())) / 2f;
+        float lineH = Math.min((h - pad * 2) / 4f, Dos.dp(getContext(), InfoText.lineMaxDp(textSp)));
+        float top = (h - lineH * 4f) / 2f;
+        // 기준선은 이름(이 창에서 가장 큰 글자)의 글꼴 높이로 잡는다 (v1.0.17).
+        float baseline = top + (lineH - (pText.descent() + pText.ascent())) / 2f;
 
         pText.setColor(Dos.YELLOW);
         pText.setTextAlign(Paint.Align.LEFT);

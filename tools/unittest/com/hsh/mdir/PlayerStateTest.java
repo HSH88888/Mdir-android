@@ -3,7 +3,7 @@ package com.hsh.mdir;
 /**
  * PlayerState 단위 시험 — 자체 동영상 플레이어의 제어 계산 (v1.0.9).
  *
- * 사용자 요청: 배속 0.5~2.0x, 비율(맞춤·꽉 채우기·4:3·16:9), 90° 회전, -10초/+10초,
+ * 사용자 요청: 배속 0.5~2.0x, 비율(맞춤·채움·4:3·16:9), 90° 회전, -10초/+10초,
  * 시크바 위치, 같은 폴더 이전/다음, 소리·밝기 한 칸. 이 시험은 그 계산을 그대로 검사한다.
  */
 public class PlayerStateTest {
@@ -42,12 +42,12 @@ public class PlayerStateTest {
                 && PlayerState.SPEED_LABELS[0].equals("0.5x")
                 && PlayerState.SPEED_LABELS[5].equals("2.0x"), "");
 
-        System.out.println("[비율 — 맞춤 → 꽉 채우기 → 4:3 → 16:9]");
+        System.out.println("[비율 — 맞춤 → 채움 → 4:3 → 16:9]");
         PlayerState r = new PlayerState();
         check("처음 맞춤", "맞춤".equals(r.ratioLabel()), r.ratioLabel());
         StringBuilder seq = new StringBuilder(r.ratioLabel());
         for (int i = 0; i < 3; i++) seq.append(" > ").append(r.nextRatio());
-        check("순서", "맞춤 > 꽉 채우기 > 4:3 > 16:9".equals(seq.toString()), seq.toString());
+        check("순서", "맞춤 > 채움 > 4:3 > 16:9".equals(seq.toString()), seq.toString());
         check("한 바퀴", "맞춤".equals(r.nextRatio()), r.ratioLabel());
         check("되돌리기", r.ratio() == PlayerState.RATIO_FIT, "" + r.ratio());
         r.nextRatio();
@@ -72,7 +72,7 @@ public class PlayerStateTest {
         check("가운데 정렬 (x)", near(fit[0], 0f), "" + fit[0]);
         check("가운데 정렬 (y)", near(fit[1], (2000f - 562.5f) / 2f), "" + fit[1]);
 
-        System.out.println("[사각형 — 꽉 채우기]");
+        System.out.println("[사각형 — 채움]");
         float[] fill = PlayerState.rect(PlayerState.RATIO_FILL, 1000f, 2000f, 1920, 1080, 0);
         check("세로를 꽉 채운다", near(fill[3], 2000f), "" + fill[3]);
         check("가로는 넘친다(잘림)", fill[2] > 1000f, "" + fill[2]);
@@ -140,6 +140,37 @@ public class PlayerStateTest {
         check("소리 최소", PlayerState.volumeStep(0, -1, 15) == 0, "");
         check("소리 글자", "소리 8/15".equals(PlayerState.volumeLabel(8, 15)), PlayerState.volumeLabel(8, 15));
         check("소리 없음", "소리 -".equals(PlayerState.volumeLabel(0, 0)), PlayerState.volumeLabel(0, 0));
+
+        System.out.println("[v1.0.33 — 선택 바(칩)에서 바로 고르기]");
+        PlayerState c = new PlayerState();
+        check("배속 칸 3 → 1.25x", c.setSpeed(3) == 3 && "1.25x".equals(c.speedLabel()),
+                c.speedLabel());
+        check("배속 값도 따라온다", near(c.speed(), 1.25f), "" + c.speed());
+        check("범위 밖은 가까운 칸", c.setSpeed(99) == 5 && "2.0x".equals(c.speedLabel()),
+                c.speedLabel());
+        check("음수도 0 칸", c.setSpeed(-3) == 0 && "0.5x".equals(c.speedLabel()), c.speedLabel());
+        check("칸 글자 0.75x", "0.75x".equals(PlayerState.speedLabelAt(1)),
+                PlayerState.speedLabelAt(1));
+        check("비율 칸 2 → 4:3", c.setRatio(2) == 2 && "4:3".equals(c.ratioLabel()), c.ratioLabel());
+        check("비율 칸 글자 16:9", "16:9".equals(PlayerState.ratioLabelAt(3)),
+                PlayerState.ratioLabelAt(3));
+        check("비율 범위 밖은 끝 칸", c.setRatio(9) == 3, "" + c.ratio());
+
+        System.out.println("[v1.0.33 — 게이지 비율 · 끌어서 맞추기]");
+        check("소리 7/15 → 0.466", near(PlayerState.volumeFraction(7, 15), 7f / 15f),
+                "" + PlayerState.volumeFraction(7, 15));
+        check("소리 최대는 1", near(PlayerState.volumeFraction(15, 15), 1f), "");
+        check("소리 정보 없으면 0", near(PlayerState.volumeFraction(3, 0), 0f), "");
+        check("밝기 -1 은 0.5", near(PlayerState.brightFraction(-1f), 0.5f), "");
+        check("밝기 범위 밖은 1", near(PlayerState.brightFraction(1.4f), 1f), "");
+        check("0.5 → 소리 8/15", PlayerState.volumeAt(0.5f, 15) == 8,
+                "" + PlayerState.volumeAt(0.5f, 15));
+        check("비율 범위 밖은 가둔다", PlayerState.volumeAt(1.4f, 15) == 15
+                && PlayerState.volumeAt(-1f, 15) == 0, "");
+        check("0.3 → 밝기 0.3", near(PlayerState.brightAt(0.3f), 0.3f), "");
+        check("밝기 최소 0.05", near(PlayerState.brightAt(0f), PlayerState.BRIGHT_MIN),
+                "" + PlayerState.brightAt(0f));
+        check("백분율 글자", "50%".equals(PlayerState.percent(0.5f)), PlayerState.percent(0.5f));
 
         System.out.println("[다음 동영상 — 처음 상태로]");
         PlayerState n = new PlayerState();

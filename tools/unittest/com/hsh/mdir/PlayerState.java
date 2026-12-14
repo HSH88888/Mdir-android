@@ -7,7 +7,7 @@ import java.util.Locale;
  * 안드로이드 의존이 없어 JVM 단위 시험(`tools/unittest/PlayerStateTest`)으로 그대로 검사한다.
  *
  *  · 배속      0.5x → 0.75x → 1.0x → 1.25x → 1.5x → 2.0x → 0.5x (누를 때마다 다음)
- *  · 비율      맞춤(contain) · 꽉 채우기(cover) · 4:3 · 16:9
+ *  · 비율      맞춤(contain) · 채움(cover) · 4:3 · 16:9
  *  · 회전      0° → 90° → 180° → 270°  ({@link PhotoFit} 과 같은 규칙)
  *  · -10초/+10초 · 시크바 위치 · 시간 글자(0:07 / 1:02:03) · 같은 폴더 이전/다음
  *  · 밝기(창 밝기) · 소리(미디어 볼륨) 한 칸씩
@@ -23,12 +23,16 @@ class PlayerState {
     /** 처음 배속 = 1.0x. */
     static final int SPEED_DEFAULT = 2;
 
-    /** 비율 — 맞춤 · 꽉 채우기 · 4:3 · 16:9. */
+    /**
+     * 비율 — 맞춤 · 채움 · 4:3 · 16:9.
+     * v1.0.33 — `꽉 채우기` → **`채움`**: 단추·칩 글자가 접은 화면(374dp)에서 잘리지 않게 줄였다
+     * (사용자 확정 `맞춤 / 채움 / 16:9 / 4:3`).
+     */
     static final int RATIO_FIT = 0;
     static final int RATIO_FILL = 1;
     static final int RATIO_4_3 = 2;
     static final int RATIO_16_9 = 3;
-    static final String[] RATIO_LABELS = {"맞춤", "꽉 채우기", "4:3", "16:9"};
+    static final String[] RATIO_LABELS = {"맞춤", "채움", "4:3", "16:9"};
 
     /** [-10초] [+10초] 한 번에 옮기는 시간. */
     static final long SEEK_STEP_MS = 10000L;
@@ -64,6 +68,26 @@ class PlayerState {
         speedAt = SPEED_DEFAULT;
     }
 
+    /**
+     * v1.0.33 — 선택 바(칩)에서 배속을 **바로** 고른다. 범위 밖이면 가까운 값으로 맞춘다.
+     * 돌려주는 값은 고른 칸 번호다.
+     */
+    int setSpeed(int i) {
+        speedAt = Math.max(0, Math.min(SPEEDS.length - 1, i));
+        return speedAt;
+    }
+
+    /** 그 칸의 배속 글자 (`0.75x`). */
+    static String speedLabelAt(int i) {
+        int k = Math.max(0, Math.min(SPEED_LABELS.length - 1, i));
+        return SPEED_LABELS[k];
+    }
+
+    static float speedAtValue(int i) {
+        int k = Math.max(0, Math.min(SPEEDS.length - 1, i));
+        return SPEEDS[k];
+    }
+
     int speedIndex() {
         return speedAt;
     }
@@ -78,7 +102,7 @@ class PlayerState {
         return RATIO_LABELS[ratio];
     }
 
-    /** [비율] 을 눌렀다 — 맞춤 → 꽉 채우기 → 4:3 → 16:9 → 맞춤. */
+    /** [비율] 을 눌렀다 — 맞춤 → 채움 → 4:3 → 16:9 → 맞춤. */
     String nextRatio() {
         ratio = (ratio + 1) % RATIO_LABELS.length;
         return ratioLabel();
@@ -86,6 +110,18 @@ class PlayerState {
 
     void resetRatio() {
         ratio = RATIO_FIT;
+    }
+
+    /** v1.0.33 — 선택 바(칩)에서 비율을 바로 고른다. 돌려주는 값은 고른 칸 번호. */
+    int setRatio(int i) {
+        ratio = Math.max(0, Math.min(RATIO_LABELS.length - 1, i));
+        return ratio;
+    }
+
+    /** 그 칸의 비율 글자 (`채움`). */
+    static String ratioLabelAt(int i) {
+        int k = Math.max(0, Math.min(RATIO_LABELS.length - 1, i));
+        return RATIO_LABELS[k];
     }
 
     // ───────────────────────────────── 회전
@@ -112,7 +148,7 @@ class PlayerState {
 
     /**
      * 화면에 놓일 사각형 {x, y, w, h} — 가운데 정렬.
-     * 맞춤·꽉 채우기는 동영상 비율(회전 반영)로, 4:3·16:9 는 그 비율 상자에 맞춘다.
+     * 맞춤·채움은 동영상 비율(회전 반영)로, 4:3·16:9 는 그 비율 상자에 맞춘다.
      * view 나 video 크기가 0 이면 화면 전체를 돌려준다.
      */
     static float[] rect(int ratio, float viewW, float viewH, int videoW, int videoH, int deg) {
@@ -135,7 +171,7 @@ class PlayerState {
             }
         } else {
             float k = ratio == RATIO_FILL
-                    ? Math.max(viewW / vw, viewH / vh)     // 꽉 채우기 — 넘치는 쪽은 잘린다
+                    ? Math.max(viewW / vw, viewH / vh)     // 채움 — 넘치는 쪽은 잘린다
                     : Math.min(viewW / vw, viewH / vh);    // 맞춤 — 여백(레터박스)
             w = vw * k;
             h = vh * k;
@@ -229,6 +265,40 @@ class PlayerState {
     static String volumeLabel(int cur, int max) {
         if (max <= 0) return "소리 -";
         return "소리 " + cur + "/" + max;
+    }
+
+    // ───────────────────────────────── v1.0.33 — 게이지 · 끌어서 맞추기
+
+    /** 소리 비율(0~1) — 단추 바탕 게이지·화면 가운데 오버레이가 쓴다. */
+    static float volumeFraction(int cur, int max) {
+        if (max <= 0) return 0f;
+        float f = (float) cur / (float) max;
+        return f < 0f ? 0f : (f > 1f ? 1f : f);
+    }
+
+    /** 밝기 비율(0~1) — 앱이 정하지 않은 -1 은 시스템 설정을 따르므로 0.5 로 본다. */
+    static float brightFraction(float v) {
+        float b = v < 0f ? 0.5f : v;
+        return b < 0f ? 0f : (b > 1f ? 1f : b);
+    }
+
+    /** 비율(0~1) → 미디어 볼륨 칸 (가까운 정수). */
+    static int volumeAt(float f, int max) {
+        if (max <= 0) return 0;
+        int v = Math.round(Math.max(0f, Math.min(1f, f)) * max);
+        return Math.max(0, Math.min(max, v));
+    }
+
+    /** 비율(0~1) → 창 밝기 (0.05~1.0). */
+    static float brightAt(float f) {
+        float b = Math.max(0f, Math.min(1f, f));
+        if (b < BRIGHT_MIN) b = BRIGHT_MIN;
+        return b;
+    }
+
+    /** `50%` — 화면 가운데 오버레이의 밝기 수치. */
+    static String percent(float f) {
+        return Math.round(Math.max(0f, Math.min(1f, f)) * 100f) + "%";
     }
 
     /** 처음 상태로 — 다음 동영상을 열 때 쓴다 (배속·비율·회전). */

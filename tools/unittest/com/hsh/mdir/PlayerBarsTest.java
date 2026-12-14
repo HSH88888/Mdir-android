@@ -1,10 +1,14 @@
 package com.hsh.mdir;
 
 /**
- * PlayerBars 단위 시험 — 동영상 플레이어 아래 제어 바 (v1.0.10).
+ * PlayerBars 단위 시험 — 동영상 플레이어 아래 제어 바 (v1.0.10 → v1.0.33).
  *
- * 사용자 요청: "하단 버튼들이 너무 작아 손으로 누를 수 없다 — 키보드 버튼 크기(44~48dp)로 키우고,
- * 접은 화면(380dp)에서도 잘리거나 뭉개지지 않게 줄을 적절히 나눠라." 이 시험이 그 약속을 본다.
+ * 사용자 요청 두 갈래를 이 시험이 지킨다.
+ *   1) v1.0.10 — "하단 버튼들이 너무 작아 손으로 누를 수 없다" → 단추 높이 44~48dp, 겹침 없음.
+ *   2) v1.0.33 — "사진 뷰어(PhotoBars)처럼 1줄은 대칭 + 총 영상 번호/개수, 2줄은 나머지.
+ *      좁은 화면(374dp)에서도 숫자와 글자가 겹치거나 잘리지 않게."
+ *      → 1줄 여섯 칸의 **순서**(뒤로·이전·재생·위치·다음·앞으로)와 2줄 일곱 칸의 순서,
+ *        위치 칸이 가장 넓고 `16 / 1965` 가 들어가는지, 배속·비율 선택 바(칩) 자리까지 본다.
  */
 public class PlayerBarsTest {
 
@@ -31,86 +35,215 @@ public class PlayerBarsTest {
                 && a[1] < by2 - 0.01f && b[1] < ay2 - 0.01f;
     }
 
-    public static void main(String[] args) {
-        System.out.println("[단추 높이 — 44~48dp]");
-        check("단추 높이 46dp", near(PlayerBars.KEY_DP, 46f), "" + PlayerBars.KEY_DP);
-        check("44dp 이상", PlayerBars.KEY_DP >= 44f, "");
-        check("48dp 이하", PlayerBars.KEY_DP <= 48f, "");
+    /** 글자 폭(dp) — 모노스페이스 한 칸 = 1em = 글자 크기(dp). */
+    static float textDp(String s, float sp) {
+        return PlayerBars.emWidth(s) * sp;
+    }
 
-        System.out.println("[접은 화면 380dp — 4칸씩 3줄]");
-        check("칸 수 4", PlayerBars.columns(380f, 1f) == 4, "" + PlayerBars.columns(380f, 1f));
-        check("줄 수 3", PlayerBars.rows(380f, 1f) == 3, "" + PlayerBars.rows(380f, 1f));
-        int[] per = PlayerBars.perRow(380f, 1f);
-        // v1.0.29 — [종료] 가 더해져 단추가 12개가 됐다 (4칸씩 4·4·4).
-        check("줄마다 4·4·4칸", per.length == 3 && per[0] == 4 && per[1] == 4 && per[2] == 4,
-                per[0] + "," + per[1] + "," + per[2]);
+    /**
+     * 한 폭(px)에서 1줄·2줄 자리를 재고 겹침·바깥·글자 잘림을 본다.
+     * 돌려주는 값은 `{화면 폭 dp, 가장 좁은 칸 dp, 위치 칸 dp, 칸 배열}`.
+     */
+    /** 앱(`VideoPlayer.row1Labels()`·`row2Labels()`)이 자리를 잴 때 쓰는 글자 — 늘 가장 긴 상태. */
+    static final String[] L1 = {"-10초", "\u25C0 이전", "\u23F8 일시정지", "16 / 1965",
+            "다음 \u25B6", "+10초"};
+    static final String[] L2 = {"배속 1.25x", "비율 채움", "화면 회전", "잠금", "소리 15/15",
+            "밝기 100%", "종료"};
 
-        System.out.println("[펼친·가로 화면 673dp — 6칸씩 2줄]");
-        check("칸 수 6", PlayerBars.columns(673f, 1f) == 6, "" + PlayerBars.columns(673f, 1f));
-        check("줄 수 2", PlayerBars.rows(673f, 1f) == 2, "" + PlayerBars.rows(673f, 1f));
-        check("넓은 화면이 더 낮다", PlayerBars.bottomHeight(673f, 1f) < PlayerBars.bottomHeight(380f, 1f),
-                PlayerBars.bottomHeight(673f, 1f) + " vs " + PlayerBars.bottomHeight(380f, 1f));
+    static Object[] audit(String name, float wDp, float hDp, boolean strict) {
+        return audit(name, wDp, hDp, strict, true);
+    }
 
-        System.out.println("[아주 좁은 화면도 3칸은 지킨다]");
-        check("240dp → 3칸", PlayerBars.columns(240f, 1f) == 3, "" + PlayerBars.columns(240f, 1f));
-        check("아주 넓어도 6칸까지", PlayerBars.columns(1200f, 1f) == 6, "" + PlayerBars.columns(1200f, 1f));
-
-        // 접은 폴드8 380dp × 620dp
-        float dp = 2.75f;                       // 폴드8 접은 화면 밀도
-        float w = 380f * dp;                    // 380dp → px
-        float h = 620f * dp;
+    static Object[] audit(String name, float wDp, float hDp, boolean strict, boolean fitCheck) {
+        float dp = 2.75f;                        // 폴드8 접은 화면 밀도
+        float w = wDp * dp;
+        float h = hDp * dp;
         float bh = PlayerBars.bottomHeight(w, dp);
         float keysTop = h - bh + PlayerBars.keysTop(0f, dp);
-        float[][] k = PlayerBars.keys(0f, w, keysTop, dp);
+        float[][] k = PlayerBars.keys(0f, w, keysTop, dp, L1, L2);
 
-        System.out.println("[단추 자리 — 12개([종료] 포함), 모두 손가락 크기, 겹침 없음]");
-        check("자리 12개", k.length == PlayerBars.COUNT && k.length == 12, "" + k.length);
-        boolean tall = true;
         boolean inside = true;
+        boolean tall = true;
+        float minW = 9999f;
         for (float[] r : k) {
-            if (r[3] < 44f * dp) tall = false;
             if (r[0] < -0.01f || r[0] + r[2] > w + 0.01f) inside = false;
             if (r[1] < keysTop - 0.01f || r[1] + r[3] > h + 0.01f) inside = false;
+            if (r[3] < 44f * dp) tall = false;
+            minW = Math.min(minW, r[2] / dp);
         }
-        check("모두 44dp(px " + (44 * dp) + ") 이상", tall, "");
-        check("모두 화면 안", inside, "");
         boolean anyOverlap = false;
         for (int i = 0; i < k.length; i++) {
             for (int j = i + 1; j < k.length; j++) {
                 if (overlap(k[i], k[j])) anyOverlap = true;
             }
         }
-        check("어느 두 단추도 겹치지 않는다", !anyOverlap, "");
-        check("1줄 높이 = 46dp", near(k[PlayerBars.PREV][3], 46f * dp), "" + k[PlayerBars.PREV][3]);
-        check("3줄이 위에서 아래로", k[PlayerBars.PREV][1] < k[PlayerBars.BACK10][1]
-                && k[PlayerBars.BACK10][1] < k[PlayerBars.ROT][1], "");
-        check("마지막 줄 아래가 화면 안",
-                k[PlayerBars.BRIGHT][1] + k[PlayerBars.BRIGHT][3] <= h + 0.01f, "");
-        // v1.0.29 — 맨 끝 [종료] 는 마지막 줄 맨 오른쪽
-        check("[종료] 가 맨 끝 칸", PlayerBars.CLOSE == PlayerBars.COUNT - 1, "" + PlayerBars.CLOSE);
-        check("[종료] 는 밝기와 같은 줄·오른쪽", near(k[PlayerBars.CLOSE][1], k[PlayerBars.BRIGHT][1])
-                && k[PlayerBars.CLOSE][0] > k[PlayerBars.BRIGHT][0], "");
+        check(name + " — 자리 13개(단추 12 + 위치 1)", k.length == PlayerBars.COUNT && k.length == 13,
+                "" + k.length);
+        check(name + " — 모두 44dp 이상", tall, "");
+        check(name + " — 모두 화면 안", inside, "");
+        check(name + " — 어느 두 칸도 겹치지 않는다", !anyOverlap, "");
+        check(name + " — 1줄과 2줄이 위아래로 나뉜다",
+                near(k[PlayerBars.BACK10][1], k[PlayerBars.PREV][1])
+                        && near(k[PlayerBars.FWD10][1], k[PlayerBars.PLAY][1])
+                        && k[PlayerBars.SPEED][1] > k[PlayerBars.BACK10][1] + 40f * dp,
+                k[PlayerBars.BACK10][1] + " → " + k[PlayerBars.SPEED][1]);
 
-        System.out.println("[잘리지 않는 폭]");
-        float minW = 999f;
-        for (float[] r : k) minW = Math.min(minW, r[2] / dp);
-        check("가장 좁은 단추 85dp 이상 (`+10초`·`밝기 60%`가 들어간다)", minW >= 85f, "" + minW);
-        // 12.5sp 모노스페이스 ≈ 글자당 7.5dp — 가장 긴 글자 `⏸ 일시정지`(6자) ≈ 45dp
-        check("가장 긴 글자(≈45dp)보다 넓다", minW > 45f + 8f, "" + minW);
+        // 1줄 순서 — 뒤로 · 이전 · 재생 · 위치 · 다음 · 앞으로 (왼 → 오)
+        String[] row1 = {"뒤로", "이전", "재생", "위치", "다음", "앞으로"};
+        int[] order = {PlayerBars.BACK10, PlayerBars.PREV, PlayerBars.PLAY, PlayerBars.POS,
+                PlayerBars.NEXT, PlayerBars.FWD10};
+        boolean asc = true;
+        for (int i = 1; i < order.length; i++) {
+            if (k[order[i]][0] <= k[order[i - 1]][0] + 0.01f) asc = false;
+        }
+        check(name + " — 1줄 순서 " + String.join("·", row1), asc, "");
 
-        System.out.println("[아래 바 높이 — 영상 자리를 너무 먹지 않게]");
-        float bhDp = bh / dp;
-        check("380dp 화면에서 190dp 안쪽", bhDp < 190f, "" + bhDp);
-        check("620dp 화면의 1/3 미만", bhDp < 620f / 3f, "" + bhDp);
-        check("시간·시크바·단추가 모두 들어간다",
-                near(bhDp, (5 + 13 + 16 + 4) + 3 * 46 + 2 * 4 + 5), "" + bhDp);
+        // 2줄 순서 — 배속 · 비율 · 화면 회전 · 잠금 · 소리 · 밝기 · 종료
+        int[] order2 = {PlayerBars.SPEED, PlayerBars.RATIO, PlayerBars.ROT, PlayerBars.LOCK,
+                PlayerBars.VOL, PlayerBars.BRIGHT, PlayerBars.CLOSE};
+        boolean asc2 = true;
+        for (int i = 1; i < order2.length; i++) {
+            if (k[order2[i]][0] <= k[order2[i - 1]][0] + 0.01f) asc2 = false;
+        }
+        check(name + " — 2줄 순서 배속·비율·화면회전·잠금·소리·밝기·종료", asc2, "");
+        check(name + " — [잠금] 은 1줄이 아니라 2줄", k[PlayerBars.LOCK][1] > k[PlayerBars.PLAY][1],
+                "");
+        check(name + " — [종료] 는 맨 끝", PlayerBars.CLOSE == PlayerBars.COUNT - 1, "");
+
+        // 위치 칸 — 1줄에서 가장 넓고 `16 / 1965` 가 들어간다
+        boolean widest = true;
+        for (int i = 0; i < PlayerBars.ROW1_COUNT; i++) {
+            if (k[i][2] > k[PlayerBars.POS][2] + 0.01f) widest = false;
+        }
+        float posW = k[PlayerBars.POS][2] / dp;
+        if (strict) {
+            check(name + " — 위치 칸이 1줄에서 가장 넓다", widest, "");
+            check(name + " — 위치 칸 폭 " + Math.round(posW) + "dp", posW >= 60f, "" + posW);
+            check(name + " — `16 / 1965`(≈" + Math.round(textDp("16 / 1965", 12.5f))
+                            + "dp)가 위치 칸(" + Math.round(posW) + "dp)에 들어간다",
+                    textDp("16 / 1965", 12.5f) + 6f <= posW, posW + "dp");
+        }
+
+        // 글자 — 그리는 쪽은 12.5sp 부터 9sp 까지 줄여 맞춘다(drawLabel).
+        //  · 가장 긴 상태(⏸ 일시정지 · 소리 15/15 · 밝기 100%)도 9sp 면 `…` 없이 들어가야 한다.
+        //  · 펼친 화면(673dp)에서는 그 긴 글자도 12.5sp 그대로 들어간다.
+        String[] labels1 = L1;
+        String[] labels2 = L2;
+        String worst = "";
+        boolean fits9 = true;
+        boolean fitsFull = true;
+        for (int i = 0; i < labels1.length; i++) {
+            float cell = k[i][2] / dp;
+            if (textDp(labels1[i], 9f) + 6f > cell + 0.01f) {
+                fits9 = false;
+                worst = labels1[i] + " " + Math.round(textDp(labels1[i], 9f) + 6f) + "dp > "
+                        + Math.round(cell) + "dp";
+            }
+            if (textDp(labels1[i], 12.5f) + 6f > cell + 0.01f) fitsFull = false;
+        }
+        for (int i = 0; i < labels2.length; i++) {
+            float cell = k[PlayerBars.SPEED + i][2] / dp;
+            if (textDp(labels2[i], 9f) + 6f > cell + 0.01f) {
+                fits9 = false;
+                worst = labels2[i] + " " + Math.round(textDp(labels2[i], 9f) + 6f) + "dp > "
+                        + Math.round(cell) + "dp";
+            }
+            if (textDp(labels2[i], 12.5f) + 6f > cell + 0.01f) fitsFull = false;
+        }
+        if (fitCheck) {
+            check(name + " — 9sp 면 모든 글자가 `…` 없이 들어간다", fits9, worst);
+            if (wDp >= 600f) check(name + " — 펼친 화면에서는 12.5sp 그대로", fitsFull, "");
+        }
+
+        return new Object[]{wDp, minW, posW, k};
+    }
+
+    public static void main(String[] args) {
+        System.out.println("[단추 높이 — 44~48dp]");
+        check("단추 높이 46dp", near(PlayerBars.KEY_DP, 46f), "" + PlayerBars.KEY_DP);
+        check("44dp 이상", PlayerBars.KEY_DP >= 44f, "");
+        check("48dp 이하", PlayerBars.KEY_DP <= 48f, "");
+
+        System.out.println("[1줄 6칸 · 2줄 7칸 — 폭이 달라도 그대로]");
+        check("1줄 여섯 칸", PlayerBars.ROW1_COUNT == 6, "" + PlayerBars.ROW1_COUNT);
+        check("2줄 일곱 칸", PlayerBars.ROW2_COUNT == 7, "" + PlayerBars.ROW2_COUNT);
+        check("1줄 기본 글자", PlayerBars.ROW1_LABELS.length == 6
+                && "16 / 1965".equals(PlayerBars.ROW1_LABELS[PlayerBars.POS])
+                && "-10초".equals(PlayerBars.ROW1_LABELS[PlayerBars.BACK10])
+                && "+10초".equals(PlayerBars.ROW1_LABELS[PlayerBars.FWD10]), "");
+        check("2줄 기본 글자 — [화면 회전]", PlayerBars.ROW2_LABELS.length == 7
+                && "화면 회전".equals(PlayerBars.ROW2_LABELS[PlayerBars.ROT - PlayerBars.SPEED])
+                && "잠금".equals(PlayerBars.ROW2_LABELS[PlayerBars.LOCK - PlayerBars.SPEED])
+                && "종료".equals(PlayerBars.ROW2_LABELS[PlayerBars.CLOSE - PlayerBars.SPEED]), "");
+
+        System.out.println("[글자 비례 폭 — 긴 글자가 넓다]");
+        float[] w1 = PlayerBars.row1Weights(PlayerBars.ROW1_LABELS);
+        float s = 0f;
+        for (float x : w1) s += x;
+        check("1줄 비율 합 1.0", near(s, 1f), "" + s);
+        check("`16 / 1965` 가 `-10초` 보다 넓은 비율",
+                w1[PlayerBars.POS] > w1[PlayerBars.BACK10], "");
+        check("`⏸ 일시정지` 로 재면 [재생] 이 더 넓어진다",
+                PlayerBars.row1Weights(new String[]{"-10초", "◀ 이전", "⏸ 일시정지", "16 / 1965",
+                        "다음 ▶", "+10초"})[PlayerBars.PLAY] > w1[PlayerBars.PLAY], "");
+        float[] w2 = PlayerBars.row2Weights(PlayerBars.ROW2_LABELS);
+        s = 0f;
+        for (float x : w2) s += x;
+        check("2줄 비율 합 1.0", near(s, 1f), "" + s);
+
+        System.out.println("[아래 바 높이]");
+        check("두 줄 고정 — 374dp 와 673dp 높이 같다",
+                near(PlayerBars.bottomHeight(374f, 1f), PlayerBars.bottomHeight(673f, 1f)), "");
+        float bh = PlayerBars.bottomHeight(374f, 1f);
+        check("137dp (여백 4·4 + 시간 13 + 시크바 16 + 4 + 46 + 4 + 46)",
+                near(bh, (4 + 4 + 13 + 16 + 4) + 46 + 4 + 46), "" + bh);
+        check("620dp 화면의 1/3 미만", bh < 620f / 3f, "" + bh);
+        check("320dp 가로 화면의 절반 미만", bh < 160f, "" + bh);
 
         System.out.println("[시크바 자리]");
-        float[] sk = PlayerBars.seek(0f, h - bh, w, dp);
-        check("시크바가 아래 바 안", sk[1] >= h - bh - 0.01f && sk[1] + sk[3] <= h + 0.01f, "");
-        check("시크바 손가락 자리 16dp", near(sk[3] / dp, 16f), "" + (sk[3] / dp));
-        check("시크바 폭이 화면 폭 − 여백", near(sk[2] / dp, w / dp - 10f), "" + (sk[2] / dp));
-        check("단추 줄이 시크바 아래", keysTop >= sk[1] + sk[3] - 0.01f, "");
+        float[] sk = PlayerBars.seek(0f, 620f - bh, 374f, 1f);
+        check("시크바 손가락 자리 16dp", near(sk[3], 16f), "" + sk[3]);
+        check("시크바 폭이 화면 폭 − 여백", near(sk[2], 374f - 8f), "" + sk[2]);
+        check("단추 줄이 시크바 아래", PlayerBars.keysTop(620f - bh, 1f) >= sk[1] + sk[3] - 0.01f, "");
+        check("2줄은 1줄 아래", near(PlayerBars.row2Top(100f, 1f), 100f + 46f + 4f), "");
+
+        System.out.println("[접은 폴드 374dp]");
+        audit("374dp", 374f, 620f, false);
+        System.out.println("[S25 411dp]");
+        audit("411dp", 411f, 700f, false);
+        System.out.println("[펼친 폴드 673dp]");
+        audit("673dp", 673f, 780f, true);
+
+        System.out.println("[S24 360dp]");
+        audit("360dp", 360f, 640f, false);
+        System.out.println("[가장 좁은 화면 320dp — 겹치지만 않게]");
+        Object[] narrow = audit("320dp", 320f, 560f, false, false);
+        check("320dp 가장 좁은 칸 26dp 이상", (Float) narrow[1] >= 26f, "" + narrow[1]);
+
+        System.out.println("[배속·비율 선택 바(칩) 자리]");
+        float keysTop = 620f - bh + PlayerBars.keysTop(0f, 1f);
+        float chipTop = PlayerBars.chipsTop(keysTop, 1f);
+        check("칩 줄은 1줄 띠 안(영상을 가리지 않는다)",
+                chipTop >= keysTop - 0.01f
+                        && chipTop + PlayerBars.CHIP_DP <= keysTop + PlayerBars.KEY_DP + 0.01f,
+                chipTop + " / " + keysTop);
+        check("칩 줄은 2줄 바로 위", chipTop + PlayerBars.CHIP_DP <= PlayerBars.row2Top(keysTop, 1f), "");
+        float[][] c6 = PlayerBars.chips(0f, 374f, chipTop, 1f, 6);
+        float[][] c4 = PlayerBars.chips(0f, 374f, chipTop, 1f, 4);
+        check("배속 칩 6개 · 비율 칩 4개", c6.length == 6 && c4.length == 4, "");
+        boolean chipInside = true;
+        boolean chipAsc = true;
+        for (int i = 0; i < c6.length; i++) {
+            if (c6[i][0] < 4f - 0.01f || c6[i][0] + c6[i][2] > 374f - 4f + 0.01f) chipInside = false;
+            if (i > 0 && c6[i][0] <= c6[i - 1][0]) chipAsc = false;
+            if (!near(c6[i][3], PlayerBars.CHIP_DP)) chipInside = false;
+        }
+        check("칩이 바 안에 · 높이 34dp · 왼쪽부터", chipInside && chipAsc, "");
+        check("배속 칩 폭(" + Math.round(c6[0][2]) + "dp)에 `0.75x` 가 들어간다",
+                textDp("0.75x", 12f) + 8f <= c6[0][2], "" + c6[0][2]);
+        check("비율 칩 폭(" + Math.round(c4[0][2]) + "dp)에 `채움` 이 들어간다",
+                textDp("채움", 12f) + 8f <= c4[0][2], "" + c4[0][2]);
+        check("이웃 칩이 4dp 씩 떨어진다", near(c6[1][0] - (c6[0][0] + c6[0][2]), 4f), "");
 
         System.out.println();
         System.out.println("PlayerBars: " + pass + " OK, " + fail + " FAIL");
