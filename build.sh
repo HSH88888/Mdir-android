@@ -1,7 +1,7 @@
 #!/bin/sh
-# MDIR v1.0.29 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
+# MDIR v1.0.30 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
 #
-#   sh build.sh            # 전체 빌드 → dist/mdir-1.0.29.apk
+#   sh build.sh            # 전체 빌드 → dist/mdir-1.0.30.apk
 #   sh build.sh --no-rust  # Rust 는 그대로 두고 앱만 다시 빌드
 #
 # Gradle 없이 aapt2 → javac → d8 → zipalign → apksigner 순서로 만든다.
@@ -20,8 +20,8 @@ CARGO_BIN=${CARGO_HOME:-/workspace/.cargo}/bin
 NDK_CLANG="$SDK/ndk/aarch64-linux-android26-clang.sh"
 HOST_LINKER=/workspace/toolchain/cc-gnu.sh
 
-VERSION=1.0.29
-VCODE=30
+VERSION=1.0.30
+VCODE=31
 KS=app/mdir.keystore
 KS_PASS=mdir2026
 KS_ALIAS=mdir
@@ -69,7 +69,7 @@ if ! "$JDK/bin/javac" -nowarn -source 8 -target 8 \
     -d "$BUILD/classes" @"$BUILD/sources.txt" > "$BUILD/javac.log" 2>&1; then
     echo "!! Java 컴파일 실패:"; grep -v "^Note:" "$BUILD/javac.log" | head -30; exit 1
 fi
-for f in MainActivity ViewerActivity DirPanelView MdirCore Panel Dos DosDialog Caps KeyDock KeyLayout FullKeyboard Hangul MdirProvider FileOpen OpenRule FileInfoView ToolBar BarFlow ExtRule ExtStorage ImagePopup ListScroll GalleryNav Slideshow MediaRule MediaScan MediaStoreQuery PhotoFit PhotoBars PlayerState VideoFit ExtLink IconGrid InfoText ThumbCache VideoPlayer BarPrefs BarOrderGeom BarSetupDialog BarOrderDialog BrainPlan ExifFix PhotoPreview InfoVideo SplitGeom SplitHandle SpeakerGeom VideoSound SpeakerButton DirStats SimpleColumns BoxLayout BoxKeyboard Clip; do
+for f in MainActivity ViewerActivity DirPanelView MdirCore Panel Dos DosDialog Caps KeyDock KeyLayout FullKeyboard Hangul MdirProvider FileOpen OpenRule FileInfoView ToolBar BarFlow ExtRule ExtStorage ImagePopup ListScroll GalleryNav Slideshow MediaRule MediaScan MediaStoreQuery PhotoFit PhotoBars PlayerState VideoFit ExtLink IconGrid InfoText ThumbCache VideoPlayer BarPrefs BarOrderGeom BarSetupDialog BarOrderDialog BrainPlan ExifFix PhotoPreview InfoVideo SplitGeom SplitHandle SpeakerGeom VideoSound SpeakerButton DirStats SimpleColumns Clip; do
     [ -f "$BUILD/classes/com/hsh/mdir/$f.class" ] || { echo "!! $f.class 가 없습니다"; exit 1; }
 done
 

@@ -1,15 +1,15 @@
 # MDIR — 90년대 도스 MDIR III 를 안드로이드로
 
-**469 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
+**465 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
 
 코발트 블루 바탕에 시안 경로·노란 선택, 1dp 직선 박스. 도스 시절 `MDIR III` 의 2패널 화면과
 키보드 조작(Tab 전환 · F5 복사 · F6 이동)을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-### [⬇ MDIR v1.0.29 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
+### [⬇ MDIR v1.0.30 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
 
-`Mdir-v1.0.29.apk` · **480,103 바이트 (약 469 KB)** · arm64-v8a · Android 11(API 30) 이상
+`Mdir-v1.0.30.apk` · **476,007 바이트 (약 465 KB)** · arm64-v8a · Android 11(API 30) 이상
 
-![APK 469 KB](https://img.shields.io/badge/APK-480%2C103%20B%20%C2%B7%20469%20KB-blue)
+![APK 465 KB](https://img.shields.io/badge/APK-476%2C007%20B%20%C2%B7%20465%20KB-blue)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B%20%28API%2030%29-green)
 ![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 ![pure Rust](https://img.shields.io/badge/engine-pure%20Rust-orange)
@@ -18,12 +18,12 @@
 | | |
 |---|---|
 | 패키지 | `com.hsh.mdir` |
-| 버전 | **v1.0.29** (versionCode 30) |
-| APK | **480,103 바이트 (약 469 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
+| 버전 | **v1.0.30** (versionCode 31) |
+| APK | **476,007 바이트 (약 465 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
 | 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
 | 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 — **`INTERNET` 권한은 요청하지 않음** |
-| 서명 | SHA-256 `11ee4644d6c1db56c48e3b9b9fb796ab156920f70e78c78de39a60c47b2d259f` (v1.0.29 — 아래 ⚠️) |
+| 서명 | SHA-256 `11ee4644d6c1db56c48e3b9b9fb796ab156920f70e78c78de39a60c47b2d259f` (v1.0.29 · v1.0.30 — 아래 ⚠️) |
 
 ## 스크린샷
 
@@ -32,7 +32,7 @@
 | <img src="docs/screenshots/01-recent-files.jpg" width="260"> | <img src="docs/screenshots/02-photo-icons.jpg" width="260"> | <img src="docs/screenshots/03-file-info.jpg" width="260"> |
 
 실제 기기에서 찍은 화면입니다. 촬영 시점 버전이 제목줄에 적혀 있어(v1.0.12 · v1.0.17)
-최신 v1.0.29 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
+최신 v1.0.30 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
 
 ## 왜 만들었나
 
@@ -57,17 +57,17 @@
 | **[파일 정보]** | 오른쪽 세로 패널 — 사진·영상을 **자르지 않고** 창에 가장 크게(정방향/90° 중 넓은 쪽, Rust 계산) 사진 높이에 딱 맞춰 그리고 정보 글자를 바로 밑에 잇는다, 영상은 그 자리에서 바로 재생(`▶` 탭), 경계선을 끌어 폭 조절(두 번 탭 = 기본 폭, 끄는 동안 화면 떨림 없음) |
 | **폴더 용량** | 폴더에 커서를 세우면 그 아래 전체를 세어 `파일 12개 · 폴더 3개` / `총 1.25 GB` (Rust 재귀 계산 · 커서가 떠나면 즉시 중단) |
 | **저장소** | 내장 저장소 · SD카드 · USB OTG · `[최근 파일]`(MediaStore 에서 즉시) · `[최근폴더]`(파일이 최근에 바뀐 폴더부터 — 탭하면 그 폴더로) |
-| **화면 다듬기** | 파랑/블랙 테마, 글자 9~27pt, 툴바 단추를 손가락으로 끌어 순서 바꾸기 · 버튼 설정, **키보드 4종**(없음 · 한손 3×4 박스 · 두 줄 · 쿼티) |
+| **화면 다듬기** | 파랑/블랙 테마, 글자 9~27pt, 툴바 단추를 손가락으로 끌어 순서 바꾸기 · 버튼 설정, **키보드 4종**(없음 · 기본 도스 기능키 줄 · 두 줄 · 쿼티) |
 | **한글 파일명** | 겹모음(ㅘ) · 겹받침(값) · 받침 넘김(갑사)까지 조합 처리, 목록·검색·이름 변경·ZIP |
 
 ## 설치
 
-1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.29.apk` 를 받습니다.
+1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.30.apk` 를 받습니다.
 2. 폰에서 그 파일을 열고, 처음이면 **출처를 알 수 없는 앱 설치**를 한 번 허용합니다.
 3. 저장소 전체 접근 권한을 켜라는 노란 줄이 뜨면 `[모든 파일 권한 켜기]` 를 눌러 설정에서 허용합니다.
-4. **v1.0.3 ~ v1.0.23** 이 깔려 있으면 그대로 덮어 설치됩니다 — v1.0.29 는 그 버전들과 같은 키입니다(아래 ⚠️).
+4. **v1.0.3 ~ v1.0.23** 이 깔려 있으면 그대로 덮어 설치됩니다 — v1.0.29 · v1.0.30 는 그 버전들과 같은 키입니다(아래 ⚠️).
 
-- **⚠️ 서명 키 안내 (2026-12-15 기준 사실 그대로)** — v1.0.29 는 `Mdir-signing-keystore.p12`
+- **⚠️ 서명 키 안내 (2026-12-15 기준 사실 그대로)** — v1.0.29 · v1.0.30 은 `Mdir-signing-keystore.p12`
   (CN=MDIR, O=HSH, SHA-256 `11ee4644…2d259f`)로 서명했습니다. v1.0.3 ~ v1.0.23 과 같은 키입니다.
   v1.0.25 ~ v1.0.28 빌드는 다른 키(`c2815caf…3eebff47`)로 서명돼 있었는데 **그 키 파일이 작업 환경에 남아 있지 않아**
   같은 키로 이어 갈 수 없었습니다. 그래서 **v1.0.25 ~ v1.0.28 이 깔린 기기에서는 앱을 지운 뒤 설치**해야 합니다
@@ -77,7 +77,7 @@
 
 ## English
 
-**MDIR** is a **469 KB**, ad-free Android file manager that brings back the two-panel DOS look and
+**MDIR** is a **465 KB**, ad-free Android file manager that brings back the two-panel DOS look and
 keyboard workflow of the 1990s Korean file manager *MDIR III*. The file engine is pure Rust
 (`libmdir.so`, zero external crates in the engine; a single `jni` crate is the bridge); the UI is plain Android Java — **no third-party SDKs,
 no ads, no analytics, and the app does not even request the `INTERNET` permission**.
@@ -91,7 +91,7 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 - Folder info panel: file count, folder count and total size of the selected folder
   (recursive Rust scan, cancelled the moment the cursor moves; symlinks are never followed)
 - Blue/black themes, 9–27 pt text, draggable fully re-orderable toolbar,
-  **4 keyboards** (none · one-hand 3×4 box · two-row · QWERTY), Korean filename handling (compound vowels/finals)
+  **4 keyboards** (none · DOS function-key rows · two-row · QWERTY), Korean filename handling (compound vowels/finals)
 - Open **any** file type with either the built-in viewer or a chosen app — the app (package) is remembered per extension
 
 **Download:** [latest release](https://github.com/HSH88888/Mdir-android/releases/latest) —
@@ -101,9 +101,41 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 
 ## 변경 기록
 
+### v1.0.30 에서 바뀐 것 — 키보드를 `[없음]` `[기본]` `[두 줄]` `[쿼티]` 로 정리
+
+```
+[테마][키보드][붙여넣기][버튼 설정][순서 변경]      ← 키보드를 누르면 바로 아래에
+            ┌없음┬기본┬두 줄┬쿼티┐
+```
+
+- 지난 v1.0.29 에 새로 넣었던 **오른쪽 아래 한손 3×4 베이지 `박스` 키보드를 없앴습니다**
+  (`BoxKeyboard` · `BoxLayout` · `BoxLayoutTest` 삭제). 사용자가 `[박스]` 라고 부른 것은 사실
+  **파란 도스 기능키 줄**(`▲ ▼ PgUp PgDn Space 선택 Enter …` / `F1 … F9`)이었고, 그 줄이 이제 `[기본]` 입니다.
+- `keyboardMode` — `0 = 없음` · `1 = 기본`(`buildKeyBar()` + `buildFnBar()` 파란 기능키 줄) ·
+  `2 = 두 줄`(베이지 `KeyDock`) · `3 = 쿼티`(6행 `FullKeyboard`).
+- **`[없음]` 은 키보드도 도스 기능키 줄도 두지 않아** 목록이 상태줄 바로 위까지 **100%** 를 씁니다.
+  `[키보드]` 단추는 모드 1~3일 때 노란 바탕입니다.
+- v1.0.29 에서 저장된 `keymode=1`(박스)은 박스가 없어져 **`1`(기본)** 으로 읽힙니다 — 앱을 지우지 않고
+  덮어 설치해도 그대로 동작합니다. 예전 `keys`(ON/OFF) 값도 그대로 옮깁니다(true → 두 줄, false → 기본 —
+  예전 'OFF' 도 파란 기능키 줄을 보여 주었기 때문입니다).
+- 엔진 버전 문자열 `mdir-core` `VERSION` 도 `1.0.30` 으로 올렸습니다.
+- APK **480,103 → 476,007 바이트** (4,096 바이트 = 4.0 KB 줄었다).
+
+#### 시험
+
+| 시험 | 결과 |
+|---|---|
+| JVM `tools/unittest` | **이번 빌드는 돌리지 않았습니다**(사용자 요청 — 코드만 고치고 바로 빌드). `BoxLayout` 과 함께 `BoxLayoutTest` 를 지우고 `run.sh` 에서도 뺐습니다(28종 → 27종) |
+| JNI `tools/jnitest` | 돌리지 않음 — `JniTest` 의 version 검사만 `1.0.30` 으로 고쳐 두었습니다 |
+| Rust `cargo test` (엔진) | 돌리지 않음 — `VERSION` 문자열 한 줄만 바뀌었습니다 |
+
+- `versionCode 31 · versionName 1.0.30`, APK **476,007 바이트 (465 KB)**,
+  SHA-256 `7168d422226f0bd9226207b38b47b910d40099fb6a9de7f060ca727c18a97209`,
+  서명 인증서 SHA-256 `11ee4644…2d259f` (v1.0.29 와 같은 키 — 위 ⚠️ 참고).
+
 ### v1.0.29 에서 바뀐 것 — 키보드 4종 · `[연결]` 창 버그 · 모든 확장자 · 붙여넣기 · 롱탭 · 새 이름
 
-#### 1. `[키보드]` 하나로 네 가지 — `[없음]` `[박스]` `[두 줄]` `[쿼티]`
+#### 1. `[키보드]` 하나로 네 가지 — `[없음]` `[박스]` `[두 줄]` `[쿼티]` (v1.0.30 에서 `[박스]` → `[기본]`)
 
 ```
 ┌ 내장 ┐┌ 외장 ┐┌ 최근파일 ┐┌ 최근폴더 ┐┌ 다운로드 ┐ …
@@ -115,8 +147,10 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
   노란 바탕입니다. 누르면 **단추 바로 아래**에 `[없음] [박스] [두 줄] [쿼티]` 네 칸이 가로로 뜨고,
   고르면 그 자리에서 바뀌며 닫힙니다(바깥 누름·뒤로 가기로도 닫힘 · `showKeyPicker`/`setKeyboardMode`).
 - `keyboardMode` — `0 = 없음`(도스 기능키 줄) · `1 = 박스` · `2 = 두 줄`(예전 도킹 키보드) · `3 = 쿼티`(6행 풀 키보드).
+  (v1.0.30 에서 `1` 이 `기본`(파란 도스 기능키 줄)이 되었습니다 — 위 v1.0.30 절 참고.)
   고른 모드는 `keymode` 로 저장되고, 예전 `keys`(ON/OFF) 값은 읽을 때 옮깁니다(true → 두 줄, false → 없음).
-- **`[박스]` 키보드**는 새로 만든 오른쪽 아래 한손 3×4 베이지 기계식 키패드입니다 (`BoxKeyboard` · `BoxLayout`):
+- **`[박스]` 키보드**는 v1.0.29 에서 새로 넣었던 오른쪽 아래 한손 3×4 베이지 기계식 키패드입니다
+  (`BoxKeyboard` · `BoxLayout` — **v1.0.30 에서 없앴습니다**, 그 자리는 `[기본]` = 파란 도스 기능키 줄):
 
 ```
 [음성] [▲] [상위..]

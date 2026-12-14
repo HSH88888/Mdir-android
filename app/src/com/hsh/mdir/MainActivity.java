@@ -37,12 +37,18 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.28 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.30 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.30 — 키보드 4종을 [없음] [기본] [두 줄] [쿼티] 로 정리 (사용자 요청, 2026-12-15):
+ *   · 오른쪽 아래 한손 3×4 베이지 **박스 키보드를 없앴다**(`BoxKeyboard`·`BoxLayout` 삭제).
+ *     사용자가 말한 "박스"는 사실 **파란 도스 기능키 줄**이었고, 그 줄이 이제 [기본] 이다.
+ *   · `0 = 없음` 은 아래에 **아무 키보드도 기능키 줄도 없이** 목록이 100% 를 쓴다.
+ *   · `1 = 기본` 은 `buildKeyBar()`+`buildFnBar()` 파란 도스 기능키 줄, `2 = 두 줄` 은
+ *     베이지 `KeyDock`, `3 = 쿼티` 는 6행 `FullKeyboard`. [키보드] 는 `keyboardMode != 0` 일 때 노란색.
  *
  * v1.0.29 — 사용자가 한 번에 정한 6가지 (2026-12-15):
  *   · **[키보드] 4종** — [노트북] 단추를 없애고, [키보드] 를 누르면 바로 아래에
- *     [없음] [박스] [두 줄] [쿼티] 네 칸이 뜬다(`showKeyPicker`·`setKeyboardMode`).
- *     박스는 새 한손 3×4 키패드(`BoxKeyboard`·`BoxLayout`), 쿼티는 6행 `FullKeyboard`.
+ *     네 칸이 뜬다(`showKeyPicker`·`setKeyboardMode`). (v1.0.30 에서 [없음] [기본] [두 줄] [쿼티] 로 정리)
  *   · **[연결] 창 버그** — 닫기 단추를 더하고, 닫기·바깥 누름·뒤로 가기(`index < 0`)로 닫을 때
  *     연결을 전부 지우고 창을 다시 띄우던 것을 **그냥 닫기**로 고쳤다. 창은 모두 `overlayHost()`
  *     에 얹고, `DosDialog` 가 새 창을 띄우기 전에 남은 창을 닫아 검정 막이 겹치지 않는다.
@@ -183,14 +189,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.29";
+    static final String VERSION_NAME = "v1.0.30";
 
-    // ── v1.0.29 키보드 4종 ([키보드] 단추 → [없음] [박스] [두 줄] [쿼티])
-    /** 키보드 숨기기 (도스 기능키 줄). */
+    // ── v1.0.30 키보드 4종 ([키보드] 단추 → [없음] [기본] [두 줄] [쿼티])
+    /** 키보드도 도스 기능키 줄도 없이 목록이 100% 를 쓴다. */
     static final int KEY_NONE = 0;
-    /** 오른쪽 아래 한손 3×4 베이지 키패드 ({@link BoxKeyboard}). */
-    static final int KEY_BOX = 1;
-    /** 2줄 도킹 베이지 키보드 ({@link KeyDock}) — 기본. */
+    /** 파란 도스 기능키 줄 ({@code buildKeyBar()}+{@code buildFnBar()}) — 기본. */
+    static final int KEY_BASIC = 1;
+    /** 2줄 도킹 베이지 키보드 ({@link KeyDock}). */
     static final int KEY_TWO = 2;
     /** 6행 풀 키보드 ({@link FullKeyboard}). */
     static final int KEY_QWERTY = 3;
@@ -198,7 +204,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final String PREF_KEYMODE = "keymode";
     /** 키보드 이름 — 선택 팝업·안내 문구. */
     static String keyModeName(int mode) {
-        if (mode == KEY_BOX) return "박스";
+        if (mode == KEY_BASIC) return "기본";
         if (mode == KEY_TWO) return "두 줄";
         if (mode == KEY_QWERTY) return "쿼티";
         return "없음";
@@ -272,11 +278,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     // ── v1.0.2 상태
     private boolean blackTheme = false;
     /**
-     * v1.0.29 — 키보드 4종 (사용자가 [키보드] 단추로 고른다).
-     * `0 = 없음`(도스 기능키 줄) · `1 = 박스`(한손 3×4) · `2 = 두 줄`(KeyDock) · `3 = 쿼티`(FullKeyboard).
-     * 예전의 `keys`(ON/OFF) 저장값은 읽을 때 옴긴다 — true → 2, false → 0.
+     * v1.0.30 — 키보드 4종 (사용자가 [키보드] 단추로 고른다).
+     * `0 = 없음`(아무것도 없음) · `1 = 기본`(파란 도스 기능키 줄) · `2 = 두 줄`(KeyDock) · `3 = 쿼티`(FullKeyboard).
+     * 예전의 `keys`(ON/OFF) 저장값은 읽을 때 옴긴다 — true → 2(두 줄), false → 1(기본).
+     * (v1.0.28 에서 `keys=false` 도 파란 기능키 줄을 보여 주었기 때문에 false 는 '기본' 이 맞다.)
+     * v1.0.29 에서 저장된 `1`(박스)은 박스가 없어졌으므로 그대로 `1`(기본)으로 읽힌다.
      */
-    private int keyboardMode = KEY_TWO;
+    private int keyboardMode = KEY_BASIC;
     /** 반접힘(폴드8) — 예전 [노트북] 단추가 수동으로 켜던 것을 이제는 각도 센서만 본다. */
     private boolean halfFold = false;
     private boolean koreanInput = false;
@@ -399,10 +407,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         sortDesc = p.getBoolean("desc", false);
         showHidden = p.getBoolean("hidden", false);
         blackTheme = p.getBoolean("black", false);
-        // v1.0.29 — 키보드 4종. 예전 `keys`(ON/OFF) 저장값이 있으면 옴긴다.
+        // v1.0.30 — 키보드 4종. 예전 `keys`(ON/OFF) 저장값이 있으면 옴긴다.
         int km = p.getInt(PREF_KEYMODE, -1);
         if (km < KEY_NONE || km > KEY_QWERTY) {
-            km = p.getBoolean("keys", true) ? KEY_TWO : KEY_NONE;
+            km = p.getBoolean("keys", true) ? KEY_TWO : KEY_BASIC;
         }
         keyboardMode = km;
         // v1.0.12 — 처음 깐 화면은 1칸(LAYOUT_BIG). 사용자가 상·하·좌·우를 고르면 그대로 저장·유지된다.
@@ -674,21 +682,6 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 }
             });
             col.addView(fullKb, lp(-1, 0, 1));
-        } else if (keyboardMode == KEY_BOX) {
-            // v1.0.29 — 박스: 오른쪽 아래 한손 3×4 베이지 기계식 키패드
-            DosDialog.IME_OFF = false;
-            fullKb = null;
-            BoxKeyboard box = new BoxKeyboard(this);
-            box.setListener(new BoxKeyboard.Listener() {
-                @Override
-                public void onBoxKey(String token) {
-                    onPadKey(token);
-                }
-            });
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.END);
-            row.addView(box, new LinearLayout.LayoutParams(-2, -2));
-            col.addView(row, lp(-1, -2, 0));
         } else if (keyboardMode == KEY_TWO) {
             // 패널을 가리지 않게 패널 아래 영역에 2줄 키보드를 도킹한다.
             // 2줄 키보드에는 글쇠가 없으므로 이름 입력은 시스템 키보드를 그대로 쓴다.
@@ -725,11 +718,16 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                     if (dock.scrolls()) hs.fullScroll(View.FOCUS_RIGHT);
                 }
             });
-        } else {
+        } else if (keyboardMode == KEY_BASIC) {
+            // v1.0.30 — [기본]: 파란 도스 기능키 줄 (2줄). 이름 입력은 시스템 키보드를 쓴다.
             DosDialog.IME_OFF = false;
             fullKb = null;
             col.addView(scrolling(buildKeyBar()), lp(-1, -2, 0));
             col.addView(scrolling(buildFnBar()), lp(-1, -2, 0));
+        } else {
+            // v1.0.30 — [없음]: 키보드도 기능키 줄도 없이 목록이 100% 를 쓴다.
+            DosDialog.IME_OFF = false;
+            fullKb = null;
         }
 
         col.addView(buildStatusBar(), lp(-1, -2, 0));
@@ -1225,8 +1223,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             });
         }
         if ("키보드".equals(item)) {
-            // v1.0.29 — 늘 "키보드" 글자만 쓰고, 켜져 있으면(모드 1~3) 노란 바탕.
-            //  누르면 바로 아래에 [없음] [박스] [두 줄] [쿼티] 네 칸이 뜬다.
+            // v1.0.30 — 늘 "키보드" 글자만 쓰고, 켜져 있으면(모드 1~3) 노란 바탕.
+            //  누르면 바로 아래에 [없음] [기본] [두 줄] [쿼티] 네 칸이 뜬다.
             final TextView kb = Dos.barToggle(this, "키보드", keyboardMode != KEY_NONE, null);
             kb.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -1494,10 +1492,10 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 : "테마: 파랑 — MDIR 코발트 블루(#0000AA)");
     }
 
-    // ────────────────────────────────────── v1.0.29 [키보드] 4종 선택
+    // ────────────────────────────────────── v1.0.30 [키보드] 4종 선택
 
     /**
-     * [키보드] 를 눌렀을 때 단추 **바로 아래**에 뜨는 네 칸 — [없음] [박스] [두 줄] [쿼티].
+     * [키보드] 를 눌렀을 때 단추 **바로 아래**에 뜨는 네 칸 — [없음] [기본] [두 줄] [쿼티].
      *
      * `overlayHost()` 에 얹어 툴바 줄에 갇히지 않게 하고, 단추의 화면 자리를 읽어 바로 밑에 맞춘다
      * (화면 오른쪽 끝에 걸리면 왼쪽으로 당긴다). 바깥을 누르거나 뒤로 가면 그냥 닫힌다.
@@ -1522,7 +1520,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         int pad = Dos.dp(this, 3);
         row.setPadding(pad, pad, pad, pad);
         row.setClickable(true);
-        final String[] names = {"없음", "박스", "두 줄", "쿼티"};
+        final String[] names = {"없음", "기본", "두 줄", "쿼티"};
         for (int i = 0; i < names.length; i++) {
             final int mode = i;
             boolean on = keyboardMode == i;
@@ -1590,9 +1588,9 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         String how;
         if (mode == KEY_NONE) {
-            how = "도킹 키보드를 껐습니다 — 도스 기능키 줄을 씁니다 (길게 누르면 메뉴)";
-        } else if (mode == KEY_BOX) {
-            how = "박스 키보드 — 오른쪽 아래 한손 3×4 (음성·▲·상위 / ◀·Enter·▶ / 보기·▼·복사 / 이름·선택·삭제)";
+            how = "키보드를 모두 껐습니다 — 목록이 화면을 100% 씁니다 (길게 누르면 메뉴)";
+        } else if (mode == KEY_BASIC) {
+            how = "파란 도스 기능키 줄입니다 (▲·▼·PgUp·PgDn·Enter · F1~F9)";
         } else if (mode == KEY_TWO) {
             how = "두 줄 베이지 키보드를 화면 아래에 도킹했습니다 (Tab·Space·F2~F9·ZIP)";
         } else {
@@ -4167,15 +4165,15 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "    저장소 전체에서 그 종류 파일만 / 그 종류가 든 폴더만 최신순 (뒤에서 훑어 화면이 멈추지 않음)",
                 "  [버튼 설정] — 툴바 단추를 체크상자로 켜고 끄기 (앱을 다시 켜도 유지)",
                 "  [1칸][상·하][좌·우] — 패널 배치   [테마] 파랑↔블랙",
-                "  [키보드] — 누르면 바로 아래에 [없음] [박스] [두 줄] [쿼티] 네 칸이 띠고, 고르면 바로 바뀝니다",
-                "    · 없음 = 키보드 숨김  · 박스 = 오른쪽 아래 한손 3×4  · 두 줄 = 베이지 키보드  · 쿼티 = 6행 풀 키보드",
+                "  [키보드] — 누르면 바로 아래에 [없음] [기본] [두 줄] [쿼티] 네 칸이 뜨고, 고르면 바로 바뀝니다",
+                "    · 없음 = 키보드·기능키 줄 없이 목록 100%  · 기본 = 파란 도스 기능키 줄  · 두 줄 = 베이지 키보드  · 쿼티 = 6행 풀 키보드",
                 "  [붙여넣기] — 클립보드에 담아 둔 항목을 지금 폴더에 (담긴 개수가 글자에 나옴)",
                 "  [자세히][간단] — 목록 모양   [가·-][가·+] — 글자 크기 (지금 크기는 맨 아래 상태줄)",
                 "  [아이콘] — 바로 아이콘 보기 켜기/끄기 (창 없음)",
                 "  [아·-][아·+] — 아이콘 타일 크게/작게 (2·3·4·5·6·8열, 목록에서 눌러도 그대로 바뀜)",
                 "",
                 "▌ 기능키",
-                "  [음성 명령] (두 줄 키보드 1행 2칸 · 박스 키보드 왼쪽 위) — 말로 파일 찾기·실행",
+                "  [음성 명령] (두 줄 키보드 1행 2칸) — 말로 파일 찾기·실행",
                 "  F1 도움말 (쿼티 6행 키보드)   F2 이름   F3 보기(내장 줄·헥사·그림)   F5 복사   F6 이동",
                 "  F7 새폴더   F8 삭제   F9 찾기   F10 정렬   Space 선택   Tab 패널 전환",
                 "  PgUp/PgDn 페이지   Enter 열기   ZIP 묶기   ▲◀▼▶ 커서",
