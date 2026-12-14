@@ -36,7 +36,16 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.18 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.26 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.26 — [최근폴더] 와 목록 속도:
+ *   · **[최근폴더]** — 상단 1열 `[최근 파일]` 바로 뒤. `MediaStore.Files` 를 `_size > 0`·
+ *     `date_modified DESC` 로 읽어 부모 폴더별로 모은 뒤 **가장 최근 파일이 추가·수정된 폴더 순**
+ *     으로 보여 준다(숨김·`Android/data`·`Android/obb`·`LOST.DIR` 은 [최근 파일] 과 같은 규칙으로 제외).
+ *     폴더 행은 `isDir = true` 라 탭·Enter 로 그 폴더에 들어간다([사진폴더] 와 같은 UX).
+ *   · **[사진폴더] 속도** — `mediaStoreRows` 가 레코드마다 `File.isFile()` 로 디스크를 확인하던
+ *     병목(3만~10만 번)을 없앴다. 미완성 파일은 SQL 쿼리의 `_size > 0` 이 거르고,
+ *     [사진폴더] 만 다 모은 폴더에 `isDirectory()` 로 한 번씩 확인한다.
  *
  * v1.0.18 — 툴바 정리와 [음성 명령] 키 (사용자 확정안):
  *   · 상단 툴바에서 **[글자]** 표시(`글자 9.0`)를 뺐다 — 크기는 [가-]/[가+] 로 바꾸고,
@@ -145,7 +154,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.25";
+    static final String VERSION_NAME = "v1.0.26";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -355,7 +364,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         infoSideDp = p.getInt("infosidew", 0);       // v1.0.24 — 끌어서 정한 폭 (0 = 기본)
         barHidden = BarPrefs.decode(p.getString("barhidden", ""));
         // v1.0.22 — 차례와 구역 칸 수는 함께 읽는다. 칸 수가 없던 예전 저장값이면
-        // 기본 [8, 16, 7] 로 읽고 차례는 예전처럼 구역 차례로 다시 모은다.
+        // 기본 [9, 16, 7] 로 읽고 차례는 예전처럼 구역 차례로 다시 모은다.
         String savedCounts = p.getString(BarPrefs.COUNTS_KEY, "");
         barZoneCounts = BarPrefs.decodeCounts(savedCounts);
         barOrder = BarPrefs.decodeOrder(p.getString(BarPrefs.ORDER_KEY, ""), savedCounts);
@@ -767,7 +776,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     /**
      * 상단 툴바 (v1.0.6) — 화면 가로 폭에 맞춰 스스로 줄을 바꾸는 흐름 상자.
      *
-     *   내장 외장 다운로드 사진 문서 최근 파일 연결 파일 정보
+     *   내장 외장 다운로드 사진 문서 최근 파일 최근폴더 연결 파일 정보
      *   / (∨ 안) 사진파일 … 영상폴더 · 1칸 상·하 좌·우 테마 키보드 노트북 버튼 설정
      *   / 자세히 간단 아이콘 가- 가+ 아- 아+
      *
@@ -1084,6 +1093,14 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             return Dos.barKey(this, "최근 파일", new Runnable() {
                 public void run() {
                     doRecent();
+                }
+            });
+        }
+        if ("최근폴더".equals(item)) {
+            // v1.0.26 — 파일이 추가·수정된 최신 폴더 순 (MediaStore.Files · 뒤에서 조회)
+            return Dos.barKey(this, "최근폴더", new Runnable() {
+                public void run() {
+                    doRecentFolders();
                 }
             });
         }
@@ -2186,7 +2203,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         String s = String.valueOf(p.count());
         if (p.marks.size() > 0) s += "(선택" + p.marks.size() + ")";
         if (p.mediaKind != MediaScan.NONE) s = MediaScan.label(p.mediaKind) + s;
-        else if (p.recentMode) s = "최근" + s;
+        else if (p.recentMode) s = (p.recentFolders ? "최근폴더" : "최근") + s;
         return s;
     }
 
@@ -2839,8 +2856,16 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return rows;
     }
 
-    /** 행 목록을 [최근 파일] 패널로 — MediaStore 결과와 Rust 폴백이 함께 쓴다. */
+    /** 행 목록을 [최근 파일]·[최근폴더] 패널로 — MediaStore 결과와 Rust 폴백이 함께 쓴다. */
     private void applyRecentRows(int idx, ArrayList<Panel.Row> rows, String msg) {
+        applyRecentRows(idx, rows, false, msg);
+    }
+
+    /**
+     * 행 목록을 `[최근 파일]`(`folders == false`)·`[최근폴더]`(`folders == true`) 패널로 담는다.
+     * 둘 다 `recentMode` 를 켜서 [..]·Esc 로 닫고, 누를 때만 다시 훑는다.
+     */
+    private void applyRecentRows(int idx, ArrayList<Panel.Row> rows, boolean folders, String msg) {
         Panel p = panels[idx];
         p.rows.clear();
         p.marks.clear();
@@ -2849,6 +2874,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.mediaKind = MediaScan.NONE;
         p.mediaFolders = false;
         p.recentMode = true;
+        p.recentFolders = folders;
         p.clearVoice();
         p.rows.addAll(rows);
         p.cursor = 0;
@@ -2891,6 +2917,153 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
     }
 
+    // ────────────────────────────────────────────── [최근폴더] (v1.0.26)
+
+    /**
+     * `[최근폴더]` — **파일이 추가·수정된 최신 폴더 순**으로 보여 준다.
+     *
+     * [최근 파일] 과 같은 `MediaStore.Files` 조회를 뒤쪽 실에서 하고, 받은 항목을 부모 폴더별로
+     * 모아(`MediaStoreQuery.recentFolderRows`) 폴더 안 가장 최신 파일 시각을 그 폴더의 시각으로 삼는다.
+     * 폴더 행은 `isDir = true` 라 탭·Enter 로 그 폴더에 들어간다 — [사진폴더] 와 같은 조작·표시다.
+     * MediaStore 를 못 읽거나 걸러 낸 것이 없으면 [최근 파일] 처럼 Rust 쪽 폴백으로 모은다.
+     */
+    private void doRecentFolders() {
+        if (cur().safMode()) {
+            setMsg("외장 폴더 접근(SAF) 모드에서는 [최근폴더]를 쓸 수 없습니다 — [내장]으로 돌아가세요");
+            return;
+        }
+        final int idx = active;
+        // v1.0.26 — 로딩 창 없이 뒤쪽 실에서 센다. 파일마다 디스크를 확인하지 않으므로(MediaStore 색인만 읽음)
+        //  수만 건이어도 누르는 즉시 답이 온다.
+        new Thread(new Runnable() {
+            public void run() {
+                ArrayList<Panel.Row> rows = null;
+                try {
+                    rows = mediaStoreRecentFolders();
+                } catch (RuntimeException e) {
+                    rows = null;
+                }
+                final ArrayList<Panel.Row> got = rows;
+                final String json = (got == null || got.isEmpty())
+                        ? MdirCore.recentFiles(ROOT_PATH, 1000)        // 폴백 (뒤쪽 실 — 화면은 안 멈춘다)
+                        : null;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (got != null && !got.isEmpty()) {
+                            applyRecentRows(idx, got, true,
+                                    "[최근폴더] " + got.size() + "개 — 파일이 최근에 바뀐 순 (MediaStore)");
+                        } else {
+                            applyRecentFoldersFallback(idx, json);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /**
+     * `[최근폴더]` — 안드로이드 `MediaStore.Files` 를 수정 시각 내림차순으로 읽어 폴더별로 모은다.
+     *
+     *   · URI: `MediaStore.Files.getContentUri("external")` (사진·음악·영상·문서·APK 모두)
+     *   · `selection`: `_size > 0` — 0바이트·미완성 파일을 SQLite 단계에서 거른다(v1.0.26)
+     *   · 숨김 폴더·`Android/data`·`Android/obb`·`LOST.DIR` 은 [최근 파일] 과 같은 규칙으로 건너뛴다
+     *   · 파일마다 `File.isFile()` 로 디스크를 확인하지 않는다 — 이 조회의 병목이 그것이었다
+     *   · 못 읽거나 폴더가 하나도 안 남으면 null(폴더 스캔 폴백 신호)
+     */
+    private ArrayList<Panel.Row> mediaStoreRecentFolders() {
+        final Uri uri = MediaStore.Files.getContentUri("external");
+        final String[] proj = {
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+        };
+        final String sel = MediaStore.MediaColumns.SIZE + " > 0";
+        final String sort = MediaStore.MediaColumns.DATE_MODIFIED + " DESC";
+        ArrayList<MediaStoreQuery.Entry> entries = new ArrayList<MediaStoreQuery.Entry>();
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, proj, sel, null, sort);
+            if (c == null) return null;
+            int pathCol = c.getColumnIndex(MediaStore.MediaColumns.DATA);
+            int nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            int sizeCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE);
+            int timeCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+            if (pathCol < 0) return null;
+            // 정렬이 최신순이라 한도에서 끊어도 최근 것부터 남는다.
+            while (c.moveToNext()) {
+                if (entries.size() >= MediaStoreQuery.MAX_FILES) break;
+                if (c.isNull(pathCol)) continue;
+                String path = c.getString(pathCol);
+                if (path == null || path.isEmpty()) continue;
+                if (!MediaStoreQuery.recentAllowed(path)) continue;
+                String name = nameCol < 0 || c.isNull(nameCol) ? null : c.getString(nameCol);
+                long size = sizeCol < 0 || c.isNull(sizeCol) ? 0 : c.getLong(sizeCol);
+                long mtime = timeCol < 0 || c.isNull(timeCol) ? 0 : c.getLong(timeCol);
+                entries.add(new MediaStoreQuery.Entry(path, name, size, mtime));
+            }
+        } catch (SecurityException e) {
+            return null;                                    // 미디어 접근 권한 없음 → Rust 폴백
+        } catch (RuntimeException e) {
+            return null;                                    // 커서·URI 오류 → Rust 폴백
+        } finally {
+            if (c != null) {
+                try {
+                    c.close();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        if (entries.isEmpty()) return null;
+        ArrayList<MediaStoreQuery.Folder> folders = MediaStoreQuery.recentFolderRows(entries, ROOT_PATH);
+        if (folders.isEmpty()) return null;
+        return folderRowsOf(folders);
+    }
+
+    /** 모은 폴더 목록을 패널 행으로 — [사진폴더] 와 같은 모양(isDir·mtime = 폴더 안 가장 최신 파일). */
+    private ArrayList<Panel.Row> folderRowsOf(List<MediaStoreQuery.Folder> folders) {
+        ArrayList<Panel.Row> rows = new ArrayList<Panel.Row>(folders.size());
+        for (MediaStoreQuery.Folder f : folders) {
+            Panel.Row r = new Panel.Row();
+            r.fullPath = f.path;
+            r.name = f.name;
+            r.isDir = true;
+            r.size = 0;
+            r.mtime = f.mtime;
+            r.ext = "";
+            r.fromRoot = ROOT_PATH;
+            rows.add(r);
+        }
+        return rows;
+    }
+
+    /**
+     * `[최근폴더]` 폴백 — Rust `recentFiles` 가 돌려준 최근 파일들을 같은 방식으로 폴더별로 모은다.
+     * (MediaStore 를 못 읽는 기기에서도 [최근폴더] 가 빈 화면이 되지 않게)
+     */
+    private void applyRecentFoldersFallback(int idx, String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            if (!o.optBoolean("ok", false)) {
+                setMsg("최근 폴더를 읽지 못했습니다: " + o.optString("err"));
+                return;
+            }
+            JSONArray arr = o.optJSONArray("items");
+            int n = arr == null ? 0 : arr.length();
+            ArrayList<MediaStoreQuery.Entry> entries = new ArrayList<MediaStoreQuery.Entry>(n);
+            for (int k = 0; k < n; k++) {
+                JSONObject e = arr.getJSONObject(k);
+                entries.add(new MediaStoreQuery.Entry(
+                        e.optString("p"), e.optString("n"), e.optLong("s", 0), e.optLong("t", 0)));
+            }
+            ArrayList<Panel.Row> rows = folderRowsOf(MediaStoreQuery.recentFolderRows(entries, ROOT_PATH));
+            applyRecentRows(idx, rows, true,
+                    "[최근폴더] " + rows.size() + "개 — 파일이 최근에 바뀐 순 (폴더 스캔)");
+        } catch (Exception e) {
+            setMsg("최근 폴더 목록을 읽지 못했습니다: " + e.getMessage());
+        }
+    }
+
     // ────────────────────────────────────────────── 미디어 파일·폴더 목록 (v1.0.12 → v1.0.13 MediaStore)
 
     /** MediaStore 조회 결과 — 패널에 담을 행과, 100,000개에서 끊겼는지 (v1.0.24). */
@@ -2908,6 +3081,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
      * [사진폴더] 는 그 결과를 부모 폴더별로 모아(파일 수·가장 최신 시각) 최신 파일이 든 폴더부터 보여 준다.
      * MediaStore 를 못 읽으면(SecurityException·커서 없음·0건) 예전처럼 순수 Rust
      * `MdirCore.mediaFiles`·`mediaFolders` 로 폴백한다.
+     *
+     * v1.0.26 — 느렸던 곳을 고쳤다. 예전에는 받은 레코드(3만~10만 건)마다 `new File(p).isFile()` 로
+     * 디스크를 확인해서, FUSE·Scoped Storage 기기에서 몇 초~십수 초가 걸렸다.
+     *   · `selection` 에 `_size > 0` 을 넣어 0바이트·미완성 파일을 SQLite 단계에서 거른다
+     *   · 파일마다의 `File.isFile()` 을 없앤다 — MediaStore 색인 자체가 실존 목록이다
+     *   · [사진폴더] 만 다 모은 폴더(보통 수십~수백, 최대 `MAX_FOLDERS`)에 `File.isDirectory()` 로
+     *     한 번씩 확인한다 — 지워진 폴더가 남지 않게 하는 값싼 안전장치
      */
     private void doMedia(final int kind, final boolean folders) {
         if (!MediaScan.isKind(kind)) return;
@@ -2955,7 +3135,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
      *
      * · URI: 사진 `Images` · 음악 `Audio` · 영상 `Video` 의 `EXTERNAL_CONTENT_URI`
      * · 컬럼: `_data`·`_display_name`·`_size`·`date_modified`, 정렬 `date_modified DESC`
-     * · 실존하는 파일(`File.isFile()`)만 남기되, 경로 접근이 막혀 하나도 안 남으면 받은 그대로 쓴다
+     * · `_size > 0` 만 (v1.0.26) — 0바이트·미완성 파일은 목록에 넣지 않는다
+     * · 파일마다 디스크를 확인하지 않는다 (v1.0.26 — 이것이 [사진폴더] 지연의 원인이었다)
      * · [사진폴더] 는 {@link MediaStoreQuery#folderRows} 가 부모 폴더별로 모은다
      */
     private MediaRows mediaStoreRows(int kind, boolean folders) {
@@ -2975,12 +3156,13 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATE_MODIFIED,
         };
+        final String sel = MediaStore.MediaColumns.SIZE + " > 0";   // v1.0.26 — 0바이트·미완성 제외
         final String sort = MediaStore.MediaColumns.DATE_MODIFIED + " DESC";
         ArrayList<MediaStoreQuery.Entry> entries = new ArrayList<MediaStoreQuery.Entry>();
         boolean more = false;                                // 100,000개를 넘겨 끊었는가 (v1.0.24)
         Cursor c = null;
         try {
-            c = getContentResolver().query(uri, proj, null, null, sort);
+            c = getContentResolver().query(uri, proj, sel, null, sort);
             if (c == null) return null;
             int pathCol = c.getColumnIndex(MediaStore.MediaColumns.DATA);
             int nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
@@ -3013,31 +3195,19 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         }
         if (entries.isEmpty()) return null;                 // 읽을 게 없다 → Rust 폴백 (권한이 막힌 경우도 있다)
 
-        // 실존하는 파일 위주 — 경로 접근이 막혀 하나도 안 남으면 받은 목록을 그대로 쓴다.
-        ArrayList<MediaStoreQuery.Entry> alive = new ArrayList<MediaStoreQuery.Entry>(entries.size());
-        for (int i = 0; i < entries.size(); i++) {
-            MediaStoreQuery.Entry e = entries.get(i);
-            try {
-                if (new File(e.path).isFile()) alive.add(e);
-            } catch (RuntimeException ignored) {
-            }
-        }
-        if (!alive.isEmpty()) entries = alive;
-
         MediaRows out = new MediaRows();
         out.truncated = more;
         if (folders) {
+            // 모은 폴더만 실존 확인 — 파일마다 보던 것을 폴더 단위로 바꿔 값싸게 (v1.0.26)
+            ArrayList<MediaStoreQuery.Folder> alive = new ArrayList<MediaStoreQuery.Folder>();
             for (MediaStoreQuery.Folder f : MediaStoreQuery.folderRows(entries, ROOT_PATH)) {
-                Panel.Row r = new Panel.Row();
-                r.fullPath = f.path;
-                r.name = f.name;
-                r.isDir = true;
-                r.size = 0;
-                r.mtime = f.mtime;
-                r.ext = "";
-                r.fromRoot = ROOT_PATH;
-                out.rows.add(r);
+                try {
+                    if (new File(f.path).isDirectory()) alive.add(f);
+                } catch (RuntimeException ignored) {
+                }
             }
+            if (alive.isEmpty()) alive = MediaStoreQuery.folderRows(entries, ROOT_PATH);  // 경로 접근이 막힌 기기
+            out.rows.addAll(folderRowsOf(alive));
         } else {
             for (MediaStoreQuery.Entry e : MediaStoreQuery.fileRows(entries)) {
                 Panel.Row r = new Panel.Row();
@@ -3062,6 +3232,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         p.searchMode = false;
         p.searchPattern = "";
         p.recentMode = false;
+        p.recentFolders = false;
         p.mediaKind = kind;
         p.mediaFolders = folders;
         p.clearVoice();
@@ -3695,7 +3866,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "  · 두 손가락 벌리기/오므리기 = 글자 크기 (아이콘 보기에서는 열 수)",
                 "",
                 "▌ 상단 버튼",
-                "  [내장][외장][다운로드][사진][음악][영상][문서][최근 파일] — 자리를 바로 열기",
+                "  [내장][외장][다운로드][사진][음악][영상][문서][최근 파일][최근폴더] — 자리를 바로 열기",
+                "  [최근폴더] — 파일이 최근에 추가·수정된 폴더부터 (탭하면 그 폴더로 들어갑니다)",
                 "  [연결] — 확장자별 '늘 이렇게 열기' 를 보고 다시 정하기",
                 "  [파일 정보] — 커서 항목의 아이콘·경로·크기·날짜 (넓으면 오른쪽 패널)",
                 "  [∨] 안 [사진파일][사진폴더][음악파일][음악폴더][영상파일][영상폴더] —",

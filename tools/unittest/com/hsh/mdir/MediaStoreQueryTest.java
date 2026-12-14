@@ -162,6 +162,31 @@ public class MediaStoreQueryTest {
         check("2,000개", fCut.size() == MediaStoreQuery.MAX_FOLDERS, "" + fCut.size());
         check("끊겨도 최신 폴더부터", "f2004".equals(fCut.get(0).name), fCut.get(0).name);
 
+        System.out.println("[최근폴더 — 파일이 바뀐 최신 폴더 순 (v1.0.26)]");
+        ArrayList<MediaStoreQuery.Entry> rraw = new ArrayList<MediaStoreQuery.Entry>();
+        rraw.add(entry(root + "/DCIM/Camera/new.jpg", "new.jpg", 10, 900));
+        rraw.add(entry(root + "/Download/보고서.pdf", "보고서.pdf", 10, 800));
+        rraw.add(entry(root + "/DCIM/Camera/old.jpg", "old.jpg", 10, 100));
+        rraw.add(entry(root + "/Android/data/com.a/cache.bin", "cache.bin", 10, 999));   // 앱 내부 → 뺀다
+        rraw.add(entry(root + "/.thumbnails/t.jpg", "t.jpg", 10, 998));                 // 숨김 → 뺀다
+        rraw.add(entry(root + "/LOST.DIR/123", "123", 10, 997));                        // 휴지통 → 뺀다
+        rraw.add(entry(root + "/맨 위.txt", "맨 위.txt", 10, 996));                      // 저장소 맨 위 → 뺀다
+        rraw.add(entry(root + "/Music/a.mp3", "a.mp3", 10, 500));
+        ArrayList<MediaStoreQuery.Folder> rec = MediaStoreQuery.recentFolderRows(rraw, root);
+        check("최근폴더 — 걸러 낸 3곳을 빼고 3개", rec.size() == 3, folderNames(rec));
+        check("최근폴더 — 최신 파일이 든 폴더부터 (Camera 900 · Download 800 · Music 500)",
+                "Camera:2,Download:1,Music:1".equals(folderNames(rec)), folderNames(rec));
+        check("최근폴더 — 폴더 경로·이름",
+                (root + "/DCIM/Camera").equals(rec.get(0).path) && "Camera".equals(rec.get(0).name),
+                rec.get(0).path);
+        check("최근폴더 — 폴더 시각 = 폴더 안 가장 최신 파일", rec.get(0).mtime == 900, "" + rec.get(0).mtime);
+        check("최근폴더 — Android/data·숨김·LOST.DIR 는 없다",
+                !folderNames(rec).contains("data") && !folderNames(rec).contains("thumbnails")
+                        && !folderNames(rec).contains("LOST"), folderNames(rec));
+        check("최근폴더 — 빈 목록·null 도 안전",
+                MediaStoreQuery.recentFolderRows(null, root).isEmpty()
+                        && MediaStoreQuery.recentFolderRows(new ArrayList<MediaStoreQuery.Entry>(), root).isEmpty(), "");
+
         System.out.println();
         System.out.println("MediaStoreQuery: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);

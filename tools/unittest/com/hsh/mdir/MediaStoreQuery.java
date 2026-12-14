@@ -15,6 +15,7 @@ import java.util.Locale;
  *
  *   · {@link #fileRows(List)}   — 파일 그대로 최신순 ([사진파일])
  *   · {@link #folderRows(List, String)} — 그 종류 파일이 든 폴더만, 폴더 안 가장 최신 파일 순 ([사진폴더])
+ *   · {@link #recentFolderRows(List, String)} — 파일이 추가·수정된 최신 폴더 순 ([최근폴더], v1.0.26)
  *
  * 구글 안드로이드에 기대지 않는 순수 자바라 `tools/unittest` 가 그대로 돌려 검사한다
  * (`ContentResolver.query` 는 `MainActivity` 가 하고, 여기서는 받아 온 목록만 다룬다).
@@ -131,6 +132,26 @@ final class MediaStoreQuery {
         sortNewestFirst(rows);
         if (rows.size() > MAX_FILES) rows.subList(MAX_FILES, rows.size()).clear();
         return rows;
+    }
+
+    /**
+     * `[최근폴더]` 목록 (v1.0.26) — `MediaStore.Files` 에서 최신순으로 받은 항목을 부모 폴더별로
+     * 모아 **가장 최근 파일이 추가·수정된 폴더 순**으로 돌려준다.
+     *
+     * [사진폴더] 의 {@link #folderRows} 와 같은 방식(부모 폴더별 파일 수·가장 최신 시각)이되,
+     * 종류를 가리지 않고 `[최근 파일]` 과 같은 자리(`Android/data`·`Android/obb`·`LOST.DIR`·숨김)를
+     * 건너뛴다 — {@link #recentAllowed}. 그래야 저장소를 통째로 훑은 목록이 사용자가 고른 곳만 남는다.
+     */
+    static ArrayList<Folder> recentFolderRows(List<Entry> items, String root) {
+        ArrayList<Entry> keep = new ArrayList<Entry>();
+        if (items != null) {
+            for (Entry e : items) {
+                if (e == null || e.path.isEmpty()) continue;
+                if (!recentAllowed(e.path)) continue;
+                keep.add(e);
+            }
+        }
+        return folderRows(keep, root);
     }
 
     /**

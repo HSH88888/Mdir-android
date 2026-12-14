@@ -30,11 +30,15 @@ import java.util.Set;
  *
  * v1.0.22 — 구역 경계를 **사용자가 정한 칸 수**로 옮긴다(`bar_zone_counts`).
  *   · 칸 수 `[topCount, moreCount, bottomCount]` 를 차례(`bar_order`)와 함께 저장·복원한다.
- *     기본 `[8, 16, 7]`, 합은 늘 전체 단추 수(31)와 같다.
+ *     기본 `[9, 16, 7]`, 합은 늘 전체 단추 수(32, v1.0.26)와 같다.
  *   · 차례 배열은 한 줄기이고 앞 topCount 칸이 1열, 그다음 moreCount 칸이 [∨] 접히는 부분,
  *     나머지가 보기 줄이다. 그래서 {@link #moveAcrossZones} 로 단추가 **구역을 넘나들 수 있다**.
- *   · 예전 저장값(`bar_order` 만 있고 `bar_zone_counts` 가 없음)은 기본 칸 수 [8, 16, 7] 로 읽고,
+ *   · 예전 저장값(`bar_order` 만 있고 `bar_zone_counts` 가 없음)은 기본 칸 수 [9, 16, 7] 로 읽고,
  *     구역 차례(1열 → 접히는 부분 → 보기 줄)로 다시 모은다(예전 동작 그대로).
+ *
+ * v1.0.26 — 1열에 [최근폴더] 가 생겨 단추가 32개가 됐다(기본 칸 수 `[9, 16, 7]`).
+ * 저장된 차례에 없던 단추는 **기본 차례의 앞 단추 바로 뒤**에 끼워 넣는다 — 그래서
+ * [순서 변경][버튼 설정]으로 차례를 바꿔 둔 기기에도 [최근폴더] 가 [최근 파일] 옆에 나온다.
  */
 final class BarPrefs {
 
@@ -42,7 +46,7 @@ final class BarPrefs {
      * 창에 차례로 보여 줄 묶음. 각 배열의 첫 칸은 묶음 이름이고 나머지가 항목이다.
      */
     static final String[][] GROUPS = {
-            {"저장소", "내장", "외장", "다운로드", "문서", "최근 파일", "연결", "파일 정보"},
+            {"저장소", "내장", "외장", "다운로드", "문서", "최근 파일", "최근폴더", "연결", "파일 정보"},
             {"미디어 — 바로 가기", "사진", "음악", "영상"},
             {"미디어 — 파일·폴더 목록", "사진파일", "사진폴더", "음악파일", "음악폴더", "영상파일", "영상폴더"},
             {"배치·환경", "1칸", "상·하", "좌·우", "테마", "키보드", "노트북"},
@@ -53,9 +57,16 @@ final class BarPrefs {
     static final String ORDER_KEY = "bar_order";
     static final char ORDER_SEP = '>';
 
-    /** 구역별 칸 수를 저장하는 열쇠 이름 — `8,16,7` 처럼 쉼표로 잇는다 (v1.0.22). */
+    /** 구역별 칸 수를 저장하는 열쇠 이름 — `9,16,7` 처럼 쉼표로 잇는다 (v1.0.22). */
     static final String COUNTS_KEY = "bar_zone_counts";
     static final char COUNTS_SEP = ',';
+
+    /**
+     * v1.0.26 이전의 기본 칸 수 `8,16,7` — 1열 단추가 9칸이 되면서 새 기본은 `9,16,7` 이다.
+     * 저장값이 **딱 예전 기본값**이면 사용자가 손대지 않은 것이므로 새 기본값으로 옮긴다
+     * (그대로 두면 [최근폴더] 가 1열에서 밀려 [∨] 안으로 들어간다).
+     */
+    static final String OLD_DEFAULT_COUNTS = "8,16,7";
 
     private BarPrefs() {
     }
@@ -84,14 +95,42 @@ final class BarPrefs {
         }
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
         for (int z = 0; z < ToolBar.zoneCount(); z++) {
+            java.util.ArrayList<String> zone = new java.util.ArrayList<>();
             for (String s : user) {
-                if (ToolBar.zoneOf(s) == z) out.add(s);
+                if (ToolBar.zoneOf(s) == z) zone.add(s);
             }
-            for (String s : ToolBar.zone(z)) {
-                if (!user.contains(s)) out.add(s);
-            }
+            mergeMissing(zone, ToolBar.zone(z));
+            out.addAll(zone);
         }
         return out.toArray(new String[0]);
+    }
+
+    /**
+     * 빠진 단추를 **기본 차례의 앞 단추 바로 뒤**에 끼워 넣는다 (v1.0.26).
+     *
+     * 새로 생긴 단추(예: [최근폴더])가 예전 저장값에 없을 때 사용자가 보던 자리 옆에 오게 하려는 것이다
+     * (예전에는 무조건 맨 뒤에 붙었고, 그래서 [최근 파일] 과 멀어졌다). 앞 단추가 `out` 에 없으면
+     * (그 단추도 새것이거나 다른 구역으로 옮겨졌으면) 건너뛰고, 다음에 오는 기본 단추를 찾아 자리를 맞춘다.
+     * 아무 앞 단추도 없으면 맨 뒤에 붙인다 — 어느 경우에도 단추를 잃지 않는다.
+     */
+    static void mergeMissing(java.util.ArrayList<String> out, String[] defaults) {
+        if (out == null || defaults == null) return;
+        LinkedHashSet<String> have = new LinkedHashSet<>(out);
+        for (int d = 0; d < defaults.length; d++) {
+            String want = defaults[d];
+            if (have.contains(want)) continue;
+            int at = -1;
+            for (int p = d - 1; p >= 0; p--) {
+                int idx = out.indexOf(defaults[p]);
+                if (idx >= 0) {
+                    at = idx + 1;
+                    break;
+                }
+            }
+            if (at < 0) at = out.size();
+            out.add(at, want);
+            have.add(want);
+        }
     }
 
     /** 사용자 순서를 저장 문자열로 — 바로잡은 뒤 `>` 로 잇는다. */
@@ -136,9 +175,7 @@ final class BarPrefs {
             }
         }
         java.util.ArrayList<String> out = new java.util.ArrayList<>(user);
-        for (String s : ToolBar.defaultOrder()) {
-            if (!user.contains(s)) out.add(s);
-        }
+        mergeMissing(out, ToolBar.defaultOrder());   // 빠진 단추는 기본 앞 단추 뒤에 (v1.0.26)
         return out.toArray(new String[0]);
     }
 
@@ -159,12 +196,12 @@ final class BarPrefs {
 
     // ──────────────────────────────────── 구역별 칸 수 (v1.0.22)
 
-    /** 구역별 칸 수 기본값 — `[8, 16, 7]` (합 31). */
+    /** 구역별 칸 수 기본값 — `[9, 16, 7]` (합 32). */
     static int[] defaultCounts() {
         return defaultCounts(ToolBar.defaultOrder().length);
     }
 
-    /** 구역별 칸 수 기본값을 전체 칸 수에 맞춰 — 보통은 그대로 `[8, 16, 7]`. */
+    /** 구역별 칸 수 기본값을 전체 칸 수에 맞춰 — 보통은 그대로 `[9, 16, 7]`. */
     static int[] defaultCounts(int total) {
         return ToolBar.zoneCounts(ToolBar.ZONE_COUNTS_DEFAULT, total);
     }
@@ -174,7 +211,7 @@ final class BarPrefs {
         return ToolBar.zoneCounts(counts, total);
     }
 
-    /** 칸 수를 저장 문자열로 — `8,16,7`. */
+    /** 칸 수를 저장 문자열로 — `9,16,7`. */
     static String encodeCounts(int[] counts) {
         int[] c = sanitizeCounts(counts, ToolBar.defaultOrder().length);
         StringBuilder b = new StringBuilder();
@@ -193,6 +230,7 @@ final class BarPrefs {
     /** 저장 문자열을 칸 수로 — 비었거나 모양이 틀리면 기본값, 값은 바로잡는다. */
     static int[] decodeCounts(String s, int total) {
         if (s == null || s.trim().isEmpty()) return defaultCounts(total);
+        if (OLD_DEFAULT_COUNTS.equals(s.replace(" ", ""))) return defaultCounts(total);   // v1.0.26 이전 기본값
         String[] parts = s.split(String.valueOf(COUNTS_SEP));
         if (parts.length != ToolBar.zoneCount()) return defaultCounts(total);
         int[] c = new int[parts.length];
@@ -206,7 +244,7 @@ final class BarPrefs {
         return sanitizeCounts(c, total);
     }
 
-    /** 칸 수가 기본값([8, 16, 7])인가 — [기본 순서로] 를 흐리게 보일 때 쓴다. */
+    /** 칸 수가 기본값([9, 16, 7])인가 — [기본 순서로] 를 흐리게 보일 때 쓴다. */
     static boolean isDefaultCounts(int[] counts) {
         int[] a = sanitizeCounts(counts, ToolBar.defaultOrder().length);
         int[] b = defaultCounts();

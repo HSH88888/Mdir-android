@@ -482,7 +482,7 @@ class DirPanelView extends View {
                     ? "[\uD83C\uDFA4] \"" + panel.voiceLabel + "\""
                     : "F9 \"" + panel.searchPattern + "\"";
         } else if (panel.recentMode) {
-            head = "[최근 파일] 최근에 고친 순";
+            head = panel.recentFolders ? "[최근폴더] 최근에 바뀐 순" : "[최근 파일] 최근에 고친 순";
         } else if (panel.mediaKind != MediaScan.NONE) {
             head = MediaScan.title(panel.mediaKind, panel.mediaFolders);
         } else {
@@ -517,7 +517,8 @@ class DirPanelView extends View {
             pText.setColor(Dos.YELLOW);
             c.drawText(panel.searchMode
                             ? (panel.voiceLabel != null ? "말로 찾은 항목이 없습니다" : "찾은 항목이 없습니다")
-                            : (panel.recentMode ? "최근에 고친 파일이 없습니다"
+                            : (panel.recentMode ? (panel.recentFolders
+                                    ? "최근에 바뀐 폴더가 없습니다" : "최근에 고친 파일이 없습니다")
                             : (panel.mediaKind != MediaScan.NONE
                             ? MediaScan.emptyText(panel.mediaKind, panel.mediaFolders)
                             : "빈 폴더입니다")),

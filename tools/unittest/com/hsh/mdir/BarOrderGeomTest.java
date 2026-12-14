@@ -90,7 +90,7 @@ public class BarOrderGeomTest {
         int idx = BarPrefs.moveAcrossZones(order, counts, 0, at[0], at[1]);
         check("옮긴 자리 = 칸 수 기준 7 + 9", idx == 16, "" + idx);
         check("옮긴 단추가 그 자리에", order[16].equals("내장"), order[16]);
-        check("칸 수 7 · 17 · 7", counts[0] == 7 && counts[1] == 17 && counts[2] == 7,
+        check("칸 수 7 · 17 · 8 (합 32 — v1.0.26 단추 32개)", counts[0] == 7 && counts[1] == 17 && counts[2] == 8,
                 counts[0] + "/" + counts[1] + "/" + counts[2]);
         check("새 칸 수에서도 같은 자리를 가리킨다", is(g.tileAt(counts, 44, y), 1, 8),
                 "");

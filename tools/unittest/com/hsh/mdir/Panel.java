@@ -45,6 +45,12 @@ class Panel {
     /** `[최근 파일]` 목록을 보여 주는 중인가 (누르면 최신순으로 다시 훑는다). */
     boolean recentMode = false;
 
+    /**
+     * v1.0.26 — 그 목록이 `[최근폴더]`(파일이 최근에 바뀐 폴더 목록)인가.
+     * `recentMode` 와 함께 쓰고, 머리줄·상태줄 이름만 `[최근폴더]` 로 바뀐다.
+     */
+    boolean recentFolders = false;
+
     // ── v1.0.12 미디어 목록
     /** `[사진파일]`·`[음악파일]`·`[영상파일]`·`[…폴더]` 목록을 보여 주는 중인가 — 종류. */
     int mediaKind = MediaScan.NONE;
@@ -67,7 +73,7 @@ class Panel {
 
     /** 스캔 목록의 이름 — 상태줄·창에 붙인다 (아니면 ""). */
     String scanLabel() {
-        if (recentMode) return "[최근 파일]";
+        if (recentMode) return recentFolders ? "[최근폴더]" : "[최근 파일]";
         if (mediaKind != MediaScan.NONE) return MediaScan.title(mediaKind, mediaFolders);
         return "";
     }
@@ -76,6 +82,7 @@ class Panel {
     boolean closeScan() {
         if (!scanMode()) return false;
         recentMode = false;
+        recentFolders = false;
         mediaKind = MediaScan.NONE;
         mediaFolders = false;
         return true;
