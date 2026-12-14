@@ -34,6 +34,8 @@ cp ../../app/src/com/hsh/mdir/BarPrefs.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/BarOrderGeom.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/BrainPlan.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/SplitGeom.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/SpeakerGeom.java com/hsh/mdir/
+cp ../../app/src/com/hsh/mdir/VideoSound.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/MdirCore.java com/hsh/mdir/
 cp ../../app/src/com/hsh/mdir/DirStats.java com/hsh/mdir/
 "$JDK/bin/javac" -d out com/hsh/mdir/Panel.java com/hsh/mdir/Hangul.java com/hsh/mdir/ToolBar.java \
@@ -48,6 +50,7 @@ cp ../../app/src/com/hsh/mdir/DirStats.java com/hsh/mdir/
     com/hsh/mdir/SimpleColumns.java \
     com/hsh/mdir/MediaScan.java com/hsh/mdir/MediaStoreQuery.java com/hsh/mdir/BarPrefs.java com/hsh/mdir/BarOrderGeom.java \
     com/hsh/mdir/BrainPlan.java com/hsh/mdir/MdirCore.java com/hsh/mdir/SplitGeom.java com/hsh/mdir/DirStats.java \
+    com/hsh/mdir/SpeakerGeom.java com/hsh/mdir/VideoSound.java \
     com/hsh/mdir/PanelTest.java com/hsh/mdir/HangulTest.java com/hsh/mdir/ToolBarTest.java \
     com/hsh/mdir/OpenRuleTest.java com/hsh/mdir/ExtRuleTest.java \
     com/hsh/mdir/ListScrollTest.java com/hsh/mdir/KeyLayoutTest.java \
@@ -59,7 +62,8 @@ cp ../../app/src/com/hsh/mdir/DirStats.java com/hsh/mdir/
     com/hsh/mdir/InfoTextTest.java \
     com/hsh/mdir/SimpleColumnsTest.java \
     com/hsh/mdir/MediaScanTest.java com/hsh/mdir/MediaStoreQueryTest.java com/hsh/mdir/BarPrefsTest.java \
-    com/hsh/mdir/BarOrderGeomTest.java com/hsh/mdir/BrainPlanTest.java com/hsh/mdir/SplitGeomTest.java com/hsh/mdir/DirStatsTest.java
+    com/hsh/mdir/BarOrderGeomTest.java com/hsh/mdir/BrainPlanTest.java com/hsh/mdir/SplitGeomTest.java com/hsh/mdir/DirStatsTest.java \
+    com/hsh/mdir/SpeakerGeomTest.java com/hsh/mdir/VideoSoundTest.java
 echo "── Panel"
 "$JDK/bin/java" -cp out com.hsh.mdir.PanelTest
 echo "── Hangul"
@@ -112,3 +116,7 @@ echo "── SplitGeom (오른쪽 [파일 정보] 경계선 끌기·기본 폭)"
 "$JDK/bin/java" -cp out com.hsh.mdir.SplitGeomTest
 echo "── DirStats (폴더 개수·용량 — 파일 12개 · 폴더 3개 / 총 1.25 GB)"
 "$JDK/bin/java" -cp out com.hsh.mdir.DirStatsTest
+echo "── SpeakerGeom (인라인 영상 스피커 단추 자리·크기)"
+"$JDK/bin/java" -cp out com.hsh.mdir.SpeakerGeomTest
+echo "── VideoSound (인라인 영상 처음은 무음·스피커 단추 켜고 끄기)"
+"$JDK/bin/java" -cp out com.hsh.mdir.VideoSoundTest

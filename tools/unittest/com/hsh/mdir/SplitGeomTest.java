@@ -62,6 +62,21 @@ public class SplitGeomTest {
         System.out.println("[안내 글자]");
         check("폭 안내", "파일 정보 폭 280dp".equals(SplitGeom.widthLabel(280)), SplitGeom.widthLabel(280));
 
+        System.out.println("[손잡이 눈금 — v1.0.28 에 3줄 → 13줄]");
+        check("눈금 13줄 (10줄 추가)", SplitGeom.TICKS == 13, "" + SplitGeom.TICKS);
+        check("간격 4dp", Math.abs(SplitGeom.TICK_GAP_DP - 4f) < 0.01f, "" + SplitGeom.TICK_GAP_DP);
+        check("세로 48dp 짜리 줄무늬", Math.abs(SplitGeom.tickSpanDp() - 48f) < 0.01f, "" + SplitGeom.tickSpanDp());
+        check("첫 줄 −24dp", Math.abs(SplitGeom.tickOffsetDp(0) + 24f) < 0.01f, "" + SplitGeom.tickOffsetDp(0));
+        check("한가운데 줄은 0 (정확히 중심)", Math.abs(SplitGeom.tickOffsetDp(6)) < 0.01f, "" + SplitGeom.tickOffsetDp(6));
+        check("끝 줄 +24dp", Math.abs(SplitGeom.tickOffsetDp(12) - 24f) < 0.01f, "" + SplitGeom.tickOffsetDp(12));
+        boolean ordered = true;
+        for (int i = 1; i < SplitGeom.TICKS; i++) {
+            if (SplitGeom.tickOffsetDp(i) - SplitGeom.tickOffsetDp(i - 1) < 3.99f) ordered = false;
+        }
+        check("줄마다 4dp 씩 아래로", ordered, "");
+        check("안 끌 때 반폭 10dp", Math.abs(SplitGeom.tickHalfDp(false) - 10f) < 0.01f, "" + SplitGeom.tickHalfDp(false));
+        check("끌 때 반폭 14dp (조금 길게)", Math.abs(SplitGeom.tickHalfDp(true) - 14f) < 0.01f, "" + SplitGeom.tickHalfDp(true));
+
         System.out.println();
         System.out.println("SplitGeom: " + pass + " OK, " + fail + " FAIL");
         if (fail > 0) System.exit(1);

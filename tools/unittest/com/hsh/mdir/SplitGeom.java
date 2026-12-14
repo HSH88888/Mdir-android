@@ -16,6 +16,17 @@ final class SplitGeom {
 
     /** 경계선 손잡이 폭 (dp) — 잡기 쉽고 목록을 가리지 않게. */
     static final int HANDLE_DP = 10;
+    /**
+     * 가운데 손잡이 눈금 수 — v1.0.28 에 **3줄 → 13줄**(사용자 요청 `"손잡이 10개만 더 추가 ^^"`).
+     * 13줄 × 간격 4dp = 세로 48dp 짜리 줄무늬가 되어 손가락이 먼저 찾는다.
+     */
+    static final int TICKS = 13;
+    /** 눈금 사이 간격 (dp). */
+    static final float TICK_GAP_DP = 4f;
+    /** 눈금 반폭 (dp) — 손잡이 폭(10dp)만큼 보인다(양옆은 창에 가려진다). */
+    static final float TICK_HALF_DP = 10f;
+    /** 끄는 동안 눈금을 조금 더 길게 (dp). */
+    static final float TICK_HALF_DRAG_DP = 14f;
     /** 좁힐 수 있는 하한 (dp). */
     static final int MIN_DP = 180;
     /** 넓힐 수 있는 상한 (dp). */
@@ -31,6 +42,24 @@ final class SplitGeom {
     /** 기본 폭 (dp) — 화면 가로의 34%, 240~300dp. */
     static int defaultDp(float screenWidthDp) {
         return ToolBar.infoSideWidthDp(screenWidthDp);
+    }
+
+    /**
+     * i 번째 눈금이 손잡이 한가운데에서 얼마나 떨어져 있는가 (dp, 위가 음수·아래가 양수).
+     * 13줄이면 −24 … 0 … +24dp — 한가운데 줄이 정확히 중심이다(v1.0.28).
+     */
+    static float tickOffsetDp(int i) {
+        return (i - (TICKS - 1) / 2f) * TICK_GAP_DP;
+    }
+
+    /** 눈금이 세로로 차지하는 전체 높이 (dp) — 13줄이면 48dp. */
+    static float tickSpanDp() {
+        return (TICKS - 1) * TICK_GAP_DP;
+    }
+
+    /** 눈금 반폭 (dp) — 끄는 동안은 조금 길게. */
+    static float tickHalfDp(boolean dragging) {
+        return dragging ? TICK_HALF_DRAG_DP : TICK_HALF_DP;
     }
 
     /** 넓힐 수 있는 상한 (dp) — 480dp 와 `화면 − 240dp` 중 작은 쪽. */

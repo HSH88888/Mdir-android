@@ -1,15 +1,15 @@
 # MDIR — 90년대 도스 MDIR III 를 안드로이드로
 
-**449 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
+**457 KB · 광고 없음 · 인터넷 권한 없음 · 외부 SDK 0개 · 순수 Rust 파일 엔진**
 
 코발트 블루 바탕에 시안 경로·노란 선택, 1dp 직선 박스. 도스 시절 `MDIR III` 의 2패널 화면과
 키보드 조작(Tab 전환 · F5 복사 · F6 이동)을 안드로이드에 그대로 옮긴 파일 관리자입니다.
 
-### [⬇ MDIR v1.0.27 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
+### [⬇ MDIR v1.0.28 APK 내려받기](https://github.com/HSH88888/Mdir-android/releases/latest)
 
-`Mdir-v1.0.27.apk` · **463,719 바이트 (약 453 KB)** · arm64-v8a · Android 11(API 30) 이상
+`Mdir-v1.0.28.apk` · **467,815 바이트 (약 457 KB)** · arm64-v8a · Android 11(API 30) 이상
 
-![APK 453 KB](https://img.shields.io/badge/APK-463%2C719%20B%20%C2%B7%20453%20KB-blue)
+![APK 457 KB](https://img.shields.io/badge/APK-467%2C815%20B%20%C2%B7%20457%20KB-blue)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B%20%28API%2030%29-green)
 ![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 ![pure Rust](https://img.shields.io/badge/engine-pure%20Rust-orange)
@@ -18,8 +18,8 @@
 | | |
 |---|---|
 | 패키지 | `com.hsh.mdir` |
-| 버전 | **v1.0.27** (versionCode 28) |
-| APK | **463,719 바이트 (약 453 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
+| 버전 | **v1.0.28** (versionCode 29) |
+| APK | **467,815 바이트 (약 457 KB)** — `libmdir.so` + `classes.dex` + 아이콘 |
 | 대상 | arm64-v8a 단독 · minSdk 30 (Android 11) · targetSdk 34 |
 | 엔진 | 순수 Rust 파일 엔진 `mdir-core` (외부 crate 0개) · `libmdir.so` 의 JNI 다리만 `jni` crate 하나 · 화면은 안드로이드 기본 Java |
 | 권한 | 저장소 접근(`MANAGE_EXTERNAL_STORAGE`)·미디어 읽기 — **`INTERNET` 권한은 요청하지 않음** |
@@ -32,7 +32,7 @@
 | <img src="docs/screenshots/01-recent-files.jpg" width="260"> | <img src="docs/screenshots/02-photo-icons.jpg" width="260"> | <img src="docs/screenshots/03-file-info.jpg" width="260"> |
 
 실제 기기에서 찍은 화면입니다. 촬영 시점 버전이 제목줄에 적혀 있어(v1.0.12 · v1.0.17)
-최신 v1.0.27 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
+최신 v1.0.28 와 툴바 단추 배치가 조금 다를 수 있습니다 — 단추 순서는 `[순서 변경]` 으로 직접 바꿀 수 있습니다.
 
 ## 왜 만들었나
 
@@ -62,7 +62,7 @@
 
 ## 설치
 
-1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.27.apk` 를 받습니다.
+1. [Releases](https://github.com/HSH88888/Mdir-android/releases/latest) 에서 `Mdir-v1.0.28.apk` 를 받습니다.
 2. 폰에서 그 파일을 열고, 처음이면 **출처를 알 수 없는 앱 설치**를 한 번 허용합니다.
 3. 저장소 전체 접근 권한을 켜라는 노란 줄이 뜨면 `[모든 파일 권한 켜기]` 를 눌러 설정에서 허용합니다.
 4. v1.0.0~v1.0.11 이 깔려 있으면 그대로 덮어 설치됩니다(같은 서명 키, 아래 ⚠️ 참고).
@@ -96,6 +96,52 @@ no ads, no analytics, and the app does not even request the `INTERNET` permissio
 ---
 
 ## 변경 기록
+
+### v1.0.28 에서 바뀐 것 — `[파일 정보]` 영상은 무음으로 시작·스피커 단추, 경계선 손잡이 눈금 13줄
+
+#### 1. 인라인 영상이 **처음엔 무음** + 오른쪽 아래 **반투명 스피커 단추**
+
+```
+┌ [파일 정보] ─────────────────┐
+│ ┌──────────────────────────┐ │
+│ │        (영상 재생)   (🔇)│ │  ← 오른쪽 아래 44dp, 반투명
+│ └──────────────────────────┘ │
+│ 파일 크기 48.2 MB · 길이 1:23 │
+└──────────────────────────────┘
+```
+
+- `[파일 정보]` 안에서 영상이 바로 재생될 때 **소리가 갑자기 나지 않도록** 처음 재생은 늘
+  **무음**으로 시작합니다(`MediaPlayer.setVolume(0, 0)`). 준비가 끝난 순간(`onPrepared`)에
+  무음을 먼저 넣고 재생하므로 첫 소절이 새어 나오지 않습니다 (`VideoSound`).
+- 영상 **오른쪽 아래**에 반투명 스피커 단추를 얹었습니다 — 44dp(안드로이드 권장 손가락 크기),
+  작은 미리보기에서는 상자의 45%(하한 36dp), 모서리에서 4dp 띄웁니다(`SpeakerGeom`).
+  단추가 화면·상자 밖으로 나가지 않게 계산에서 잘라 냅니다.
+- 아이콘은 그림 파일 없이 **Canvas 로 직접** 그렸습니다 — 반투명 검정 원 + 얇은 테두리 위에
+  스피커 몸통·원뿔, 소리 켜짐이면 파형 두 줄, 무음이면 노란 **✕** (`SpeakerButton`).
+- **탭하면 무음 ↔ 소리**(`setVolume(0, 0)` ↔ `setVolume(1, 1)`)로 바로 바뀌고 아이콘도 즉시
+  갱신됩니다. 단추는 자기 터치를 직접 먹으므로 **단추를 눌러도 영상이 멈추지 않고**,
+  영상 자체를 탭하면 예전 그대로 재생/일시정지입니다.
+- **다른 파일로 커서를 옮기거나**[파일 정보]를 닫거나 앱이 가려지면 재생기를 놓으면서
+  소리 상태를 되돌립니다 — **다음 영상도 다시 무음으로 시작**합니다.
+- 경계선을 끌거나 화면을 돌려 미리보기 상자가 바뀌면 단추도 같은 규칙으로 다시 놓입니다
+  (`InfoVideo.place` → `SpeakerGeom.rect`).
+
+#### 2. 경계선 손잡이 눈금 **3줄 → 13줄**
+
+- 목록과 `[파일 정보]` 사이 손잡이 한가운데의 노란 눈금을 **3줄에서 13줄로**(10줄 추가)
+  늘렸습니다 — 13줄 × 간격 4dp = **세로 48dp 짜리 줄무늬**라 선을 보지 않고도 손가락이 먼저
+  찾습니다. 끄는 동안에는 선이 굵어지고 노랗게 바뀌며 눈금도 조금 길어지는 예전 규칙 그대로입니다
+  (`SplitGeom.TICKS` · `tickOffsetDp` · `SplitHandle`).
+
+#### 시험
+
+| 시험 | 결과 |
+|---|---|
+| JVM `tools/unittest` | **1,522개 / 28종** (`SpeakerGeom` 24 · `VideoSound` 12 신규 · `SplitGeom` 27 → 36 — 눈금 13줄·세로 48dp·한가운데 0dp 검사 추가) |
+| JNI `tools/jnitest` | **126개** (version `1.0.28` 포함) |
+| Rust `cargo test` (엔진) | 변경 없음 — `mdir-core` 는 버전 문자열만 올렸다 |
+
+- `versionCode 29 · versionName 1.0.28`, APK **467,815 바이트 (457 KB)**, 서명 인증서 SHA-256 `c2815caf…3eebff47` (v1.0.25 부터 같은 키).
 
 ### v1.0.27 에서 바뀐 것 — 사진 크게 보기의 `[종료]` 와 좌우 탭 20%
 
@@ -1136,10 +1182,13 @@ mdir-android/
 │       ├── FileInfoView        [파일 정보] 한 줄 상자·오른쪽 세로 패널 — 사진은 자르지 않고 가장 크게, 사진 높이에 딱 맞춤 (v1.0.24 · v1.0.25)
 │       ├── DirStats            폴더 개수·용량 JSON 읽기·표시 (파일 12개 · 폴더 3개 / 총 1.25 GB) (Android 의존 없음, v1.0.25)
 │       ├── PhotoPreview        [파일 정보] 창 크기에 맞춘 정방향 큰 미리보기 — 사진·영상 첫 화면 (v1.0.24)
-│       ├── InfoVideo           [파일 정보] 안에서 바로 재생 (TextureView + MediaPlayer, v1.0.24b)
+│       ├── InfoVideo           [파일 정보] 안에서 바로 재생 (TextureView + MediaPlayer, v1.0.24b · 처음은 무음 v1.0.28)
+│       ├── VideoSound          인라인 영상 소리 상태 — 처음은 무음·단추로 켜고 끄기 (Android 의존 없음, v1.0.28)
+│       ├── SpeakerGeom         인라인 영상 스피커 단추 자리·크기 (44dp, 작은 상자 36dp) (Android 의존 없음, v1.0.28)
+│       ├── SpeakerButton       반투명 스피커 단추 — Canvas 로 그린 스피커 / ✕ (v1.0.28)
 │       ├── ExifFix             EXIF 방향(90·180·270°, 반전) 보정 (v1.0.24)
-│       ├── SplitGeom           [파일 정보] 폭 끌기 계산 (Android 의존 없음, v1.0.24)
-│       ├── SplitHandle         목록↔[파일 정보] 경계선 손잡이 — 화면 절대 좌표로 끌기 (v1.0.24 · v1.0.25)
+│       ├── SplitGeom           [파일 정보] 폭 끌기 계산·손잡이 눈금 자리 (Android 의존 없음, v1.0.24 · v1.0.28)
+│       ├── SplitHandle         목록↔[파일 정보] 경계선 손잡이 — 화면 절대 좌표로 끌기·눈금 13줄 (v1.0.24 · v1.0.25 · v1.0.28)
 │       ├── ImagePopup          사진 뷰어 — 넘기기·전체화면·자동 넘김·회전·고정·자동맞춤·[종료] (v1.0.10 · v1.0.27)
 │       ├── PhotoBars           사진 뷰어 아래 2줄 바 자리 계산 — 여섯 칸을 글자 길이에 비례해 (Android 의존 없음, v1.0.10 · v1.0.27)
 │       ├── PlayerBars          동영상 제어 바 단추 자리 계산 (Android 의존 없음, v1.0.10)
@@ -1209,13 +1258,13 @@ release 프로필은 `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abo
 
 ```sh
 cd rust && cargo test                  # 엔진 101개 (dirstats 5 · gallery · photo · brain 포함)
-sh tools/unittest/run.sh              # JVM 1,586개 (24종 · 실패 0) — 툴바 222 · BarPrefs 185 · 열기 규칙 109 ·
+sh tools/unittest/run.sh              # JVM 1,522개 (28종 · 실패 0) — 툴바 222 · BarPrefs 185 · 열기 규칙 109 ·
                                       #   MediaScan 106 · IconGrid 93 · PhotoFit 87 · PlayerState 70 ·
                                       #   KeyLayout 68 · BrainPlan 56 · MediaStoreQuery 52 · 패널 51 ·
                                       #   MediaRule 43 · BarOrderGeom 42 · ExtLink 42 · ListScroll 40 ·
-                                      #   PhotoBars 39 · ExtRule 37 · GalleryNav 36 · InfoText 29 · SplitGeom 27 ·
+                                      #   PhotoBars 39 · ExtRule 37 · GalleryNav 36 · SplitGeom 36 · InfoText 29 ·
                                       #   Slideshow 27 · PlayerBars 27 · VideoFit 25 · SimpleColumns 25 ·
-                                      #   한글 24 · DirStats 24
+                                      #   SpeakerGeom 24 · 한글 24 · DirStats 24 · VideoSound 12
 sh tools/jnitest/run.sh              # JNI 경계 126개 (JVM + libmdir.so, dirStats·gallery·photo·photoInfoFit·brain 포함)
 ```
 

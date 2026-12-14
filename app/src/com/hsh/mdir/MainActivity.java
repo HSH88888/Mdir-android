@@ -36,7 +36,13 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * MDIR v1.0.27 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ * MDIR v1.0.28 — 정통 도스 MDIR III 스타일 2패널 파일 관리자.
+ *
+ * v1.0.28 — [파일 정보] 영상 소리·경계선 손잡이 (사용자 요청 2건, 2026-12-14):
+ *   · 인라인 영상(`InfoVideo`)이 **처음엔 늘 무음**(`setVolume(0, 0)`), 영상 오른쪽 아래에 **반투명
+ *     스피커 단추**(44dp, Canvas 로 그린 스피커/✕) — 탭하면 무음 ↔ 소리. 영상 탭은 예전대로 재생/일시정지,
+ *     다른 파일로 옮기거나 멈추면 다시 무음으로 시작한다(`VideoSound` · `SpeakerGeom` · `SpeakerButton`).
+ *   · 경계선 손잡이 눈금을 **3줄 → 13줄**(10줄 추가) — 세로로 48dp 짜리 줄무늬가 되어 잡기 쉽다(`SplitGeom.TICKS`).
  *
  * v1.0.27 — [사진 크게 보기] 쓰기 편하게 (사용자 요청 2건):
  *   · 2줄 맨 오른쪽에 **[종료]** — 접은 화면에서도 한 손으로 바로 닫는다([✕]·뒤로 가기와 같은 동작).
@@ -160,7 +166,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
     static final float FONT_SP_DEFAULT = 13.5f;
 
     /** 화면에 보이는 버전 — 제목줄과 시작 안내 줄에 쓴다. (v1.0.19) */
-    static final String VERSION_NAME = "v1.0.27";
+    static final String VERSION_NAME = "v1.0.28";
     /** v1.0.7 — 외장 메모리 폴더 선택(ACTION_OPEN_DOCUMENT_TREE) 요청 코드. */
     private static final int REQ_EXT_TREE = 1207;
     /** v1.0.18 — 도킹 키보드 [음성 명령] 키·말로 찾기(ACTION_RECOGNIZE_SPEECH) 요청 코드. */
@@ -861,6 +867,8 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             infoVideo = new InfoVideo(this);
             infoVideo.setListener(infoVideoListener());
             infoHost.addView(infoVideo.view(), new FrameLayout.LayoutParams(1, 1));
+            // v1.0.28 — 스피커 단추는 영상 **다음에** 넣어야 위에 그려진다(자리는 place 가 정한다).
+            infoHost.addView(infoVideo.soundView(), new FrameLayout.LayoutParams(1, 1));
             attachVideoTap(infoView);
             side.addView(infoHost, lp(-1, 0, 1f));
         }
@@ -1811,7 +1819,7 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
         return new InfoVideo.Listener() {
             @Override
             public void onVideoPlay(String path) {
-                setMsg("재생 중 — 탭하면 일시정지, 다른 파일로 옮기면 멈춥니다");
+                setMsg("재생 중 (무음) — 오른쪽 아래 스피커 단추로 소리, 영상 탭하면 일시정지");
             }
 
             @Override
@@ -1821,6 +1829,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
             @Override
             public void onVideoError(String path, String why) {
                 setMsg(why);
+            }
+
+            @Override
+            public void onVideoSound(String path, boolean muted) {
+                setMsg(VideoSound.message(muted));
             }
         };
     }
@@ -3904,6 +3917,11 @@ public class MainActivity extends Activity implements DirPanelView.Listener {
                 "  · [배속] 0.5~2.0x   [비율] 맞춤/꽉 채우기/4:3/16:9   [회전] 90°씩",
                 "  · [소리][밝기] 한 칸씩   [잠금] 잠그면 잠금 해제 단추만 남습니다   [✕] 닫기",
                 "  · 같은 폴더의 다른 동영상으로 ◀ ▶ / 좌우 밀기   재생 오류 시 [다른 앱으로 열기]",
+                "",
+                "▌ [파일 정보] 안에서 바로 재생 (v1.0.24b · v1.0.28)",
+                "  · 영상 썸네일을 탭하면 그 자리에서 재생 — 처음엔 무음입니다",
+                "  · 영상 오른쪽 아래 [스피커] 단추 = 무음 ↔ 소리   영상 탭 = 재생/일시정지",
+                "  · 다른 파일로 옮기거나 창을 닫으면 멈추고, 다음 영상도 다시 무음으로 시작합니다",
                 "",
                 "▌ 외장 메모리 (SD카드·USB OTG)",
                 "  · [외장] — 꽂힌 볼륨을 찾습니다. '모든 파일 접근'이 꺼져 있으면",

@@ -27,6 +27,15 @@ import android.widget.FrameLayout;
  *   · 끝까지 가면 멈춰 있다가 다시 탭하면 처음부터
  *   · 다른 파일로 커서를 옮기거나 [파일 정보]를 닫거나 앱이 백그라운드로 가면 즉시 `release()`
  *     (소리·화면이 남지 않게). 부르는 쪽(MainActivity)이 그 시점을 안다.
+ *
+ * 소리 (v1.0.28 — 사용자 요청 2026-12-14)
+ *   · **처음 재생은 늘 무음**(`setVolume(0, 0)`) — 목록을 훑다가 소리가 갑자기 나지 않게.
+ *   · 영상 **오른쪽 아래**에 반투명 스피커 단추({@link SpeakerButton})를 얹고, 탭하면 무음 ↔ 소리.
+ *     자리는 {@link SpeakerGeom} 이 상자(`boxNow`)의 오른쪽 아래로 계산한다 — 경계선을 끌거나
+ *     화면을 돌려 상자가 바뀌어도 `place()` 가 다시 놓는다.
+ *   · 단추는 영상보다 나중에 창에 넣어 위에 그린다(`soundView()`). 자기 터치를 직접 먹으므로
+ *     단추를 눌러도 영상의 재생/일시정지가 함께 일어나지 않는다.
+ *   · 다른 파일로 옮기거나 멈추면 `sound.reset()` — 다음 영상도 다시 무음으로 시작한다.
  */
 class InfoVideo implements TextureView.SurfaceTextureListener {
 
@@ -39,9 +48,16 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
 
         /** 코덱·파일 문제 — 화면에 알린다. */
         void onVideoError(String path, String why);
+
+        /** 스피커 단추로 소리를 켜고 껐다 (v1.0.28). */
+        void onVideoSound(String path, boolean muted);
     }
 
     private final TextureView tv;
+    /** 오른쪽 아래 반투명 스피커 단추 (v1.0.28). */
+    private final SpeakerButton spk;
+    /** 소리 상태 — 처음은 무음 (v1.0.28). */
+    private final VideoSound sound = new VideoSound();
     private final Context ctx;
     private Listener listener;
     private MediaPlayer mp;
@@ -69,11 +85,29 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
                 toggle();
             }
         });
+
+        spk = new SpeakerButton(c);
+        spk.setMuted(sound.muted());
+        spk.setVisibility(View.GONE);
+        spk.setListener(new SpeakerButton.Listener() {
+            @Override
+            public void onSpeakerTap() {
+                toggleSound();
+            }
+        });
     }
 
     /** 겹쳐 놓을 뷰 — 부르는 쪽이 `[파일 정보]` 상자(FileInfoView 위)에 넣는다. */
     View view() {
         return tv;
+    }
+
+    /**
+     * 스피커 단추 뷰 (v1.0.28) — **영상 다음에** 같은 창에 넣어야 위에 그려진다.
+     * 자리·크기는 {@link #place} 가 상자에 맞춰 정한다(처음에는 1×1 로 놓여 있다가 따라온다).
+     */
+    View soundView() {
+        return spk;
     }
 
     void setListener(Listener l) {
@@ -102,8 +136,9 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
         if (file == null || box == null) return;
         place(deg, dw, dh, box);
         tv.setVisibility(View.VISIBLE);
+        spk.setVisibility(View.VISIBLE);
         if (file.equals(path) && mp != null) {
-            wantPlay = true;                 // 같은 파일 — 이어서/다시 재생
+            wantPlay = true;                 // 같은 파일 — 이어서/다시 재생(소리 상태 유지)
             if (prepared) start();
             return;
         }
@@ -111,6 +146,8 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
         path = file;
         prepared = false;
         wantPlay = true;
+        sound.reset();                       // v1.0.28 — 새 영상은 늘 무음으로 시작
+        spk.setMuted(sound.muted());
         if (tv.isAvailable()) {
             startPlayer();
         }                                    // 표면이 아직 없으면 onSurfaceTextureAvailable 에서 시작
@@ -129,6 +166,54 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
         lp.topMargin = Math.round(box.centerY() - vh / 2f);
         tv.setLayoutParams(lp);
         tv.setRotation(PhotoFit.norm(deg));
+        placeSpeaker(box);
+    }
+
+    /**
+     * 스피커 단추를 영상 상자의 **오른쪽 아래**로 (v1.0.28) — 경계선을 끌거나 화면을 돌려 상자가
+     * 바뀌어도 `place()` 가 이걸 다시 부른다. 창 크기를 아직 모르면(배치 전) 창 밖 보정만 건너뛴다.
+     */
+    private void placeSpeaker(RectF box) {
+        float density = ctx.getResources().getDisplayMetrics().density;
+        int size = SpeakerGeom.sizePx(density, box.width() / density, box.height() / density);
+        if (size <= 0) {
+            spk.setVisibility(View.GONE);
+            return;
+        }
+        int pad = Math.round(SpeakerGeom.PAD_DP * density);
+        int hostW = 0;
+        int hostH = 0;
+        if (tv.getParent() instanceof View) {
+            hostW = ((View) tv.getParent()).getWidth();
+            hostH = ((View) tv.getParent()).getHeight();
+        }
+        float[] r = SpeakerGeom.rect(box.left, box.top, box.right, box.bottom,
+                size, pad, hostW, hostH);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
+        lp.leftMargin = Math.round(r[0]);
+        lp.topMargin = Math.round(r[1]);
+        spk.setLayoutParams(lp);
+    }
+
+    /**
+     * 스피커 단추 — 무음 ↔ 소리 (v1.0.28). 영상 자체를 탭하는 것(재생/일시정지)과 별개다.
+     */
+    void toggleSound() {
+        boolean muted = sound.toggle();
+        spk.setMuted(muted);
+        applyVolume();
+        if (listener != null) listener.onVideoSound(path, muted);
+    }
+
+    /** 지금 소리 상태를 재생기에 넣는다 — 준비가 끝나기 전이면 넣을 곳이 없어 넘어간다. */
+    private void applyVolume() {
+        if (mp == null) return;
+        float v = sound.volume();
+        try {
+            mp.setVolume(v, v);
+        } catch (RuntimeException ignored) {
+        }
     }
 
     /** 재생/일시정지. 끝까지 간 뒤면 처음부터 다시. */
@@ -156,7 +241,10 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
         prepared = false;
         wantPlay = false;
         playing = false;
+        sound.reset();                       // v1.0.28 — 다음 영상도 다시 무음으로
+        spk.setMuted(true);
         tv.setVisibility(View.GONE);
+        spk.setVisibility(View.GONE);
         if (was != null && listener != null) listener.onVideoStop(was);
     }
 
@@ -166,9 +254,13 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
         path = null;
         prepared = false;
         playing = false;
+        sound.reset();
         tv.setSurfaceTextureListener(null);
         if (tv.getParent() instanceof android.view.ViewGroup) {
             ((android.view.ViewGroup) tv.getParent()).removeView(tv);
+        }
+        if (spk.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) spk.getParent()).removeView(spk);
         }
     }
 
@@ -190,6 +282,7 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
                 @Override
                 public void onPrepared(MediaPlayer m) {
                     prepared = true;
+                    applyVolume();               // v1.0.28 — 무음(또는 켜 둔 소리)을 먼저 넣고 시작
                     if (wantPlay) start();
                 }
             });
@@ -208,6 +301,7 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
                     prepared = false;
                     playing = false;
                     tv.setVisibility(View.GONE);
+                    spk.setVisibility(View.GONE);
                     if (f != null && listener != null) {
                         listener.onVideoError(f, "영상을 재생할 수 없습니다 (코덱·파일 확인)");
                     }
@@ -224,6 +318,7 @@ class InfoVideo implements TextureView.SurfaceTextureListener {
     private void start() {
         if (mp == null || !prepared) return;
         try {
+            applyVolume();                   // v1.0.28 — 무음으로 시작(켜 두었으면 그 크기로)
             mp.start();
             playing = true;
             if (listener != null && path != null) listener.onVideoPlay(path);

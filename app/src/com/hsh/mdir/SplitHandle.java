@@ -10,8 +10,11 @@ import android.view.ViewConfiguration;
 /**
  * 목록과 오른쪽 `[파일 정보]` 사이의 **얇은 경계선 손잡이** (v1.0.24).
  *
- * 도스 MDIR III 의 패널 구분선처럼 1dp 시안 선을 세우고, 가운데에 노란 눈금 세 개를 그려
+ * 도스 MDIR III 의 패널 구분선처럼 1dp 시안 선을 세우고, 가운데에 노란 눈금을 그려
  * "여기를 끌 수 있다"는 것을 알린다. 끄는 동안 그 선이 굵어지고 노랗게 바뀐다.
+ *
+ * v1.0.28 — 눈금을 **3줄 → 13줄**로 늘렸다(사용자 요청 `"손잡이 10개만 더 추가 ^^"`, 세로로 길게).
+ * 13줄 × 간격 4dp = 48dp 짜리 줄무늬라 손가락이 선을 보지 않고도 잡힌다(수는 `SplitGeom.TICKS`).
  *
  * 계산은 {@link SplitGeom} 이 하고, 이 뷰는 **손가락 움직임만** 알려 준다:
  *   · `onSplitDrag(dx)`    — 누른 자리에서 움직인 거리(px, 시작점 기준 누적)
@@ -70,15 +73,14 @@ class SplitHandle extends View {
         pLine.setColor(dragging ? Dos.YELLOW : Dos.CYAN);
         c.drawLine(cx, 0f, cx, h, pLine);
 
-        // 가운데 손잡이 — 노란 눈금 세 개 (누르면 조금 길게)
-        float tick = Dos.dp(getContext(), dragging ? 14f : 10f);
-        float gap = Dos.dp(getContext(), 3f);
+        // 가운데 손잡이 — 노란 눈금 (v1.0.28 — 3줄 → 13줄, 세로로 길게 잡기 쉽게)
+        float tick = Dos.dp(getContext(), SplitGeom.tickHalfDp(dragging));
+        float th = Math.max(1f, Dos.dp(getContext(), 0.75f));
         pFill.setColor(dragging ? Dos.YELLOW : Dos.PALE);
         float cy = h / 2f;
-        for (int i = -1; i <= 1; i++) {
-            float y = cy + i * gap;
-            c.drawRect(cx - tick, y - Dos.dp(getContext(), 0.75f),
-                    cx + tick, y + Dos.dp(getContext(), 0.75f), pFill);
+        for (int i = 0; i < SplitGeom.TICKS; i++) {
+            float y = cy + Dos.dp(getContext(), SplitGeom.tickOffsetDp(i));
+            c.drawRect(cx - tick, y - th, cx + tick, y + th, pFill);
         }
     }
 
